@@ -58,9 +58,19 @@ final class EditorStudioExtensionSession {
         try validateResources(in: package, catalog: catalog)
         let schema = package.verified.schema
         let definition = EditorStudioToolDefinition(
-            schema: schema, sources: package.verified.sources, directory: package.root, manifest: nil, manifestRevision: ""
+            schema: schema,
+            sources: package.verified.sources,
+            directory: package.root,
+            manifest: nil,
+            manifestRevision: "",
+            studioVersion: package.verified.studioVersion
         )
-        let runtime = try AdaScriptToolRuntime(sources: definition.sources, schema: schema, grantedPermissions: schema.permissions)
+        let runtime = try AdaScriptToolRuntime(
+            sources: definition.sources,
+            schema: schema,
+            grantedPermissions: schema.permissions,
+            studioVersion: definition.studioVersion
+        )
         runtime.enableExtensionRequests()
         do {
             try runtime.activate()

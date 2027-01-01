@@ -1,4 +1,5 @@
 import AdaAssets
+import AdaScriptCompilerCore
 import Foundation
 import Gravity
 
@@ -8,9 +9,16 @@ import Gravity
 /// ``AdaScriptGeneratorRunner``. Encoding and writing the `.wav` stay with the host (see ``WAVWriter``).
 @MainActor
 public enum AdaScriptSoundGenerator {
-    public static func generate(source: String) throws -> WAVAudio {
+    public static func generate(source: String, studioVersion: AdaScriptVersion? = nil) throws -> WAVAudio {
         let bridge = AdaScriptSoundBridge()
-        try AdaScriptGeneratorRunner.run(source: source, kind: "sound", bridge: bridge, prelude: builderPrelude, factory: "__ada_make_sound_builder")
+        try AdaScriptGeneratorRunner.run(
+            source: source,
+            kind: "sound",
+            bridge: bridge,
+            prelude: builderPrelude,
+            factory: "__ada_make_sound_builder",
+            studioVersion: studioVersion
+        )
         if let failure = bridge.failure { throw AdaScriptError.invalidManifest(failure) }
         do {
             return try SoundSynth.render(bridge.spec)

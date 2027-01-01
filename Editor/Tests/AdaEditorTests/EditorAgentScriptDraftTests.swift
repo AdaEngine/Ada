@@ -8,6 +8,58 @@ import Testing
 @MainActor
 @Suite("Desktop AdaScript draft tools", .serialized)
 struct EditorAgentScriptDraftTests {
+    @Test
+    func draftContextAndUnsavedOverlayUseTheSelectedGameConfiguration() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sources = root.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var project = ProjectSystem.defaultProject(buildSystem: .adaScript)
+        project.run.destination = .android
+        project.build.configuration = "release"
+        project.build.adaScriptDefines = ["DEMO"]
+        try ProjectSystem.saveProject(project, at: root)
+        let original = """
+        #if RELEASE && DEMO && os(Android) && !available(AdaStudio, 0, *)
+        @component(id: "game.device") struct Device { @export var score = 1; }
+        #else
+        @component(id: "game.local") struct Local { @export var score = 1; }
+        #endif
+        """
+        let location = sources.appendingPathComponent("Device.ada")
+        try Data(original.utf8).write(to: location)
+        let service = EditorMobileAgentToolService(projectURL: root)
+        defer { service.finish() }
+        func request(_ name: String) async throws -> [String: Any] {
+            let context = await service.handle(name: "editor.adascript.context", arguments: ["symbol": .string(name)])
+            try #require(context.ok)
+            return try #require(JSONSerialization.jsonObject(with: Data(context.payload.utf8)) as? [String: Any])
+        }
+        let facts = try await request("Device.score")
+        #expect(facts["resolution"] as? String == "found")
+        let revision = try #require(facts["revision"] as? String)
+        let overlay = """
+        #if RELEASE && DEMO && os(Android)
+        @deprecated(renamed: "current")
+        func previous() { return 1; }
+        func run() { return previous(); }
+        #else
+        import { ignored } from "./Missing.ada";
+        #endif
+        """
+        let files = Value.array([.object(["path": "Sources/Device.ada", "content": .string(overlay)])])
+        let report = await service.handle(name: "editor.adascript.check", arguments: ["revision": .string(revision), "files": files])
+        #expect(report.ok)
+        #expect(report.payload.contains("deprecated"))
+        #expect(!report.payload.contains("Missing.ada"))
+        project.build.adaScriptDefines = []
+        try ProjectSystem.saveProject(project, at: root)
+        #expect(throws: EditorAgentScriptDraft.Problem.self) { try service.verifyDraftWrite(.string(revision)) }
+        let updated = try await request("Local.score")
+        #expect(updated["resolution"] as? String == "found")
+        #expect(try String(contentsOf: location, encoding: .utf8) == original)
+    }
+
     @Test func mobileReadsProjectPolicyAndInvalidatesDrafts() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("contract-\(UUID().uuidString)", isDirectory: true)
         let sources = root.appendingPathComponent("Sources", isDirectory: true)

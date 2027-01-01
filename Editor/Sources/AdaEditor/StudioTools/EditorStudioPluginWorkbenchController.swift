@@ -77,7 +77,13 @@ final class EditorStudioPluginWorkbenchController {
         self.definition = definition
         networkPolicy = apiVersion == 4 ? manifest.network : nil
         pluginID = definition.schema.id
-        runtime = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: [], readOnlyTool: true)
+        runtime = try AdaScriptToolRuntime(
+            sources: definition.sources,
+            schema: definition.schema,
+            grantedPermissions: [],
+            readOnlyTool: true,
+            studioVersion: definition.studioVersion
+        )
         for callback in layout.actions.callbacks + manifest.actions.map(\.binding) {
             try runtime.validateAction(callback)
         }
@@ -93,7 +99,13 @@ final class EditorStudioPluginWorkbenchController {
         guard definition.manifest?.actions.contains(where: { $0.binding == action }) == true else {
             throw EditorStudioPluginManifest.Failure.manifest
         }
-        let tool = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: [], readOnlyTool: true)
+        let tool = try AdaScriptToolRuntime(
+            sources: definition.sources,
+            schema: definition.schema,
+            grantedPermissions: [],
+            readOnlyTool: true,
+            studioVersion: definition.studioVersion
+        )
         return try tool.performControllerAction(action, input: input)
     }
 

@@ -109,7 +109,13 @@ final class EditorStudioPluginTurn {
         if binding.definition.manifest?.workbench != nil, let library = host?.pluginLibraries[plugin] {
             result = try await library.performAI(binding.action.binding, input: localInput)
         } else {
-            let tool = try AdaScriptToolRuntime(sources: binding.definition.sources, schema: binding.definition.schema, grantedPermissions: [], readOnlyTool: true)
+            let tool = try AdaScriptToolRuntime(
+                sources: binding.definition.sources,
+                schema: binding.definition.schema,
+                grantedPermissions: [],
+                readOnlyTool: true,
+                studioVersion: binding.definition.studioVersion
+            )
             let json = try tool.performReadOnlyTool(binding.action.binding, inputJSON: Self.encode(localInput))
             result = try JSONDecoder().decode(EditorCloudValue.self, from: Data(json.utf8))
         }

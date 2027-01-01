@@ -233,15 +233,16 @@ enum EditorCLI {
                     return report
                 }
                 try validateProjectPaths(project, at: root)
+                let context = try scriptContext(for: invocation, project: project)
                 if project.build.system.isAdaScript {
-                    try preflightTypes(project, at: root)
-                    let validation = try EditorAdaScriptProjectBuilder().build(project: project, at: root)
+                    try preflightTypes(project, at: root, context: context)
+                    let validation = try EditorAdaScriptProjectBuilder().build(project: project, at: root, context: context)
                     report.diagnostics += validation.contractWarnings.map { issue in
                         .init(
                             code: issue.category,
                             severity: "warning",
                             message: issue.message,
-                            file: issue.path,
+                            file: issue.category == "condition" ? issue.path.map { sourcePath($0, project: project, root: root) } : issue.path,
                             line: issue.range.map { $0.start.line + 1 },
                             column: issue.range.map { $0.start.utf16Column + 1 }
                         )
@@ -255,7 +256,7 @@ enum EditorCLI {
                 }
                 if invocation.command == .validate {
                     if project.build.system.isAdaScript, invocation.options["lint"] != "off" {
-                        let lint = try EditorAdaScriptLint.diagnostics(project: project, at: root)
+                        let lint = try EditorAdaScriptLint.diagnostics(project: project, at: root, context: context)
                         report.diagnostics += lint
                         report.details["lintIssueCount"] = String(lint.count)
                         if invocation.options["lint"] == "strict", !lint.isEmpty {
@@ -315,8 +316,9 @@ enum EditorCLI {
                         configuration: configuration,
                         abi: abi,
                         product: invocation.options["product"],
-                        buildConfiguration: invocation.options["configuration"] ?? "debug",
+                        buildConfiguration: context.configuration.rawValue,
                         scratchDirectory: scratch,
+                        reportsScriptWarnings: false,
                         log: log
                     )
                     let apk = try EditorAndroidProjectExporter.apk(in: result)
@@ -369,7 +371,9 @@ enum EditorCLI {
                     buildEnvironment: EditorBuildExportConfiguration.load().environment(for: web ? .web : .macOS),
                     swiftSDK: invocation.options["swift-sdk"] ?? ProcessInfo.processInfo.environment["ADA_WEB_SWIFT_SDK"]
                         ?? EditorBuildExportConfiguration.load().values[EditorBuildPlatform.web.rawValue]?["ADA_WEB_SWIFT_SDK"] ?? "swift-6.3.2-RELEASE_wasm",
-                    configuration: invocation.options["configuration"] == "debug" ? .debug : .release,
+                    configuration: context.configuration,
+                    engineVersion: sdk.engineVersion,
+                    reportsScriptWarnings: false,
                     scratchDirectory: scratch,
                     hostScratchDirectory: web ? scratch.appendingPathComponent("host") : nil
                 )
@@ -396,20 +400,62 @@ enum EditorCLI {
         }
     }
 
-    private static func preflightTypes(_ project: AdaProject, at root: URL) throws {
-        // Keep compiler issue locations intact instead of converting them to the builder's UI text.
-        let sourceRoot = project.paths.sources ?? "Sources"
-        let sources = try EditorScriptableObjectCatalogLoader.load(project: project, at: root).playRuntime.sources.map { source in
-            let relative = sourceRoot + "/" + source.path
-            let path = FileManager.default.fileExists(atPath: root.appendingPathComponent(relative).path) ? relative : source.path
-            return AdaScriptSource(path: path, source: source.source)
+    private static func scriptContext(for invocation: EditorCLIInvocation, project: AdaProject) throws -> AdaScriptBuildContext {
+        let platform: AdaScriptPlatform?
+        switch invocation.options["target"] {
+        case "web": platform = .web
+        case "android": platform = .android
+        case "macos": platform = .macOS
+        default: platform = invocation.command == .validate ? nil : .macOS
         }
+        let configuration = invocation.options["configuration"].flatMap(AdaScriptBuildContext.Configuration.init(rawValue:))
+        let sdkPath = invocation.options["sdk"] ?? ProcessInfo.processInfo.environment["ADA_STUDIO_SDK"]
+        var version: AdaScriptVersion? = .engineRelease
+        if let sdkPath, project.build.system.isAdaScript {
+            version = try EditorBuildSDK.locate(override: sdkPath).engineVersion
+        } else if invocation.command != .validate, let sdk = try? EditorBuildSDK.locate() {
+            version = sdk.engineVersion
+        }
+        return project.scriptContext(
+            platform: platform,
+            configuration: configuration,
+            defaultConfiguration: invocation.command == .validate || platform == .android ? .debug : .release,
+            engineVersion: version
+        )
+    }
+
+    private static func sourcePath(_ path: String, project: AdaProject, root: URL) -> String {
+        let relative = (project.paths.sources ?? "Sources") + "/" + path
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(relative).path) ? relative : path
+    }
+
+    private static func preflightTypes(_ project: AdaProject, at root: URL, context: AdaScriptBuildContext) throws {
+        // Keep compiler issue locations intact instead of converting them to the builder's UI text.
+        let projectInputs = try EditorAdaScriptProjectBuilder().loadInputs(project: project, at: root)
+        let nativeExtensions = try EditorNativeExtensions.declarations(in: root)
+        let inputs = try projectInputs + nativeExtensions.modules(attachingTo: projectInputs)
+        let selection: AdaScriptConditionalCompilation
+        do {
+            selection = try AdaScriptConditionalCompilation(sources: inputs, context: context)
+            try AdaScriptModuleGraph(selection: selection).validateImports()
+        } catch let issue as AdaScriptConditionDiagnostic {
+            throw AdaScriptConditionDiagnostic(
+                path: sourcePath(issue.path, project: project, root: root),
+                range: issue.range,
+                message: issue.message,
+                severity: issue.severity
+            )
+        }
+        let located = selection.sources.map { source in
+            AdaScriptSource(path: sourcePath(source.path, project: project, root: root), source: source.source)
+        }
+        let sources = try AdaScriptContractReport.prepare(located, mode: project.build.adaScriptContracts, context: context)
         let swiftProtocols = try AdaScriptSwiftProtocol.contracts(at: root)
         try AdaScriptSwiftProtocolAnalyzer.validate(sources: sources, contracts: swiftProtocols)
         var environment = AdaScriptTypeEnvironment.standard
         environment.register(schemas: try AdaScriptSchemaParser.parse(sources: sources))
-        try AdaScriptContractReport.analyze(sources: sources, mode: project.build.adaScriptContracts).requireValid()
-        try AdaScriptAnalyzer.analyze(sources: sources, environment: environment).requireValidTypes(mode: project.build.adaScriptTypeChecking)
+        try AdaScriptAnalyzer.analyze(sources: sources, environment: environment, nativeExtensions: nativeExtensions.apis, context: context)
+            .requireValidTypes(mode: project.build.adaScriptTypeChecking)
     }
 
     private static func validateProjectPaths(_ project: AdaProject, at root: URL) throws {
@@ -491,6 +537,16 @@ enum EditorCLI {
                     column: issue.range.start.utf16Column + 1
                 )
             }
+        } else if let issue = error as? AdaScriptConditionDiagnostic {
+            report.diagnostics = [
+                .init(
+                    code: "condition",
+                    message: issue.message,
+                    file: issue.path,
+                    line: issue.range.start.line + 1,
+                    column: issue.range.start.utf16Column + 1
+                )
+            ]
         } else if let typeError = error as? AdaScriptTypeCheckingError {
             report.diagnostics = typeError.issues.map { issue in
                 .init(

@@ -141,6 +141,14 @@ final class PlayerAgentBridge {
         }
     }
 
+    /// Match Web Player's build defaults. Only the player supplies platform, engine and host identity.
+    private func scriptInputs(_ fields: [String: Any]) throws -> (build: AdaScriptProjectSettings.Build, context: AdaScriptBuildContext) {
+        let data = try JSONSerialization.data(withJSONObject: ["build": fields["scriptBuild"] ?? [String: Any]()])
+        let settings = try AdaScriptProjectSettings(data: data)
+        let context = settings.context(configuration: settings.build.configuration ?? .release, target: .init(platform: .web))
+        return (settings.build, context)
+    }
+
     private func draft(_ fields: [String: Any], checking: Bool) throws -> [String: Any] {
         guard let revision = fields["revision"] as? String, UUID(uuidString: revision) != nil,
               let policy = AdaScriptContractMode(rawValue: fields["contracts"] as? String ?? ""),
@@ -162,8 +170,9 @@ final class PlayerAgentBridge {
             }
             return result
         }
+        let context = try scriptInputs(fields).context
         var sources = try files(inputs)
-        let baseline = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy)
+        let baseline = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy, context: context)
         let entry = fields["entry"] as? [String: Any] ?? [:]
         let plugins = fields["plugins"] as? [String: Any] ?? [:]
         let presets = [
@@ -211,7 +220,7 @@ final class PlayerAgentBridge {
                 sources[key] = value
             }
             guard sources.count <= 512 else { throw Failure("Too many source files.") }
-            let proposed = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy)
+            let proposed = try AdaScriptDraftAnalysis.analyzeSerial(sources: Array(sources.values), mode: types, contracts: policy, context: context)
             json = try info.report(original: baseline, draft: proposed)
         } else {
             guard fields["symbol"] == nil || fields["symbol"] is String,
@@ -258,7 +267,11 @@ final class PlayerAgentBridge {
                       let source = item["source"], source.utf8.count <= 512 * 1024 else { throw Failure("Invalid AdaScript source path or size") }
                 return AdaScriptCompilerSource(path: path, source: source)
             }
-            guard let value = try JSONSerialization.jsonObject(with: AdaScriptAgentSchemaCatalog.encoded(sources: sources)) as? [String: Any] else { throw Failure("Invalid schema catalog") }
+            let (build, context) = try scriptInputs(fields)
+            let data = try AdaScriptAgentSchemaCatalog.encoded(sources: sources.filter { build.includes($0.path) }, context: context)
+            guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw Failure("Invalid schema catalog")
+            }
             return value
         }
         if name == "api-describe" {

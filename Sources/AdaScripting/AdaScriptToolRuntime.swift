@@ -51,7 +51,15 @@ public final class AdaScriptToolRuntime {
     private var isActive = false
     private let readOnlyTool: Bool
 
-    public init(sources: [AdaScriptSource], schema: AdaScriptToolSchema, grantedPermissions: [AdaScriptToolPermission], readOnlyTool: Bool = false) throws {
+    public init(
+        sources: [AdaScriptSource],
+        schema: AdaScriptToolSchema,
+        grantedPermissions: [AdaScriptToolPermission],
+        readOnlyTool: Bool = false,
+        studioVersion: AdaScriptVersion? = nil
+    ) throws {
+        let buildContext = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: buildContext).sources
         guard try AdaScriptSchemaParser.parseTools(sources: sources).first(where: { $0.id == schema.id }) == schema else {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
@@ -68,7 +76,7 @@ public final class AdaScriptToolRuntime {
             throw AdaScriptError.invalidManifest("The tool's requested permissions are unsupported or have not been granted.")
         }
         for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
-        let module = try GravityScriptModuleResolver.resolve(sources)
+        let module = try GravityScriptModuleResolver.resolve(sources, context: buildContext)
         try module.requireSynchronousCallback(className: schema.className, method: "activate", annotation: "@tool")
         try module.requireSynchronousCallback(className: schema.className, method: "deactivate", annotation: "@tool")
         self.module = module
@@ -116,10 +124,14 @@ public final class AdaScriptToolRuntime {
 
     /// Compile exactly the restricted tool program, without loading its module,
     /// executing any initializer, creating an instance or granting permissions.
-    nonisolated public static func inspectSystemTool(sources: [AdaScriptSource], schema: AdaScriptToolSchema) throws {
+    nonisolated public static func inspectSystemTool(
+        sources: [AdaScriptSource], schema: AdaScriptToolSchema, studioVersion: AdaScriptVersion? = nil
+    ) throws {
         guard schema.apiVersion == 5 else { throw AdaScriptError.invalidManifest("Expected a desktop system tool.") }
+        let context = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
-        let module = try GravityScriptModuleResolver.resolve(sources)
+        let module = try GravityScriptModuleResolver.resolve(sources, context: context)
         try module.requireSynchronousCallback(className: schema.className, method: "deactivate", annotation: "@tool")
         let guarded = try module.sourcesByPath.mapValues {
             ResolvedGravityScriptModule.Source(fileID: $0.fileID, source: try AdaScriptCommunityLowerer.instrument(source: $0.source))

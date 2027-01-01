@@ -24,6 +24,14 @@ class CounterSystem {
 }
 ```
 
+## Build conditions and device checks
+
+Use `#if DEBUG` through `#endif` to omit diagnostics from a Release build.
+`#if os(macOS)` selects source for a destination. An ordinary `if #os(macOS)`
+chooses a path on the device. Use `if #available(AdaEngine, 2.1, *)` to check
+the engine at runtime. Learn how to set project flags, test a version and
+inspect a Release export in <doc:AdaScriptConditionalCompilation>.
+
 ## Optional strict type checking
 
 Ada Script remains dynamically typed by default. Enable strict checking for a

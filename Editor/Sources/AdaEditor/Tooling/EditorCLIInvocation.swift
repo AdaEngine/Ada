@@ -44,7 +44,7 @@ struct EditorCLIInvocation: Sendable {
         case .help, .version: allowed = common
         case .doctor: allowed = common.union(toolchain)
         case .inspect: allowed = common.union(project)
-        case .validate: allowed = common.union(project).union(["lint"])
+        case .validate: allowed = common.union(project).union(["lint", "target", "configuration", "sdk"])
         case .build, .export: allowed = common.union(project).union(toolchain).union(build)
         case .run: allowed = common.union(project).union(["target", "artifact", "device", "emulator", "android-sdk"])
         case .test: allowed = common.union(project).union(["filter", "swift"])
@@ -232,7 +232,7 @@ struct EditorCLIInvocation: Sendable {
     Common:    --format text|json
     Project:   --project <directory> (default: current directory)
     Command:   Searches parent directories for the nearest project when --project is omitted.
-    Validate:  --lint warning|strict|off (default: warning; strict fails on style issues)
+    Validate:  --lint warning|strict|off (default warning) [--target macos|web|android] [--configuration debug|release] [--sdk <directory>]
     Run:       --artifact <APK> (default: project Exports/Android); --device or --emulator
     Test:      --filter <name>; --swift <Swift executable> for SwiftPM
     Build:     --target macos|web|android --configuration debug|release --output <directory>

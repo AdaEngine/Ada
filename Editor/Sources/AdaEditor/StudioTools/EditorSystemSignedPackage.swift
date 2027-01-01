@@ -6,7 +6,7 @@ import Foundation
 extension EditorStudioExtensionManifest {
     /// This path compiles the restricted entry and validates declarative UI only.
     /// Neither the verified worker nor any tool initializer runs during inspection.
-    func verifySystem(_ contents: [String: Data], speechPublishers: Set<Data>) throws -> Verified {
+    func verifySystem(_ contents: [String: Data], speechPublishers: Set<Data>, studioVersion: AdaScriptVersion?) throws -> Verified {
         let invalid = EditorStudioExtensionError.invalidPackage
         guard let system, entryPoint == system.entry, entryPoint.hasSuffix(".ada"),
               capability == (system.kind == .speech ? EditorSpeechExtension.capability : "studio.system"),
@@ -38,20 +38,21 @@ extension EditorStudioExtensionManifest {
                       (try? UISceneDocument.decode(source)) != nil else { throw invalid }
             }
         }
-        let sources = try files.keys.filter { $0.hasSuffix(".ada") }.sorted().map { name in
+        let inputs = try files.keys.filter { $0.hasSuffix(".ada") }.sorted().map { name in
             guard let data = contents[name], data.count <= 256 * 1_024, let source = String(data: data, encoding: .utf8) else { throw invalid }
             return AdaScriptCompilerSource(path: name, source: source)
         }
-        guard let schemas = try? AdaScriptSchemaParser.parseTools(sources: sources), schemas.count == 1,
+        guard let sources = try? EditorAdaScriptStudioHost.select(inputs, version: studioVersion),
+              let schemas = try? AdaScriptSchemaParser.parseTools(sources: sources), schemas.count == 1,
               let schema = schemas.first, schema.id == extensionID, schema.version == version,
               Set(schema.platforms).isSubset(of: [.windows, .linux]), schema.platforms.contains(platform.toolPlatform),
               system.speech.map({ $0.name == schema.name }) != false,
               system.kind == .panel || schema.placement == nil else { throw invalid }
         do {
-            try system.inspect(sources, schema: schema)
-            try AdaScriptToolRuntime.inspectSystemTool(sources: sources, schema: schema)
+            try system.inspect(sources, schema: schema, studioVersion: studioVersion)
+            try AdaScriptToolRuntime.inspectSystemTool(sources: sources, schema: schema, studioVersion: studioVersion)
         } catch { throw invalid }
-        return .init(manifest: self, schema: schema, sources: sources)
+        return .init(manifest: self, schema: schema, sources: sources, studioVersion: studioVersion)
     }
 }
 

@@ -58,7 +58,12 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
     }
     deinit { cancelAll() }
     var globals: [String: NativeValue] {
-        ["Tasks": .host(self), "Time": .host(self), "Identifiers": .host(identifiers), "__adaTaskFromOperation": .host(self)]
+        [
+            "Tasks": .host(self), "Time": .host(self), "Identifiers": .host(identifiers),
+            "__adaTaskFromOperation": .host(self),
+            "__adaOS": .host(NativeConditions.game), "__adaAvailable": .host(NativeConditions.game),
+            "__adaRequireAvailable": .host(NativeConditions.game),
+        ]
     }
     func advance(deltaTime: Double) {
         clock.advance(deltaTime)

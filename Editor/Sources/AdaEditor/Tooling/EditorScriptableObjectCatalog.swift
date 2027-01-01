@@ -26,6 +26,7 @@ struct EditorScenePlayRuntime: Sendable {
     var sources: [AdaScriptSource]
     var startupSystemIdentifier: String?
     var inputActions: [InputAction] = []
+    var buildContext: AdaScriptBuildContext = .init()
 
     @MainActor
     func install(in app: inout AppWorlds) throws {
@@ -51,14 +52,15 @@ struct EditorScenePlayRuntime: Sendable {
         try AdaScriptObjectRegistration.register(
             schemas: unregisteredSchemas,
             sources: sources,
-            moduleName: moduleName
+            moduleName: moduleName,
+            context: buildContext
         )
     }
 
     @MainActor
     func makeScriptableCatalog(nativeExtensions: AdaScriptNativeExtensionSession? = nil) throws -> AdaScriptObjectCatalog {
         EditorScriptComponentStore.shared.replace(with: EditorScriptComponentCatalog.makeComponents(from: try AdaScriptSchemaParser.parse(sources: sources)))
-        return try AdaScriptObjectCatalog(schemas: schemas, sources: sources, nativeExtensions: nativeExtensions)
+        return try AdaScriptObjectCatalog(schemas: schemas, sources: sources, nativeExtensions: nativeExtensions, context: buildContext)
     }
 
     func makeScriptPlugin(nativeExtensions: AdaScriptNativeExtensionSession? = nil) throws -> AdaScriptPlugin? {
@@ -66,7 +68,8 @@ struct EditorScenePlayRuntime: Sendable {
             sources: sources,
             name: moduleName,
             startupSystemIdentifier: startupSystemIdentifier,
-            nativeExtensions: nativeExtensions
+            nativeExtensions: nativeExtensions,
+            context: buildContext
         )
     }
 }
@@ -86,22 +89,27 @@ enum EditorScriptableObjectCatalogLoader {
     static func load(
         project: AdaProject,
         at projectURL: URL,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        context: AdaScriptBuildContext? = nil,
+        report: (AdaScriptConditionDiagnostic) -> Void = { _ in }
     ) throws -> Result {
-        let sourceRoot = projectURL.appendingPathComponent(project.paths.sources ?? "Sources", isDirectory: true)
-        let authored = try loadSources(at: sourceRoot, fileManager: fileManager)
-            .filter { project.includesSource(relativePath: $0.path) }
+        let context = context ?? project.scriptContext()
+        let authored = try EditorAdaScriptProjectBuilder(fileManager: fileManager).authoredSources(project: project, at: projectURL)
         let libraries: [AdaScriptSource]
         do {
             libraries = try AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
         } catch {
             throw LibraryLoadError(cause: error)
         }
-        let sources = authored + libraries
-        return try makeResult(project: project, sources: AdaScriptContractReport.prepare(sources, mode: project.build.adaScriptContracts))
+        let selection = try AdaScriptConditionalCompilation(sources: authored + libraries, context: context)
+        try AdaScriptAvailability.validate(selection, target: context.target, report: report)
+        let sources = try AdaScriptContractReport.prepare(selection.sources, mode: project.build.adaScriptContracts)
+        return try makeResult(project: project, sources: sources, context: context)
     }
 
-    static func makeResult(project: AdaProject, sources: [AdaScriptSource]) throws -> Result {
+    static func makeResult(
+        project: AdaProject, sources: [AdaScriptSource], context: AdaScriptBuildContext? = nil
+    ) throws -> Result {
         let schemas = try AdaScriptSchemaParser.parseScriptables(sources: sources)
         let componentDescriptors = EditorComponentRegistry.descriptors
         let uiActions = AdaScriptUIActionDeclarations.analyze(sources: sources).actions
@@ -117,40 +125,10 @@ enum EditorScriptableObjectCatalogLoader {
                 schemas: schemas.map(makeRuntimeSchema),
                 sources: sources,
                 startupSystemIdentifier: project.runtime.entry.startupSystem,
-                inputActions: project.inputActions
+                inputActions: project.inputActions,
+                buildContext: context ?? project.scriptContext()
             )
         )
-    }
-
-    private static func loadSources(at rootURL: URL, fileManager: FileManager) throws -> [AdaScriptSource] {
-        guard
-            let enumerator = fileManager.enumerator(
-                at: rootURL,
-                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                options: [.skipsHiddenFiles]
-            )
-        else {
-            return []
-        }
-
-        var sources: [AdaScriptSource] = []
-        for case let fileURL as URL in enumerator where fileURL.pathExtension.lowercased() == "ada" {
-            let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else {
-                continue
-            }
-            let relativePath =
-                fileURL.path.hasPrefix(rootURL.path + "/")
-                ? String(fileURL.path.dropFirst(rootURL.path.count + 1))
-                : fileURL.lastPathComponent
-            sources.append(
-                AdaScriptSource(
-                    path: relativePath,
-                    source: try String(contentsOf: fileURL, encoding: .utf8)
-                )
-            )
-        }
-        return sources.sorted { $0.path < $1.path }
     }
 
     private static func makeEditorDescriptor(_ schema: AdaScriptableSchema, componentDescriptors: [EditorComponentDescriptor]) -> EditorScriptableObjectDescriptor {

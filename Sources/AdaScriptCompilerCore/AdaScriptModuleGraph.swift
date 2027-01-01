@@ -2,6 +2,7 @@ import Foundation
 
 /// Failures of module path resolution and graph construction.
 public enum AdaScriptModuleError: Error, Equatable, Sendable {
+    case conditional(AdaScriptConditionDiagnostic)
     case duplicateSourcePath(String)
     case importCycle([String])
     case invalidImport(source: String, message: String)
@@ -189,10 +190,20 @@ public struct AdaScriptModuleGraph: Sendable {
 
     public let modules: [String: Module]
 
-    /// - Throws: `duplicateSourcePath` / `invalidSourcePath` for source paths that cannot form a module identity.
-    public init(sources: [AdaScriptCompilerSource]) throws(AdaScriptModuleError) {
+    /// Validate conditional syntax before parsing any import or declaration.
+    public init(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws(AdaScriptModuleError) {
+        let selection: AdaScriptConditionalCompilation
+        do {
+            selection = try AdaScriptConditionalCompilation(sources: sources, context: context)
+        } catch {
+            throw .conditional(error)
+        }
+        try self.init(selection: selection)
+    }
+
+    public init(selection: AdaScriptConditionalCompilation) throws(AdaScriptModuleError) {
         var modules: [String: Module] = [:]
-        for source in sources {
+        for source in selection.sources {
             let path = try AdaScriptModulePaths.canonicalSourcePath(source.path)
             guard modules[path] == nil else {
                 throw .duplicateSourcePath(path)
@@ -203,6 +214,70 @@ public struct AdaScriptModuleGraph: Sendable {
     }
 
     public var sortedPaths: [String] { modules.keys.sorted() }
+
+    private static let rootAnnotations: Set<String> = [
+        "implements", "component", "network_command", "rpc", "replicated_component",
+        "resource", "scriptable", "system", "test", "tool", "view"
+    ]
+
+    /// Gameplay discovers modules with registrations. Unused helper files do not
+    /// share a namespace with a reachable module.
+    package var discoveryRoots: [String] {
+        let paths = sortedPaths
+        let roots = paths.filter { path in
+            modules[path]?.tree.annotationUses.contains { Self.rootAnnotations.contains($0.name) } == true
+        }
+        return roots.isEmpty ? paths : roots
+    }
+
+    /// Verify the selected module before publishing source bytes. Imported file
+    /// names and bindings retain their original positions in the diagnostic.
+    public func validateImports() throws {
+        try validateImports(varyingModules: [])
+    }
+
+    func validateImports(varyingModules: Set<String>) throws {
+        guard modules.values.contains(where: { !$0.tree.imports.isEmpty || !$0.tree.importDiagnostics.isEmpty }) else {
+            return
+        }
+        var edges: [String: [String]] = [:]
+        for path in sortedPaths {
+            guard let tree = modules[path]?.tree else { continue }
+            if let issue = tree.importDiagnostics.first {
+                throw AdaScriptConditionDiagnostic(path: path, range: issue.range, message: issue.message)
+            }
+            edges[path] = try tree.imports.compactMap { item in
+                let resolved: AdaScriptModulePaths.ResolvedImport
+                do {
+                    resolved = try AdaScriptModulePaths.resolveImport(item.path, from: path)
+                } catch {
+                    throw AdaScriptConditionDiagnostic(path: path, range: item.pathRange, message: "Invalid import '\(item.path)': \(error)")
+                }
+                guard case let .source(target) = resolved else {
+                    return nil
+                }
+                guard modules[target] != nil else {
+                    throw AdaScriptConditionDiagnostic(path: path, range: item.pathRange, message: "Cannot resolve import: \(item.path)")
+                }
+                return target
+            }
+        }
+        let paths: [String]
+        do {
+            paths = try AdaScriptModuleOrdering.order(roots: discoveryRoots, edges: edges)
+        } catch {
+            if case let .importCycle(cycle) = error, let path = cycle.first, cycle.count > 1,
+               let item = modules[path]?.tree.imports.first(where: {
+                   (try? AdaScriptModulePaths.resolveImport($0.path, from: path)) == .source(cycle[1])
+               }) {
+                throw AdaScriptConditionDiagnostic(path: path, range: item.pathRange, message: "Import cycle: " + cycle.joined(separator: " -> "))
+            }
+            throw error
+        }
+        if let issue = semanticDiagnostics(scope: Set(paths), varyingModules: varyingModules).first {
+            throw AdaScriptConditionDiagnostic(path: issue.path, range: issue.range, message: issue.message)
+        }
+    }
 
     /// A module's resolved imports, in source order. Virtual modules do not appear.
     public func dependencies(of path: String) throws(AdaScriptModuleError) -> [String] {
@@ -267,6 +342,10 @@ public struct AdaScriptModuleGraph: Sendable {
     /// - Parameter scope: Limit the analysis, including the duplicate check, to these modules. An editor
     ///   that holds unrelated files in one workspace passes the importing file's reachable set.
     public func semanticDiagnostics(scope: Set<String>? = nil) -> [AdaScriptModuleDiagnostic] {
+        semanticDiagnostics(scope: scope, varyingModules: [])
+    }
+
+    private func semanticDiagnostics(scope: Set<String>?, varyingModules: Set<String>) -> [AdaScriptModuleDiagnostic] {
         var diagnostics: [AdaScriptModuleDiagnostic] = []
         for path in sortedPaths where scope?.contains(path) ?? true {
             guard let tree = modules[path]?.tree else { continue }
@@ -287,9 +366,14 @@ public struct AdaScriptModuleGraph: Sendable {
             for declaration in tree.imports {
                 guard let resolved = try? AdaScriptModulePaths.resolveImport(declaration.path, from: path) else { continue }
                 let exports: [String: AdaScriptDeclarationVisibility]?
+                let namespaceTarget: String?
                 switch resolved {
-                case let .source(target): exports = modules[target] == nil ? nil : declarations(in: target)
-                case let .virtual(name): exports = AdaScriptVirtualModules.exports(of: name)
+                case let .source(target):
+                    namespaceTarget = stableImportTarget(target, varyingModules: varyingModules)
+                    exports = namespaceTarget.map(declarations(in:))
+                case let .virtual(name):
+                    namespaceTarget = nil
+                    exports = AdaScriptVirtualModules.exports(of: name)
                 }
                 switch declaration.kind {
                 case let .selected(bindings):
@@ -314,16 +398,26 @@ public struct AdaScriptModuleGraph: Sendable {
                     }
                 case let .namespace(alias):
                     bind(alias, at: declaration.range)
-                    if case let .source(target) = resolved, modules[target] != nil {
+                    if let target = namespaceTarget {
                         namespaces[alias] = target
                     }
                 }
             }
             diagnostics += namespaceMemberDiagnostics(path: path, tree: tree, namespaces: namespaces)
-            diagnostics += unimportedUseDiagnostics(path: path, tree: tree, importedNames: Set(localNames.keys), scope: scope)
+            if !varyingModules.contains(path) {
+                diagnostics += unimportedUseDiagnostics(path: path, tree: tree, importedNames: Set(localNames.keys), scope: scope)
+            }
         }
         diagnostics += duplicateDeclarationDiagnostics(scope: scope)
         return diagnostics
+    }
+
+    /// A receiver may supply exports removed from the sender's shared projection.
+    private func stableImportTarget(_ path: String, varyingModules: Set<String>) -> String? {
+        guard !varyingModules.contains(path), modules[path] != nil else {
+            return nil
+        }
+        return path
     }
 
     /// A module may only use another module's declarations by importing them. Without this, the

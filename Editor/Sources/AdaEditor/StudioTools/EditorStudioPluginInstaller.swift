@@ -47,16 +47,17 @@ enum EditorStudioPluginInstaller {
         let manifest = try EditorStudioPluginManifest.decode(manifestFile.data)
         guard manifest.view == nil else { throw EditorStudioPluginManifest.Failure.platform }
         try manifest.validatePackagePaths(files.map(\.path))
-        let sources: [AdaScriptCompilerSource] = try files.filter { $0.path.hasSuffix(".ada") }.map {
+        let inputs: [AdaScriptCompilerSource] = try files.filter { $0.path.hasSuffix(".ada") }.map {
             guard let text = String(data: $0.data, encoding: .utf8) else { throw failure }
             return .init(path: $0.path, source: text)
         }
+        let sources = try EditorAdaScriptStudioHost.select(inputs)
         let tools = try AdaScriptSchemaParser.parseTools(sources: sources)
         guard tools.count == 1, let schema = tools.first, schema.id == manifest.id,
               manifest.supports(apiVersion: schema.apiVersion, permissions: Set(schema.permissions.map(\.rawValue))) else { throw failure }
         if let system = manifest.system {
             try system.inspect(sources, schema: schema)
-            try AdaScriptToolRuntime.inspectSystemTool(sources: sources, schema: schema)
+            try AdaScriptToolRuntime.inspectSystemTool(sources: sources, schema: schema, studioVersion: EditorAdaScriptStudioHost.version)
             for file in files where file.path.hasSuffix(".ui") {
                 guard let text = String(data: file.data, encoding: .utf8) else { throw failure }
                 _ = try UISceneDocument.decode(text)

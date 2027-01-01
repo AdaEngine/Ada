@@ -1,6 +1,7 @@
 #if canImport(Network) || os(Windows) || ADA_MIRROR
 @_spi(AdaEngine) import AdaEngine
 import AdaPlayerConnect
+import AdaScriptCompilerCore
 import Foundation
 import Observation
 #if canImport(Darwin)
@@ -281,8 +282,9 @@ final class AdaPlayerController {
             #else
             let allowsNativeEntryView = false
             #endif
+            let context = project.scriptContext(platform: .current)
             let artifact = try EditorAdaScriptProjectBuilder().prepare(
-                project: project, at: directory, allowsNativeEntryView: allowsNativeEntryView
+                project: project, at: directory, allowsNativeEntryView: allowsNativeEntryView, context: context
             )
             return Prepared(directory: directory, artifact: artifact)
         } catch {

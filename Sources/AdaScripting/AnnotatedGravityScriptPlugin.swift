@@ -55,6 +55,10 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     private let communityPolicy: AdaScriptCommunityPolicy?
     private let startupSystemIdentifier: String?
     private var interfaceSources: [AdaScriptSource]
+    private var buildContext: AdaScriptBuildContext
+
+    /// Includes the destination and flags used for the last successful load or reload.
+    @MainActor public var compilationContext: AdaScriptBuildContext { buildContext }
     @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
 
     public convenience init(contentsOf fileURL: URL) throws {
@@ -76,8 +80,8 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         )
     }
 
-    /// Creates one Ada Script module from a target-relative source map.
-    public init(
+    /// Creates a game module with the current configuration and host destination.
+    public convenience init(
         sources: [AdaScriptSource],
         name: String,
         startupSystemIdentifier: String? = nil,
@@ -87,6 +91,33 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:],
         nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
+        try self.init(
+            sources: sources,
+            name: name,
+            startupSystemIdentifier: startupSystemIdentifier,
+            communityPolicy: communityPolicy,
+            includeTests: includeTests,
+            testTimeout: testTimeout,
+            nativeSystemFactories: nativeSystemFactories,
+            nativeExtensions: nativeExtensions,
+            context: .init()
+        )
+    }
+
+    /// Compiles the selected game sources before discovering schemas or validating restricted APIs.
+    public init(
+        sources: [AdaScriptSource],
+        name: String,
+        startupSystemIdentifier: String? = nil,
+        communityPolicy: AdaScriptCommunityPolicy? = nil,
+        includeTests: Bool = false,
+        testTimeout: Duration? = nil,
+        nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:],
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil,
+        context: AdaScriptBuildContext
+    ) throws {
+        let context = context.forGameplay
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         if let communityPolicy {
             for source in sources {
                 try AdaScriptCommunityLowerer.validate(source: source.source, allowsProjectInputBinding: communityPolicy.allowsProjectInputBinding)
@@ -97,7 +128,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         let dataSchemas = metadata.schemas
         let runtimeComponents = AdaScriptComponentRuntime.runtimeDescriptors(schemas: dataSchemas)
         let networkCommands = metadata.networkCommands
-        let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests)
+        let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests, context: context)
         let runtime: AnnotatedGravityRuntime
         do {
             runtime = try AnnotatedGravityRuntime(
@@ -159,6 +190,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         }
         self.name = name
         self.interfaceSources = sources
+        self.buildContext = context
         self.tests = module.tests
         self.dataSchemas = dataSchemas
         self.networkCommands = networkCommands
@@ -237,7 +269,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 startupSystemIdentifier: startupSystemIdentifier,
                 communityPolicy: communityPolicy,
                 includeTests: true,
-                nativeSystemFactories: nativeSystemFactories
+                nativeSystemFactories: nativeSystemFactories,
+                nativeExtensions: nativeExtensions,
+                context: buildContext
             )
             defer { withExtendedLifetime(isolated) {} }
             let execution = try await isolated.runtime.runTestCooperatively(named: test.name, deadline: min(start + .seconds(8), deadline))
@@ -251,13 +285,15 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     nonisolated public static func validate(
         sources: [AdaScriptSource],
         name: String,
-        startupSystemIdentifier: String? = nil
+        startupSystemIdentifier: String? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws {
         try AdaScriptRuntimeCoordinator.lock.withLock {
             _ = try AdaScriptPlugin(
                 sources: sources,
                 name: name,
-                startupSystemIdentifier: startupSystemIdentifier
+                startupSystemIdentifier: startupSystemIdentifier,
+                context: context
             )
         }
     }
@@ -269,7 +305,8 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         sources: [AdaScriptSource],
         in app: AppWorlds,
         startupSystemIdentifier: String? = nil,
-        scriptableObjects: AdaScriptObjectReloadCandidate? = nil
+        scriptableObjects: AdaScriptObjectReloadCandidate? = nil,
+        context: AdaScriptBuildContext? = nil
     ) async throws {
         let candidate = try AdaScriptPlugin(
             sources: sources,
@@ -277,8 +314,10 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             startupSystemIdentifier: startupSystemIdentifier,
             communityPolicy: communityPolicy,
             nativeSystemFactories: nativeSystemFactories,
-            nativeExtensions: nativeExtensions
+            nativeExtensions: nativeExtensions,
+            context: context ?? buildContext
         )
+        let sources = candidate.interfaceSources
         guard candidate.dataSchemas == dataSchemas, candidate.networkCommands == networkCommands else {
             throw AdaScriptError.invalidManifest("AdaScript component, resource, and network schemas require a game restart.")
         }
@@ -318,6 +357,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             networkCommands = candidate.networkCommands
             runtimeComponents = candidate.runtimeComponents
             interfaceSources = sources
+            buildContext = candidate.buildContext
             AdaScriptRuntimeCoordinator.lock.withLock {
                 runtime.retireInterfaces()
                 runtime = candidate.runtime
@@ -505,7 +545,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         // An AdaScript trap permanently aborts its Gravity VM. Instantiate each adapter
         // in a dedicated VM so its failure cannot stop gameplay or other adapters.
         let interfaceRuntime = try AnnotatedGravityRuntime(
-            module: GravityScriptModuleResolver.resolve(interfaceSources),
+            module: GravityScriptModuleResolver.resolve(interfaceSources, context: buildContext),
             componentConstructors: AdaScriptComponentRuntime.linkedConstructors(),
             runtimeComponents: runtimeComponents,
             networkCommands: networkCommands,

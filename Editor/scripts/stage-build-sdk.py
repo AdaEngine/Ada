@@ -4,10 +4,11 @@
 import argparse
 import json
 import os
-from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 
 def compiler_root(engine, explicit):
@@ -37,6 +38,18 @@ def copy_inputs(root, destination, names, excluded=()):
             shutil.copytree(source, destination / name, ignore=ignored)
         elif source.is_file():
             shutil.copy2(source, destination / name)
+
+
+def engine_release(engine):
+    """Read the immutable version compiled into this SDK, including local source builds."""
+    declaration = engine / "Sources/AdaScriptCompilerCore/AdaScriptConditions.swift"
+    if not declaration.is_file():
+        return None
+    pattern = r"^\s*public static let engineRelease\s*=\s*Self\(([0-9]+),\s*([0-9]+),\s*([0-9]+)\)\s*$"
+    versions = re.findall(pattern, declaration.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    if len(versions) != 1 or any(len(value) > 10 or int(value) > 0xFFFFFFFF for value in versions[0]):
+        return None
+    return ".".join(str(int(value)) for value in versions[0])
 
 
 def stage(engine, compiler, destination):
@@ -74,6 +87,9 @@ def stage(engine, compiler, destination):
         for generated in (staged / "AdaScript/src").rglob("*.o"):
             generated.unlink()
         manifest = {"schemaVersion": 1, "engine": "AdaEngine", "compiler": "AdaScript"}
+        release = engine_release(staged / "AdaEngine")
+        if release is not None:
+            manifest["engineVersion"] = release
         if saga is not None:
             manifest["saga"] = "SAGA"
         (staged / "sdk.json").write_text(json.dumps(manifest) + "\n")

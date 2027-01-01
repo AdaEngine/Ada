@@ -3,10 +3,25 @@ import Foundation
 /// Assembles a static web directory using an already compiled player. Uses Foundation only, including on iPadOS.
 /// The caller may ZIP the resulting directory with index.html at the archive root.
 public enum AdaWebPlayerBundle {
-    public static func assemble(template: URL, project directory: URL, output: URL) throws {
+    public static func assemble(
+        template: URL,
+        project directory: URL,
+        output: URL,
+        configuration: AdaScriptBuildContext.Configuration? = nil,
+        report: (AdaScriptConditionDiagnostic) -> Void = { _ in }
+    ) throws {
         let fileManager = FileManager.default
-        let project = try AdaWebPlayerProject.load(at: directory)
-        let sources = try project.loadSources(at: directory)
+        var project = try AdaWebPlayerProject.load(at: directory)
+        let descriptorURL = template.appendingPathComponent("ada-web-player.json")
+        let descriptor = try fileManager.fileExists(atPath: descriptorURL.path)
+            ? JSONDecoder().decode(PlayerDescriptor.self, from: Data(contentsOf: descriptorURL)) : nil
+        let context = project.buildContext(
+            configuration: configuration, engineVersion: descriptor?.engineVersion.flatMap(AdaScriptVersion.init)
+        )
+        let sources = try project.prepare(project.sources, at: directory, context: context, report: report)
+        project.sources = sources.map(\.path)
+        project.configuration = context.configuration
+        try project.validate()
         if project.entryScene == nil {
             guard
                 try AdaScriptSchemaParser.parse(sources: sources).isEmpty,
@@ -18,12 +33,7 @@ public enum AdaWebPlayerBundle {
                 throw AdaWebPlayerProjectError.invalid("Entry view '\(project.entryView)' was not found.")
             }
         }
-        let descriptor = try JSONDecoder()
-            .decode(
-                PlayerDescriptor.self,
-                from: Data(contentsOf: template.appendingPathComponent("ada-web-player.json"))
-            )
-        guard descriptor.runtimeAPI >= project.runtimeAPI,
+        guard let descriptor, descriptor.runtimeAPI >= project.runtimeAPI,
             descriptor.profile == project.profile || descriptor.profile == "universal" else {
             throw AdaWebPlayerProjectError.invalid("The player template is incompatible with this project's runtime API or profile.")
         }
@@ -95,20 +105,24 @@ public enum AdaWebPlayerBundle {
                 .joined(separator: "/")
             resources.append(ResourceEntry(path: path, url: url))
         }
-        for path in project.files ?? [] {
+        func copyResource(_ path: String) throws {
             let source = try project.resourceURL(path, at: directory)
             let destination = game.appendingPathComponent(path)
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fileManager.copyItem(at: source, to: destination)
+            if source.pathExtension.lowercased() == "ada" {
+                try AdaScriptConditionalCompilation.resource(at: source, path: path, context: context).write(to: destination)
+            } else {
+                try fileManager.copyItem(at: source, to: destination)
+            }
+        }
+        for path in project.files ?? [] {
+            try copyResource(path)
             let resourcePath = "game/\(path)"
             let resourceURL = resourcePath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "?#%"))) ?? resourcePath
             resources.append(ResourceEntry(path: resourcePath, url: resourceURL))
         }
         for asset in project.assets ?? [] {
-            let source = try project.resourceURL(asset.path, at: directory)
-            let destination = game.appendingPathComponent(asset.path)
-            try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fileManager.copyItem(at: source, to: destination)
+            try copyResource(asset.path)
             // Audio is fetched on demand by Web Audio, not duplicated in WASI memory at startup.
             if asset.kind != .audio && asset.kind != .license {
                 let path = "game/\(asset.path)"
@@ -142,6 +156,7 @@ public enum AdaWebPlayerBundle {
     }
 
     private struct PlayerDescriptor: Decodable {
+        let engineVersion: String?
         let runtimeAPI: Int
         let profile: String
         let windowingHost: String?

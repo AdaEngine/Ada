@@ -217,8 +217,11 @@ public enum AdaScriptImportLowering {
 public enum AdaScriptSyntax {
     /// Parses one source into the tree every consumer shares: declarations with visibility, annotations
     /// with targets, and imports with ranges. The parser tolerates incomplete code, as an editor needs.
-    public static func parse(source: String, path: String) -> AdaScriptSyntaxTree {
-        AdaScriptSyntaxParser(source: source, path: path).parse().syntax
+    public static func parse(source: String, path: String, context: AdaScriptBuildContext = .init()) -> AdaScriptSyntaxTree {
+        guard let selection = try? AdaScriptConditionalCompilation(sources: [.init(path: path, source: source)], context: context) else {
+            return AdaScriptSyntaxTree(path: path)
+        }
+        return AdaScriptSyntaxParser(source: selection.sources[0].source, path: path).parse().syntax
     }
 }
 

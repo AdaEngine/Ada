@@ -4,6 +4,130 @@ import Testing
 
 @Suite("Web Player portable bundle")
 struct AdaWebPlayerTests {
+    @Test
+    func legacyReleaseConfigurationSelectsReleaseScripts() throws {
+        let metadata = Data(#"{"build":{"configuration":"Release"}}"#.utf8)
+        let project = try AdaScriptProjectSettings(data: metadata)
+        #expect(project.context().configuration == .release)
+    }
+
+    @Test
+    func activeConditionalImportStopsWebExportAtThePathToken() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("project")
+        let template = root.appendingPathComponent("template")
+        let debug = root.appendingPathComponent("debug")
+        let release = root.appendingPathComponent("release")
+        try makeProject(at: project)
+        try makeTemplate(at: template)
+        let script = project.appendingPathComponent("Sources/Main.ada")
+        let text = """
+        #if RELEASE
+        import { missing } from "./Missing.ada";
+        @system class S { func update(context) { missing(); } }
+        #else
+        func debugOnly() { return 1; }
+        #endif
+        """
+        try Data(text.utf8).write(to: script)
+        try AdaWebPlayerBundle.assemble(template: template, project: project, output: debug, configuration: .debug)
+        let selected = try String(contentsOf: debug.appendingPathComponent("game/Sources/Main.ada"), encoding: .utf8)
+        #expect(!selected.contains("Missing"))
+        #expect(selected.contains("debugOnly"))
+        do {
+            try AdaWebPlayerBundle.assemble(template: template, project: project, output: release, configuration: .release)
+            Issue.record("Exported an active missing import")
+        } catch let error as AdaScriptConditionDiagnostic {
+            #expect(error.path == "Sources/Main.ada")
+            #expect(error.range.start == .init(line: 1, utf16Column: 24))
+            #expect(error.message.contains("./Missing.ada"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: release.path))
+        #expect(try String(contentsOf: script, encoding: .utf8) == text)
+    }
+    @Test
+    func webRejectsInvalidBuildTargetsBeforeWriting() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("project")
+        let template = root.appendingPathComponent("template")
+        try makeTemplate(at: template)
+        for folder in [".ada", "Sources", "Assets"] {
+            try FileManager.default.createDirectory(at: project.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let settings = project.appendingPathComponent(".ada/project.json")
+        let source = project.appendingPathComponent("Sources/App.ada")
+        let original = Data("func run() { return 7; }".utf8)
+        try original.write(to: source)
+        try Data("scene".utf8).write(to: project.appendingPathComponent("Assets/Main.ascn"))
+        for (index, variant) in [("local", "DEBUG", "publish"), ("publish", "DEMO", "publish"), ("local", "DEMO", "")].enumerated() {
+            let (other, flag, selected) = variant
+            let active = selected.isEmpty ? "" : "\"activeBuildTargetID\":\"\(selected)\","
+            let metadata = Data("""
+            {"project":{"name":"Test"},"build":{"system":"adascript"},"paths":{},
+             \(active)"buildTargets":[
+              {"id":"publish","build":{"system":"adascript","configuration":"release"}},
+              {"id":"\(other)","build":{"system":"adascript","adaScriptDefines":["\(flag)"]}}
+             ],"runtime":{"entry":{"scene":"Assets/Main.ascn"}}}
+            """.utf8)
+            try metadata.write(to: settings)
+            let output = root.appendingPathComponent("attempt-\(index)")
+            #expect(throws: AdaScriptConditionDiagnostic.self) {
+                try AdaScriptProjectSettings(data: metadata)
+            }
+            #expect(throws: AdaScriptConditionDiagnostic.self) {
+                try AdaWebPlayerBundle.assemble(template: template, project: project, output: output)
+            }
+            #expect(!FileManager.default.fileExists(atPath: output.path))
+            #expect(try Data(contentsOf: source) == original)
+            #expect(try Data(contentsOf: settings) == metadata)
+        }
+    }
+    @Test
+    func webConditionsUseActiveTargetAndStripResourceCopies() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("project")
+        let template = root.appendingPathComponent("template")
+        let output = root.appendingPathComponent("out")
+        try makeTemplate(at: template)
+        for folder in [".ada", "Sources", "Assets"] {
+            try FileManager.default.createDirectory(at: project.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let settings = """
+        {"project":{"name":"Test"},"build":{"system":"adascript","configuration":"debug"},"paths":{},
+         "activeBuildTargetID":"publish","buildTargets":[{"id":"publish","build":{
+           "system":"adascript","configuration":"release","adaScriptDefines":["DEMO"],"excludedFiles":["Sources/Excluded.ada"]
+         }}],"runtime":{"entry":{"scene":"Assets/Main.ascn"}}}
+        """
+        try Data(settings.utf8).write(to: project.appendingPathComponent(".ada/project.json"))
+        try Data("scene".utf8).write(to: project.appendingPathComponent("Assets/Main.ascn"))
+        let text = """
+        #if DEBUG || available(AdaStudio, 1, *)
+        func trace() { return "private-marker"; }
+        #elseif os(Web) && DEMO
+        func start() { return "web-game"; }
+        #else
+        func start() { return "wrong-target"; }
+        #endif
+        """
+        for path in ["Sources/Start.ada", "Assets/Copy.ada", "Sources/Excluded.ada"] {
+            try Data(text.utf8).write(to: project.appendingPathComponent(path))
+        }
+        try AdaWebPlayerBundle.assemble(template: template, project: project, output: output)
+        let game = output.appendingPathComponent("game")
+        for path in ["Sources/Start.ada", "Assets/Copy.ada"] {
+            let code = try String(contentsOf: game.appendingPathComponent(path), encoding: .utf8)
+            #expect(code.contains("web-game"))
+            #expect(!code.contains("private-marker"))
+            #expect(!code.contains("wrong-target"))
+            #expect(!code.contains("#if"))
+            #expect(try String(contentsOf: project.appendingPathComponent(path), encoding: .utf8) == text)
+        }
+        #expect(!FileManager.default.fileExists(atPath: game.appendingPathComponent("Sources/Excluded.ada").path))
+    }
+
     @Test("Converts Medieval Arena portable project to scene profile")
     func medievalArenaProject() throws {
         let directory = URL(fileURLWithPath: #filePath)

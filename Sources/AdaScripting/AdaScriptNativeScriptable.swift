@@ -276,7 +276,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
             let values: [NativeValue] = arguments.isEmpty ? [] : [ReflectedFieldValue.object(arguments).nativeValue]
             let bindings = try definition.bind(context: context, scope: scope)
             do {
-                try definition.module.invoke(instance, method: method, arguments: values, bindings: bindings, globals: asyncRuntime?.globals ?? [:])
+                try definition.module.invoke(instance, method: method, arguments: values, bindings: bindings, globals: asyncRuntime?.globals ?? NativeConditions.game.globals)
                 refresh()
             } catch {
                 let line = definition.type.methods.first(where: { $0.name == method })?.line ?? 0
@@ -311,7 +311,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
             defer { scope.isActive = false }
             do {
                 if instance == nil {
-                    instance = try definition.module.makeInstance(type: definition.type.name, globals: asyncRuntime?.globals ?? [:])
+                    instance = try definition.module.makeInstance(type: definition.type.name, globals: asyncRuntime?.globals ?? NativeConditions.game.globals)
                     if let instance { for (name, value) in payload { try definition.module.write(instance, field: name, value: value.nativeValue) } }
                 }
                 guard let instance else {
@@ -330,7 +330,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
                 let contextValue = NativeValue.host(NativeSystemContext(scope: scope, deltaTime: Double(context.deltaTime), entityID: context.entityID, world: worldHost, assets: assets))
                 let args = events.map { [NativeValue.list($0), contextValue] } ?? [contextValue]
                 let bindings = try definition.bind(context: context, scope: scope, allowUnavailable: method == "destroy")
-                let globals = (asyncRuntime?.globals ?? [:]).merging([
+                let globals = (asyncRuntime?.globals ?? NativeConditions.game.globals).merging([
                     "Assets": .host(assets),
                     "__adaAssets": .host(assets),
                     "__adaComponentFactory": .host(NativeComponentFactory(scope: scope, components: definition.components))

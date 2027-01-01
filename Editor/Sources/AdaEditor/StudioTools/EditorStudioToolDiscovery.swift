@@ -7,11 +7,20 @@ struct EditorStudioToolDefinition {
     let directory: URL
     let manifest: EditorStudioPluginManifest?
     let manifestRevision: String
-    var signature: String { manifestRevision + "\n" + sources.map { $0.path + "\n" + $0.source }.joined(separator: "\n") }
+    var studioVersion: AdaScriptVersion? = EditorAdaScriptStudioHost.version
+
+    var signature: String {
+        let release = studioVersion?.description ?? "unknown"
+        return manifestRevision + "\n" + release + "\n" + sources.map { $0.path + "\n" + $0.source }.joined(separator: "\n")
+    }
 }
 
 enum EditorStudioToolDiscovery {
-    static func discover(at projectURL: URL, overrides: [String: String] = [:]) throws -> [EditorStudioToolDefinition] {
+    static func discover(
+        at projectURL: URL,
+        overrides: [String: String] = [:],
+        studioVersion: AdaScriptVersion? = EditorAdaScriptStudioHost.version
+    ) throws -> [EditorStudioToolDefinition] {
         let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
         let tools = root.appendingPathComponent("Tools", isDirectory: true)
         guard FileManager.default.fileExists(atPath: tools.path) else {
@@ -19,11 +28,16 @@ enum EditorStudioToolDiscovery {
         }
         guard tools.resolvingSymlinksInPath() == tools else { throw Failure("Tools must be a project-local directory.") }
         return try EditorStudioPluginInstaller.withDirectoryLock(in: tools) {
-            try discoverLocked(at: root, in: tools, overrides: overrides)
+            try discoverLocked(at: root, in: tools, overrides: overrides, studioVersion: studioVersion)
         }
     }
 
-    static func discoverLocked(at root: URL, in tools: URL, overrides: [String: String] = [:]) throws -> [EditorStudioToolDefinition] {
+    static func discoverLocked(
+        at root: URL,
+        in tools: URL,
+        overrides: [String: String] = [:],
+        studioVersion: AdaScriptVersion? = EditorAdaScriptStudioHost.version
+    ) throws -> [EditorStudioToolDefinition] {
         try EditorStudioPluginInstaller.recoverInterruptedUpdates(in: tools)
         let folders = try FileManager.default.contentsOfDirectory(at: tools, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles)
         var result: [EditorStudioToolDefinition] = []
@@ -57,6 +71,7 @@ enum EditorStudioToolDiscovery {
                 try manifest?.validatePackagePaths(sourcePaths + [EditorStudioPluginManifest.filename])
             }
             let layout = try workbench.map { try EditorStudioPluginManifest.readFile($0).base64EncodedString() }
+            sources = try EditorAdaScriptStudioHost.select(sources, version: studioVersion)
             let schemas = try AdaScriptSchemaParser.parseTools(sources: sources)
             if let manifest, schemas.count != 1 || schemas.first?.id != manifest.id { throw EditorStudioPluginManifest.Failure.manifest }
             for schema in schemas {
@@ -65,7 +80,7 @@ enum EditorStudioToolDiscovery {
                     guard let system = manifest?.system, folder.lastPathComponent == schema.id else {
                         throw EditorStudioPluginManifest.Failure.manifest
                     }
-                    try system.inspect(sources, schema: schema)
+                    try system.inspect(sources, schema: schema, studioVersion: studioVersion)
                     for path in sourcePaths.sorted() {
                         let url = folder.appendingPathComponent(path)
                         let relative = String(url.path.dropFirst(root.path.count + 1))
@@ -74,7 +89,14 @@ enum EditorStudioToolDiscovery {
                         revision += "|" + path + "|" + bytes.base64EncodedString()
                     }
                 }
-                result.append(.init(schema: schema, sources: sources, directory: folder, manifest: manifest, manifestRevision: revision))
+                result.append(.init(
+                    schema: schema,
+                    sources: sources,
+                    directory: folder,
+                    manifest: manifest,
+                    manifestRevision: revision,
+                    studioVersion: studioVersion
+                ))
             }
         }
         var ids = Set<String>()

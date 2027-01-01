@@ -2120,7 +2120,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -2138,6 +2138,10 @@
           {
             "title": "AdaScript Language",
             "destination": "AdaScriptLanguage"
+          },
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
           },
           {
             "title": "AdaScript Annotation Reference",
@@ -2372,7 +2376,7 @@
       },
       {
         "kind": "text",
-        "text": "You can also use `AdaScriptPlugin/init(source:name:)` when one source is\nalready in memory, or `AdaScriptPlugin/init(sources:name:)` with\n`AdaScriptSource` values for a multi-file module. Script compilation,\nimport resolution, and annotation validation happen during initialization.\nNative component resolution happens later during plugin setup.",
+        "text": "You can also use `AdaScriptPlugin/init(source:name:)` when one source is\nalready in memory, or `AdaScriptPlugin(sources:name:context:)` with\n`AdaScriptSource` values for a multi-file module. Script compilation,\nimport resolution, and annotation validation happen during initialization.\nNative component resolution happens later during plugin setup.",
         "level": 0,
         "links": []
       },
@@ -2433,6 +2437,23 @@
         "text": "@system(scheduler: \"update\")\nclass CounterSystem {\n    @query(Counter)\n    var counters;\n\n    func update(context) {\n        for (var entity in counters) {\n            entity.counter.value += 1;\n        }\n    }\n}",
         "language": "ada",
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Build conditions and device checks",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if DEBUG` through `#endif` to omit diagnostics from a Release build.\n`#if os(macOS)` selects source for a destination. An ordinary `if #os(macOS)`\nchooses a path on the device. Use `if #available(AdaEngine, 2.1, *)` to check\nthe engine at runtime. Learn how to set project flags, test a version and\ninspect a Release export in Conditional compilation and API versions.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -7683,6 +7704,30 @@
       },
       {
         "kind": "heading",
+        "text": "Select AdaScript code for a build",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `\"adaScriptDefines\": [\"DEMO\"]` inside the active target's `build` object\nin `.ada/project.json` to enable `#if DEMO` blocks. For projects without named\ntargets, use the project's `build` object. A build command's configuration\ntakes precedence over the target and the operation's default. Studio's own\nDebug setting never turns on `DEBUG` in a Release game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if os(iOS)` for iPhone and iPad and `#if os(Web)` for browsers. A\nsingle-target export omits unselected code from generated sources and copies\nof script assets. To verify a Release build, add a unique string inside a\n`#if DEBUG` block, export, unpack the game and search the scripts and binary\nfor that string. It should be absent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A portable Mirror or Community transfer leaves target decisions to the\nreceiving player. Public packages discard Debug code before transfer.\nAn editable project archive retains the source. When flags change the layout\nof generated types, rebuild the game before resuming Play.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Named build targets",
         "level": 2,
         "links": []
@@ -9628,6 +9673,36 @@
             "destination": "EditorGuide"
           }
         ]
+      },
+      {
+        "kind": "heading",
+        "text": "Support more than one Studio release",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Call this helper from a tool action to choose a label for its current host.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@available(AdaStudio, 2.1, *)\nfunc selectionLabel() { return \"selection\"; }\n\nfunc panelLabel() {\n    if #available(AdaStudio, 2.1, *) {\n        return selectionLabel();\n    }\n    return \"legacy\";\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio 2.1 and later return `selection`. An older or unversioned build returns\n`legacy`. If only the newer Studio understands an import, enclose the import\nand its uses in `#if available(AdaStudio, 2.1, *)` through `#endif`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Tools and their helpers use the platform and release of the Studio running\nthem. The same applies to Studio project commands and asset generators.\nThese checks preserve the tool API level, manifest requirements and access\ngrants. A game system running in Play takes the fallback. Check `AdaEngine`\nseparately for an engine API.",
+        "level": 0,
+        "links": []
       },
       {
         "kind": "heading",
@@ -15669,6 +15744,71 @@
       },
       {
         "kind": "heading",
+        "text": "API availability and deprecation",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put `@available` or `@deprecated` on a free function, an instance method or\na static method. This helper belongs to a Studio tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "class Inspector {\n    @available(AdaStudio, 2.1, *)\n    static func inspectSelection() { return \"selection\"; }\n\n    @deprecated(message: \"Use the selection API.\", renamed: \"inspectSelection\")\n    static func inspect() { return \"legacy\"; }\n}\n\nfunc label() {\n    if #available(AdaStudio, 2.1, *) {\n        return Inspector.inspectSelection();\n    }\n    return Inspector.inspect();\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Studio 2.1 the result is `selection`. An older host returns `legacy`.\nThe fallback still compiles and its call produces one warning at `inspect`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "'inspect' is deprecated. Use the selection API. Renamed to 'inspectSelection'.",
+        "language": "text",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With an older target, this unguarded call fails in both dynamic and strict modes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func brokenLabel() { return Inspector.inspectSelection(); }",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Guard the call as above, give the caller an equal or higher requirement, or\nchoose a target that guarantees the version. Multiple `@available` attributes\nrequire different subjects and every requirement must hold. The runtime also\nchecks entry through a callback or a dynamically typed receiver. The annotation\nkeeps the implementation in the module. Use a directive to remove it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `@deprecated` alone for a simple warning. The optional `message:` and\n`renamed:` arguments each accept a nonempty string. A rename is a suggestion\nand leaves callers unchanged. Both attributes can appear on one declaration.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Conditional compilation and API versions for the distinction between an Apple\ndeployment minimum, the running OS, the SDK and the active Studio release.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Contracts on typed synchronous free functions",
         "level": 2,
         "links": []
@@ -16223,6 +16363,254 @@
     ]
   },
   {
+    "id": "AdaScriptConditionalCompilation",
+    "title": "Conditional compilation and API versions",
+    "section": "AdaScript",
+    "source": "Sources/AdaScripting/AdaScripting.docc/AdaScriptConditionalCompilation.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Keep a debugging aid in your project and leave it out of a shipped game. Choose an adapter for an installed library, or take advantage of a new feature on the device running the game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose when to make the decision",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Question | Write | When it takes effect |\n| --- | --- | --- |\n| Should the build include this diagnostic? | `#if DEBUG` | Before the compiler reads imports or registers types |\n| Am I building for iPhone or iPad? | `#if os(iOS)` | When selecting the destination |\n| Does the selected SDK supply this API? | `#if available(AdaEngine, 2.1, *)` | Before checking the module |\n| Is the game running on macOS? | `if #os(macOS)` | During execution |\n| Can this tool use a new Studio API? | `if #available(AdaStudio, 2.1, *)` | In the Studio process running the tool |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Only a conditional compilation group removes code from the build. Both arms of an ordinary `if` must compile. Use the build-time form around an import or a declaration that the older SDK cannot understand.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Strip a debug helper",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add this code to a `.ada` file. Call `spawnLabel()` once from a game system or a test.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "#if DEBUG\nfunc traceSpawn() {\n    print(\"spawn-debug-only\");\n}\n#endif\n\nfunc spawnLabel() {\n    #if DEBUG\n    traceSpawn();\n    #endif\n    #if os(macOS)\n    return \"Mac\";\n    #elseif os(iOS)\n    return \"iPhone or iPad\";\n    #else\n    return \"Other\";\n    #endif\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Build in Debug. Each call prints `spawn-debug-only` once and returns the destination's label.\n2\\. Export in Release to a fresh folder. The label stays the same for the same destination. The call produces no trace.\n3\\. Unpack the export. Search the game's executable, generated sources and script assets for both `traceSpawn` and `spawn-debug-only`. With ripgrep, run `rg -a 'traceSpawn|spawn-debug-only' path/to/unpacked-game`. Expect zero matches in this example.\n4\\. Switch back to Debug. The trace returns without changing the source.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio selects the configuration from the build command first, then the active build target, then the operation's default. Exactly one of `DEBUG` and `RELEASE` is true. A Debug copy of Studio can build a Release game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The global `print` function runs in the interpreter. If this debug helper is the only code that needs the interpreter, Studio can use native compilation again in Release. A method you name `print` does not change this choice.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Cross-compile with SwiftPM",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The AdaScript build plugin reads the game's build configuration. The Web and Android export tools supply their destination, and Xcode supplies the platform name or SDK. For a custom SwiftPM cross-build, set `ADAENGINE_ADASCRIPT_PLATFORM` to the AdaScript OS name in the build environment. For example, set it to `Web` when invoking SwiftPM with a WASI SDK on Linux. For Apple builds, also provide the deployment setting for that OS, such as `IPHONEOS_DEPLOYMENT_TARGET=18.0`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Some SwiftPM versions describe the machine running the plugin when building for another OS. Generated code that depends on the destination checks the Swift target and stops the build on a mismatch. Correct the platform setting and rebuild. Checking only the AdaEngine version needs no OS override.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Add a project flag",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add `adaScriptDefines` to the `build` object in `.ada/project.json`. If the project has named build targets, put the list in the chosen target's `build` object.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"build\": {\n    \"system\": \"adascript\",\n    \"configuration\": \"release\",\n    \"adaScriptDefines\": [\"DEMO\"]\n  }\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func levelLimit() {\n    #if DEMO && (os(Web) || os(Android))\n    return 3;\n    #else\n    return 20;\n    #endif\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A Release build with `DEMO` returns 3 on Web and Android. Remove the flag to get 20 everywhere. A missing list is empty. Duplicate flags have no effect. Use case-sensitive ASCII letters, digits and underscores. Start with a letter or underscore. The names `DEBUG`, `RELEASE`, `os` and `available` are reserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Place each directive on its own line. Indentation and a trailing `//` comment are allowed. The first matching arm wins. You can nest groups and use `!`, `&&` and `||` in that order of precedence. Keep strings, comments and groups balanced even in an unused arm. The compiler checks the directives there. The limits are 64 nested groups, 256 tokens per condition and 32 levels of expression nesting.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check the device",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A game can support iOS 18 and enable a feature on iOS 27 without requiring a second build.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func inputMode() {\n    if #os(macOS) { return \"desktop\"; }\n    if (#os(iOS) && #available(iOS, 27, *)) {\n        return \"new touch\";\n    }\n    return \"standard\";\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An iPhone running 26.9 returns `standard`. At 27.0 it returns `new touch`. Android returns `standard`. The `*` admits other operating systems for an Apple version check. Pair it with `#os(iOS)` to restrict the feature to iPhone and iPad. A build-time check of `available(iOS, 27, *)` uses the declared deployment minimum, so a minimum of 18 still selects the earlier path.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `macOS`, `iOS`, `tvOS`, `watchOS`, `visionOS`, `Windows`, `Linux`, `Android` or `Web` with `os`. Simulators use the simulated OS. A browser reports `Web`. Only the Apple names support version checks. Recognizing a name does not add a build destination.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a single predicate immediately after `if` or `else if`. Enclose a combined expression in parentheses. The host captures the running platform and versions when it loads the module. Checks require no script permission or repeated version-string parsing per frame.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a string such as `\"Running on Web: \\(#os(Web))\"`, the expression inside `\\(…)` runs when the string is built. Availability checks and deprecation warnings apply to calls there as well. Studio selects the interpreter for a module with active string interpolation because the native compiler cannot emit it. Community games still disallow interpolation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Maintain a library across releases",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A restored library sees the consuming game's configuration and flags. The following adapter works without changing the library lock.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "#if available(AdaEngine, 2.1, *)\nfunc adapter() { return \"new\"; }\n#else\nfunc adapter() { return \"legacy\"; }\n#endif",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select an older SDK to get `legacy`. An SDK at 2.1 or later selects `new`. For ordinary runtime branching, `if #available(AdaEngine, 2.1, *)` queries the loaded engine. Versions take one to three decimal components. Missing components are zero. Version 2.10 is newer than 2.9.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The `*` never admits an absent or older product. Unknown versions fail the check. The compiler warns if it expects a version it cannot identify. Studio checks use the editor release only in Studio tools, project commands and Studio-hosted generator scripts, including their imported helpers. Gameplay, a game `@system`, Play, tests and exported games skip Studio-only branches. A tool still needs its declared API level and permissions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For an API you publish, put `@available(AdaStudio, 2.1, *)` on the new method and `@deprecated(renamed: \"inspectSelection\")` on the old one. See AdaScript Annotation Reference for a guarded call and migration warning. Compilers predating this syntax need an earlier compatible library revision or a compiler update.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "What ships",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The compiler selects source before it checks imports, discovers tests, builds schemas and chooses native or interpreted execution. An inactive static member cannot change that choice. Ordinary runtime branches and the bodies of annotated functions can still ship. Treat secrets separately from source code.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A portable Mirror session or Community package may reach several platforms. The sender checks shared imports and rejects calls to Studio APIs without a suitable guard. The package keeps choices that depend on the receiver's OS and engine. Each player selects those branches and validates its complete module before starting the game. Public packages discard Debug code before transfer. A project archive intended for editing keeps the original files. When a flag changes the generated component layout, rebuild the game. A failed reload leaves the last working generation in place.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "See also",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Language",
+            "destination": "AdaScriptLanguage"
+          },
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          },
+          {
+            "title": "AdaScript Libraries",
+            "destination": "AdaScriptLibraries"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "AdaScriptDecals",
     "title": "Add 3D decals during gameplay",
     "section": "AdaScript",
@@ -16479,6 +16867,33 @@
         "text": "For SwiftPM games, apply `AdaScriptBuildPlugin` to the game target and install libraries in that\npackage's root. The generator embeds the locked sources alongside the target's `.ada` files, so the\nbuilt executable does not need the installation directories. Each target using the plugin consumes\nthe package's library set; avoid registering that set again from another target in the same game.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Support two SDK releases with one lock",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if available(AdaEngine, 2.1, *)` around an import and its uses when\nan older SDK lacks that module. Supply the older implementation under `#else`.\nRestoring the same revision on each target will select the matching adapter.\nThe library sees the consuming game's `build.adaScriptDefines`. A library used\nby a Studio tool can check `AdaStudio` independently.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Conditional compilation and API versions for an adapter you can run against\nboth releases and AdaScript Annotation Reference for marking a public replacement.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          },
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          }
+        ]
       },
       {
         "kind": "heading",

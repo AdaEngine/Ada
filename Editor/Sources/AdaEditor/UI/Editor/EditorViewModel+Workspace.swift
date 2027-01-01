@@ -206,7 +206,7 @@ extension EditorViewModel {
             return
         }
 
-        let declarations = EditorPreviewScanner.declarations(in: document.content, language: document.language)
+        let declarations = EditorPreviewScanner.declarations(for: document, projectURL: projectURL)
         guard !declarations.isEmpty else {
             workbench.previewStatus = .hidden
             return
@@ -246,7 +246,7 @@ extension EditorViewModel {
             return
         }
 
-        let declarations = EditorPreviewScanner.declarations(in: document.content, language: document.language)
+        let declarations = EditorPreviewScanner.declarations(for: document, projectURL: projectURL)
         guard !declarations.isEmpty else {
             if let loadedPreview = workbench.loadedPreview,
                 loadedPreview.documentID == document.id {

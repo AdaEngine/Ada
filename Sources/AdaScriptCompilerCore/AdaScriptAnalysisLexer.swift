@@ -14,6 +14,20 @@ public struct AdaScriptAnalysisToken: Equatable, Sendable {
     public var startOffset: Int
     public var text: String
 
+    var hasInterpolation: Bool {
+        guard kind == .string, text.contains("\\(") else {
+            return false
+        }
+        var escaped = false
+        for character in text {
+            if escaped && character == "(" {
+                return true
+            }
+            escaped = !escaped && character == "\\"
+        }
+        return false
+    }
+
     public init(endOffset: Int, kind: Kind, range: AdaScriptSourceRange, startOffset: Int, text: String) {
         self.endOffset = endOffset
         self.kind = kind
@@ -211,5 +225,63 @@ public struct AdaScriptAnalysisLexer {
 
     private func isIdentifierContinuation(_ character: Character) -> Bool {
         isIdentifierStart(character) || character.isNumber
+    }
+}
+
+extension AdaScriptAnalysisLexer {
+    /// Only executable expressions participate in name lookup. The ordinary token
+    /// stream still presents one string to directives, annotations and schemas.
+    static func expandingInterpolations(in input: [AdaScriptAnalysisToken]) -> [AdaScriptAnalysisToken]? {
+        guard input.contains(where: \.hasInterpolation) else {
+            return nil
+        }
+        var result: [AdaScriptAnalysisToken] = []
+        var pending = Array(input.reversed())
+        while let token = pending.popLast() {
+            if token.hasInterpolation {
+                var lexer = Self(source: token.text)
+                lexer.resume(at: token.startOffset, position: token.range.start)
+                lexer.lexFragments()
+                pending.append(contentsOf: lexer.tokens.reversed())
+            } else {
+                result.append(token)
+            }
+        }
+        return result
+    }
+
+    private mutating func resume(at offset: Int, position: AdaScriptSourcePosition) {
+        self.offset = offset
+        line = position.line
+        utf16Column = position.utf16Column
+    }
+
+    private mutating func lexFragments() {
+        var fragment = (index, offset, position)
+        while let character = currentCharacter {
+            advance()
+            guard character == "\\" else { continue }
+            guard currentCharacter == "(" else {
+                advance()
+                continue
+            }
+            appendToken(kind: .string, from: fragment.0, offset: fragment.1, position: fragment.2)
+            // Gravity balances the raw parentheses before starting its sublexer.
+            let expression = index
+            let start = (offset, position)
+            var depth = 0
+            repeat {
+                if currentCharacter == "(" { depth += 1 }
+                if currentCharacter == ")" { depth -= 1 }
+                advance()
+            } while depth > 0 && currentCharacter != nil
+            var lexer = Self(source: String(source[expression..<index]))
+            lexer.resume(at: start.0, position: start.1)
+            tokens.append(contentsOf: lexer.lex().filter { $0.kind != .comment })
+            fragment = (index, offset, position)
+        }
+        if fragment.0 < index {
+            appendToken(kind: .string, from: fragment.0, offset: fragment.1, position: fragment.2)
+        }
     }
 }

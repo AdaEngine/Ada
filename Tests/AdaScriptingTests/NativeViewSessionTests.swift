@@ -1,5 +1,6 @@
 @testable import AdaRender
-import AdaScripting
+import AdaScriptCompilerCore
+@testable import AdaScripting
 @testable import AdaUI
 import Foundation
 import Math
@@ -19,6 +20,50 @@ struct BattlePanel<Content: View>: View {
 
 @MainActor @Suite(.serialized)
 struct NativeViewSessionTests {
+    @Test
+    func projectSelectionAndRuntimePredicatesAreIndependent() throws {
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: project) }
+        for folder in ["Sources", ".ada"] {
+            try FileManager.default.createDirectory(at: project.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try """
+        {"activeBuildTargetID":"mobile","buildTargets":[{"id":"mobile","run":{"destination":"ipados"},
+          "build":{"configuration":"release","adaScriptDefines":["DEMO"],"excludedFiles":["Sources/Skip.ada"]}}]}
+        """.write(to: project.appendingPathComponent(".ada/project.json"), atomically: true, encoding: .utf8)
+        let text = """
+        #if DEMO && RELEASE && os(iOS)
+        struct HUD: View {
+            var body: some View {
+                if (#os(\(AdaScriptPlatform.current.rawValue)) && #available(AdaEngine, 0, *) && !#available(AdaStudio, 0, *)) {
+                    Panel()
+                } else { Text("Wrong host") }
+            }
+        }
+        #else
+        struct DebugHUD: View { var body: some View { Text("Wrong target") } }
+        #endif
+        """
+        let sibling = """
+        #if DEMO
+        struct Panel: View { var body: some View { Text("Selected") } }
+        #endif
+        """
+        for (name, code) in [("HUD", text), ("Panel", sibling), ("Skip", "#if os(Unknown)")] {
+            try code.write(to: project.appendingPathComponent("Sources/\(name).ada"), atomically: true, encoding: .utf8)
+        }
+        let sources = try AdaScriptUISource.projectSources(path: "Sources/HUD.ada", project: project)
+        #expect(sources.count == 2)
+        #expect(!sources.contains { $0.source.contains("#if") || $0.source.contains("DebugHUD") })
+        #expect(throws: (any Error).self) { try AdaScriptUISource.projectSources(path: "Sources/Skip.ada", project: project) }
+        let view = try AdaScriptView(sources: sources, identifier: "HUD")
+        let container = UIContainerView(rootView: view)
+        container.frame = Rect(x: 0, y: 0, width: 400, height: 240)
+        container.layoutSubviews()
+        #expect(texts(container.viewTree.rootNode).contains("Selected"))
+        #expect(!texts(container.viewTree.rootNode).contains("Wrong host"))
+    }
+
     @Test
     func previewRejectsAnInvalidStatefulChild() throws {
         let code = """

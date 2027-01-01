@@ -67,6 +67,8 @@ struct AdaScriptAnnotationValueParser {
             return .bool(false)
         case .identifier:
             return .identifier(parseQualifiedName(startingWith: token.text))
+        case .punctuation where annotation == "available" && token.text == "*":
+            return .identifier("*")
         case .comment, .punctuation:
             throw Failure(message: "unsupported value for @\(annotation) \(label)")
         }

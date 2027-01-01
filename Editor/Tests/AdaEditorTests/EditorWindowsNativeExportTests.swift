@@ -9,6 +9,61 @@ import Testing
 @Suite("Windows native export preparation", .serialized)
 @MainActor
 struct EditorWindowsNativeExportTests {
+    @Test("The exporter and the copied resources use the requested platform and configuration")
+    func exportOverridesThePlayDestinationAndConfiguration() async throws {
+        EditorComponentRegistry.registerBuiltIns()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for directory in ["Sources", "Assets"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        let source = """
+        class State { static var count = 0; }
+        #if RELEASE && DEMO && os(Web)
+        func label() { return "release-for-web"; }
+        #elseif DEBUG && DEMO && os(Web)
+        func label() { return "debug-for-web"; }
+        #else
+        func label() { return "wrong-for-web"; }
+        #endif
+        @system class Tick { func update(context) { label(); } }
+        """
+        for path in ["Sources/Main.ada", "Assets/Help.ada"] {
+            try Data(source.utf8).write(to: root.appendingPathComponent(path))
+        }
+        var settings = try ProjectSystem.createDefaultProject(at: root, buildSystem: .adaScript)
+        settings.runtime.entry.view = nil
+        settings.runtime.entry.scene = "Main.ascn"
+        settings.run.destination = .windows
+        settings.build.configuration = "debug"
+        settings.build.adaScriptDefines = ["DEMO"]
+        try EditorSceneModel.default(projectName: "Web flags").encodedYAML().write(
+            to: root.appendingPathComponent("Assets/Main.ascn"), atomically: true, encoding: .utf8
+        )
+        var options = EditorAdaScriptNativeExportOptions(destination: .web, gravityRoot: root, engineRoot: root, swiftExecutable: "")
+        options.buildsPlayer = false
+        let output = root.appendingPathComponent("Export")
+        let exporter = EditorAdaScriptNativeExporter()
+        for config in [EditorAdaScriptNativeExportOptions.Configuration.release, .debug, .release] {
+            options.configuration = config
+            let result = try await exporter.export(project: settings, at: root, to: output, options: options)
+            for path in ["Game.swift", "GameAssets/Help.ada"] {
+                let url = result.appendingPathComponent("Sources/AdaNativeGame/" + path)
+                let payload = try String(contentsOf: url, encoding: .utf8)
+                #expect(payload.contains("release-for-web") == (config == .release))
+                #expect(payload.contains("debug-for-web") == (config == .debug))
+                #expect(!payload.contains("wrong-for-web"))
+                #expect(!payload.contains("#if RELEASE"))
+            }
+        }
+        let published = output.appendingPathComponent("Sources/AdaNativeGame/Game.swift")
+        let before = try Data(contentsOf: published)
+        try Data("#if RELEASE".utf8).write(to: root.appendingPathComponent("Assets/Help.ada"))
+        await #expect(throws: AdaScriptConditionDiagnostic.self) {
+            _ = try await exporter.export(project: settings, at: root, to: output, options: options)
+        }
+        #expect(try Data(contentsOf: published) == before)
+    }
     @Test("Static state selects the editor-compatible VM without matching comments or strings")
     func staticRuntimeSelection() {
         #expect(AdaScriptNativeSourceBuilder.requiresInterpretedRuntime(sources: [

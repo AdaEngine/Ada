@@ -1,4 +1,5 @@
 import AdaAssets
+import AdaScriptCompilerCore
 import Foundation
 import Gravity
 
@@ -45,10 +46,17 @@ public enum AdaScriptSpriteGenerator {
     /// Default per-frame duration in milliseconds.
     nonisolated public static let defaultFrameDuration = 100
 
-    public static func generate(source: String, userPalettes: [String: [PixelColor]] = [:]) throws -> AdaScriptSpriteResult {
+    public static func generate(source: String, userPalettes: [String: [PixelColor]] = [:], studioVersion: AdaScriptVersion? = nil) throws -> AdaScriptSpriteResult {
         let bridge = AdaScriptSpriteBridge()
         bridge.configure(userPalettes: userPalettes)
-        try AdaScriptGeneratorRunner.run(source: source, kind: "sprite", bridge: bridge, prelude: builderPrelude, factory: "__ada_make_sprite_builder")
+        try AdaScriptGeneratorRunner.run(
+            source: source,
+            kind: "sprite",
+            bridge: bridge,
+            prelude: builderPrelude,
+            factory: "__ada_make_sprite_builder",
+            studioVersion: studioVersion
+        )
         if let failure = bridge.failure { throw AdaScriptError.invalidManifest(failure) }
         return try bridge.result()
     }

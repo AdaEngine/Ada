@@ -24,6 +24,25 @@ If the package has several executables, choose **Executable Product** in
 and scene Play. AdaScript projects use the configured scene, root view, or
 startup system.
 
+## Select AdaScript code for a build
+
+Set `"adaScriptDefines": ["DEMO"]` inside the active target's `build` object
+in `.ada/project.json` to enable `#if DEMO` blocks. For projects without named
+targets, use the project's `build` object. A build command's configuration
+takes precedence over the target and the operation's default. Studio's own
+Debug setting never turns on `DEBUG` in a Release game.
+
+Use `#if os(iOS)` for iPhone and iPad and `#if os(Web)` for browsers. A
+single-target export omits unselected code from generated sources and copies
+of script assets. To verify a Release build, add a unique string inside a
+`#if DEBUG` block, export, unpack the game and search the scripts and binary
+for that string. It should be absent.
+
+A portable Mirror or Community transfer leaves target decisions to the
+receiving player. Public packages discard Debug code before transfer.
+An editable project archive retains the source. When flags change the layout
+of generated types, rebuild the game before resuming Play.
+
 ## Named build targets
 
 The shared desktop toolbar shows a build-target picker next to the run platform.

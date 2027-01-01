@@ -21,6 +21,32 @@ for its workbench file in the manifest. Studio also accepts legacy flat ZIPs on 
 platforms they declare.
 See the [External Asset Library walkthrough](doc:StudioGuide#Asset-Store).
 
+## Support more than one Studio release
+
+Call this helper from a tool action to choose a label for its current host.
+
+```ada
+@available(AdaStudio, 2.1, *)
+func selectionLabel() { return "selection"; }
+
+func panelLabel() {
+    if #available(AdaStudio, 2.1, *) {
+        return selectionLabel();
+    }
+    return "legacy";
+}
+```
+
+Studio 2.1 and later return `selection`. An older or unversioned build returns
+`legacy`. If only the newer Studio understands an import, enclose the import
+and its uses in `#if available(AdaStudio, 2.1, *)` through `#endif`.
+
+Tools and their helpers use the platform and release of the Studio running
+them. The same applies to Studio project commands and asset generators.
+These checks preserve the tool API level, manifest requirements and access
+grants. A game system running in Play takes the fallback. Check `AdaEngine`
+separately for an engine API.
+
 ## Choose a tool launcher
 
 On Windows, Linux, and macOS, declare a primary `placement` in the AdaScript `@tool`

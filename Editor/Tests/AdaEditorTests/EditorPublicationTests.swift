@@ -33,7 +33,7 @@ struct EditorPublicationTests {
         #expect(project.paths.sources == "Sources")
         #expect(project.paths.assets == "Assets")
         #expect(project.runtime.entry.scene == SceneDocumentFormat.defaultScenePath)
-        #expect(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("Sources/0.ada").path))
+        #expect(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("Sources/Game.ada").path))
         let descriptor = try JSONDecoder().decode(EditorCloudValue.self, from: Data(contentsOf: extracted.appendingPathComponent("ada-game.json")))
         #expect(descriptor["apiVersion"].int == 1)
         #expect(!FileManager.default.fileExists(atPath: extracted.appendingPathComponent(".ada/publication-draft.json").path))

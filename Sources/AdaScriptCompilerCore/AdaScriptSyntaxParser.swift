@@ -26,6 +26,14 @@ struct AdaScriptParsedDocument: Sendable {
     var syntax: AdaScriptSyntaxTree
     var tokens: [AdaScriptAnalysisToken]
     var types: [AdaScriptParsedType]
+    var expressionTokens: [AdaScriptAnalysisToken]?
+
+    func includingInterpolations() -> Self {
+        guard let expressionTokens else {
+            return self
+        }
+        return AdaScriptSyntaxParser(tokens: expressionTokens, path: syntax.path).parse()
+    }
 }
 
 struct AdaScriptSyntaxParser {
@@ -40,10 +48,17 @@ struct AdaScriptSyntaxParser {
         self.path = path
     }
 
+    init(tokens: [AdaScriptAnalysisToken], path: String) {
+        self.tokens = tokens
+        self.path = path
+    }
+
     func parse() -> AdaScriptParsedDocument {
         let parsed = parseDeclarations(in: tokens.indices)
         let imports = parseImports()
         let annotations = parseAllAnnotations()
+        let expanded = AdaScriptAnalysisLexer.expandingInterpolations(in: tokens)
+        let expressions = expanded.map { Self(tokens: $0, path: path) } ?? self
         let syntax = AdaScriptSyntaxTree(
             annotationUses: parseAnnotationUses(),
             annotations: annotations,
@@ -53,12 +68,12 @@ struct AdaScriptSyntaxParser {
             enums: parseEnums(),
             functions: parsed.functions.map(\.syntax),
             importDiagnostics: imports.diagnostics,
-            importUses: parseImportUses(imports.declarations),
+            importUses: expressions.parseImportUses(imports.declarations),
             imports: imports.declarations,
             isStrict: hasFileStrictAnnotation,
             outline: AdaScriptOutlineParser(tokens: tokens, annotations: annotations).parse(),
             path: path,
-            references: nameReferences(excluding: imports.declarations.map(\.offsets)),
+            references: expressions.nameReferences(excluding: imports.declarations.map(\.offsets)),
             tests: parsed.tests,
             types: parsed.types.map(\.syntax),
             visibilityModifierOffsets: topLevelVisibilityModifiers(),
@@ -69,7 +84,8 @@ struct AdaScriptSyntaxParser {
             functions: parsed.functions,
             syntax: syntax,
             tokens: tokens,
-            types: parsed.types
+            types: parsed.types,
+            expressionTokens: expanded
         )
     }
 
@@ -974,6 +990,7 @@ extension AdaScriptSyntaxParser {
         let importRanges = imports.map(\.offsets)
         var uses: [AdaScriptImportUse] = []
         for index in tokens.indices where tokens[index].kind == .identifier {
+            if AdaScriptConditionParser.isConditionName(at: index, in: tokens) { continue }
             let token = tokens[index]
             // Names inside the import declarations themselves are not uses.
             if importRanges.contains(where: { $0.contains(token.startOffset) }) { continue }
@@ -1050,6 +1067,7 @@ extension AdaScriptSyntaxParser {
         for index in tokens.indices {
             let token = tokens[index]
             guard token.kind == .identifier, !Self.referenceKeywords.contains(token.text) else { continue }
+            if AdaScriptConditionParser.isConditionName(at: index, in: tokens) { continue }
             if excluded.contains(where: { $0.contains(token.startOffset) }) { continue }
             if index > 0, [".", "@"].contains(tokens[index - 1].text) { continue }
             if index + 1 < tokens.count, tokens[index + 1].text == ":", index > 0, ["(", ","].contains(tokens[index - 1].text) { continue }

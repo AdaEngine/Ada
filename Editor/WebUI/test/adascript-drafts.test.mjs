@@ -10,6 +10,7 @@ import {
   verifyDraftWrite,
 } from "../src/adascript-drafts.js";
 import { authorFile } from "../src/agent-tools.js";
+import { projectSchemas } from "../src/project-schemas.js";
 
 function fixture() {
   const document = new Document(template(2));
@@ -117,4 +118,118 @@ test("only the negotiated extension offers both read-only actions in planning", 
       else assert.throws(run);
     }
   }
+});
+
+test("browser draft and schema requests follow the named Web build without sending run settings", async () => {
+  const s = fixture();
+  const requests = [];
+  s.preview.message = async (_, request) => {
+    requests.push(request);
+    return { schemas: [], revision: request.revision };
+  };
+  const select = (configuration, adaScriptDefines) => {
+    const meta = metadata(s.snapshot);
+    meta.build.configuration = "debug";
+    meta.activeBuildTargetID = "web";
+    meta.buildTargets = [
+      {
+        id: "web",
+        build: { system: "adascript", configuration, adaScriptDefines },
+        run: { environment: { LOCAL_ONLY: "private-setting" } },
+      },
+    ];
+    file(s.snapshot, ".ada/project.json").data = encode(JSON.stringify(meta));
+  };
+  select("release", ["DEMO"]);
+  const { revision } = await scriptDraft(s, "context", {});
+  const edit = {
+    path: "Sources/Overlay.ada",
+    content: "#if DEMO\nfunc score() {}\n#endif",
+  };
+  await scriptDraft(s, "check", { revision, files: [edit] });
+  const first = await projectSchemas(s);
+  assert.equal(first, await projectSchemas(s));
+  assert.equal(requests.length, 3);
+  for (const request of requests) {
+    assert.deepEqual(request.scriptBuild, {
+      configuration: "release",
+      adaScriptDefines: ["DEMO"],
+    });
+    assert.ok(!JSON.stringify(request).includes("private-setting"));
+  }
+  select("debug", []);
+  assert.throws(() => verifyDraftWrite(s, revision));
+  assert.notEqual(await projectSchemas(s), first);
+  assert.equal(requests.length, 4);
+  assert.deepEqual(requests.at(-1).scriptBuild, {
+    configuration: "debug",
+    adaScriptDefines: [],
+  });
+});
+
+test("draft policies and entry use the same target as its flags", async () => {
+  const s = fixture();
+  const meta = metadata(s.snapshot);
+  meta.build.adaScriptContracts = "off";
+  meta.activeBuildTargetID = "web";
+  const runtime = {
+    entry: { scene: "Assets/Scenes/Target.ascn" },
+    plugins: { enabled: ["Demo"] },
+  };
+  meta.buildTargets = [
+    {
+      id: "web",
+      runtime,
+      build: {
+        configuration: "release",
+        adaScriptDefines: ["DEMO"],
+        adaScriptTypeChecking: "strict",
+        adaScriptContracts: "project",
+      },
+    },
+  ];
+  file(s.snapshot, ".ada/project.json").data = encode(JSON.stringify(meta));
+  s.preview.message = async (_, data) => data;
+  const draft = await scriptDraft(s, "context", {});
+  assert.equal(draft.typeMode, "strict");
+  assert.equal(draft.contracts, "project");
+  assert.deepEqual(draft.entry, runtime.entry);
+  assert.deepEqual(draft.plugins, runtime.plugins);
+  assert.equal(contractPolicy(s.snapshot), "project");
+  const proposed = metadata(s.snapshot);
+  proposed.buildTargets[0].build.adaScriptContracts = "off";
+  await assert.rejects(
+    authorFile(s, ".ada/project.json", JSON.stringify(proposed)),
+    /Change AdaScript contracts/,
+  );
+  changeContractPolicy(s, "auto");
+  assert.equal(contractPolicy(s.snapshot), "auto");
+  assert.equal(
+    metadata(s.snapshot).buildTargets[0].build.adaScriptContracts,
+    undefined,
+  );
+});
+
+test("reject invalid named targets before consulting the draft or schema service", async () => {
+  const s = fixture();
+  let requests = 0;
+  s.preview.message = async (_, data) => {
+    requests++;
+    return { schemas: [], revision: data.revision };
+  };
+  for (const other of [
+    { id: "web", build: {} },
+    { id: "", build: {} },
+    { id: "unused", build: { adaScriptDefines: ["DEBUG"] } },
+    { id: "unused", build: { adaScriptDefines: ["bad-name"] } },
+    { id: "unused", build: { adaScriptDefines: "DEMO" } },
+  ]) {
+    const meta = metadata(s.snapshot);
+    meta.activeBuildTargetID = "web";
+    meta.buildTargets = [{ id: "web", build: {} }, other];
+    file(s.snapshot, ".ada/project.json").data = encode(JSON.stringify(meta));
+    await assert.rejects(scriptDraft(s, "context", {}), /Invalid project/);
+    await assert.rejects(projectSchemas(s), /Invalid project/);
+  }
+  assert.equal(requests, 0);
 });
