@@ -134,8 +134,9 @@ public struct CameraEffects3DRenderNode: RenderNode {
             encode(copy: false, texture: output, destination: scratch,
                    viewport: Rect(x: 0, y: 0, width: Float(scratch.size.width), height: Float(scratch.size.height)))
             encode(copy: true, texture: scratch, destination: output, viewport: camera.viewport.rect)
-            if notifiesCompletion, !overlays.hasOverlay, let drawable = target.outputTexture, drawable === output {
-                command.addCompletedHandler { [drawable] in drawable.notifyRenderCompleted() }
+            if notifiesCompletion, !overlays.hasOverlay,
+               environment.globalIlluminationDebugView == GlobalIlluminationDebugView3D.none {
+                target.scheduleColorOutputCompletion(for: output, on: command)
             }
             if let metrics { command.addCompletedTimingHandler { metrics.record(pass: "cameraEffects", seconds: $0) } }
             submitted = command

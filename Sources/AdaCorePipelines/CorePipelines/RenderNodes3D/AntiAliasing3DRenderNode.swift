@@ -54,8 +54,8 @@ public struct AntiAliasing3DRenderNode: RenderNode {
             ]), index: 0)
             pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             pass.endRenderPass()
-            if notifiesCompletion, !overlays.hasOverlay, environments.environments[source.entityId]?.laterPassesWriteOutput != true, let drawable = target.outputTexture, drawable === output {
-                command.addCompletedHandler { [drawable] in drawable.notifyRenderCompleted() }
+            if notifiesCompletion, !overlays.hasOverlay, environments.environments[source.entityId]?.laterPassesWriteOutput != true {
+                target.scheduleColorOutputCompletion(for: output, on: command)
             }
             if let metrics {
                 command.addCompletedTimingHandler { metrics.record(pass: "fxaa", seconds: $0) }

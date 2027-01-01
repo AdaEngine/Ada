@@ -62,9 +62,7 @@ public struct Scene2DRenderNode: RenderNode {
         }
 
         pass.endRenderPass()
-        if let output = target.outputTexture, color === output {
-            commandBuffer.addCompletedHandler { [output] in output.notifyRenderCompleted() }
-        }
+        target.scheduleColorOutputCompletion(for: color, on: commandBuffer)
         commandBuffer.commit()
         return []
     }

@@ -316,8 +316,9 @@ func ConfigurateRenderViewTarget(
         // The low-resolution picture has one texel per art pixel; the output's scale factor does not apply to it.
         let mainScale: Float = pixelPerfect != nil ? 1 : scale
 
+        let nativeDrawable: RenderTexture?
         if case .window = camera.renderTarget,
-            graph.subgraphLabel == .camera2D,
+            graph.subgraphLabel == .camera2D || (graph.subgraphLabel == .camera3D && camera.clearFlags.contains(.solid)),
             let drawable = renderViewTarget.outputTexture,
             drawable.pixelFormat == .bgra8,
             outputViewport == Rect(origin: .zero, size: drawable.size.toSize()),
@@ -329,19 +330,21 @@ func ConfigurateRenderViewTarget(
             camera.rasterizationRateMap == nil,
             pixelPerfect == nil,
             !camera.clearFlags.contains(.loadExistingColor) {
-            // The passes can write to the drawable in place. UpscaleNode skips identical targets.
-            renderViewTarget.wrappedValue.useDrawableAsMainTexture(drawable)
-            cachedViewTargets.targets[source.entityId] = renderViewTarget.wrappedValue.cacheableCopy
-            return
+            nativeDrawable = drawable
+        } else {
+            nativeDrawable = nil
         }
 
-        if renderViewTarget.mainTexture == nil
-            || renderViewTarget.mainTexture?.isSceneViewSurface == true
-            || renderViewTarget.mainTexture?.size != viewportSize
-            || renderViewTarget.mainTexture?.scaleFactor != mainScale
-            || (camera.temporalUpscaling == nil && renderViewTarget.mainTexture?.pixelFormat != .bgra8) {
+        // A drawable never survives the frame. Use a retained attachment to
+        // detect a resize, and retire temporal history before returning to SDR.
+        let previous = renderViewTarget.mainTexture
+        let attachment = previous ?? renderViewTarget.depthTexture ?? renderViewTarget.sceneColor3DTexture
+        let resized = attachment.map { $0.size != viewportSize || $0.scaleFactor != mainScale } ?? false
+        let leavingTemporal = camera.temporalUpscaling == nil
+            && (renderViewTarget.temporalInputTexture != nil || (previous?.pixelFormat ?? .bgra8) != .bgra8)
+        if (previous == nil && nativeDrawable == nil) || previous?.isSceneViewSurface == true || resized || leavingTemporal {
             let retiredTextures = [
-                renderViewTarget.mainTexture,
+                previous,
                 renderViewTarget.depthTexture,
                 renderViewTarget.sceneColorTexture,
                 renderViewTarget.lightAccumTexture,
@@ -355,6 +358,7 @@ func ConfigurateRenderViewTarget(
                 renderViewTarget.ambientOcclusion3DRawTexture,
                 renderViewTarget.ambientOcclusion3DTexture,
                 renderViewTarget.antiAliasing3DInputTexture,
+                renderViewTarget.temporalInputTexture === previous ? nil : renderViewTarget.temporalInputTexture,
                 renderViewTarget.temporalResolvedTexture,
                 renderViewTarget.temporalPresentationTexture,
                 renderViewTarget.temporalMotionTexture,
@@ -369,15 +373,7 @@ func ConfigurateRenderViewTarget(
                     renderViewTarget.retiredFrameTextures.count - maxRetainedTextures
                 )
             }
-            renderViewTarget.mainTexture = RenderTexture(
-                size: viewportSize,
-                scaleFactor: mainScale,
-                format: .bgra8,
-                debugLabel: "Camera Main Texture",
-                usage: camera.temporalUpscaling != nil ? [.renderTarget, .read, .write] : [.renderTarget, .read],
-                usesPrivateStorage: camera.temporalUpscaling != nil
-            )
-
+            renderViewTarget.mainTexture = nil
             renderViewTarget.depthTexture = nil
             renderViewTarget.sceneColorTexture = nil
             renderViewTarget.lightAccumTexture = nil
@@ -397,6 +393,21 @@ func ConfigurateRenderViewTarget(
             renderViewTarget.temporalMotionTexture = nil
             renderViewTarget.temporalReactiveTexture = nil
             renderViewTarget.temporalOutputDepthTexture = nil
+        }
+
+        if let nativeDrawable {
+            // The final composite or antialiasing pass writes the drawable.
+            // UpscaleNode skips identical targets.
+            renderViewTarget.wrappedValue.useDrawableAsMainTexture(nativeDrawable)
+        } else if renderViewTarget.mainTexture == nil {
+            renderViewTarget.mainTexture = RenderTexture(
+                size: viewportSize,
+                scaleFactor: mainScale,
+                format: .bgra8,
+                debugLabel: "Camera Main Texture",
+                usage: camera.temporalUpscaling != nil ? [.renderTarget, .read, .write] : [.renderTarget, .read],
+                usesPrivateStorage: camera.temporalUpscaling != nil
+            )
         }
 
         if camera.postEffect != nil {

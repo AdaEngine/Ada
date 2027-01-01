@@ -11,10 +11,10 @@ import Testing
     $0.ecs.useSystemDependencies = false
 })
 struct CameraTargetAvailabilityTests {
-    @Test("The full-window 2D camera uses only the current drawable")
+    @Test("Full-window cameras use only the current drawable", arguments: [RenderGraph.Label.camera2D, .camera3D])
     @MainActor
-    func nativeWindowCameraUsesDrawable() async throws {
-        let fixture = try Fixture(camera: Camera(), graph: .camera2D)
+    func nativeWindowCameraUsesDrawable(graph: RenderGraph.Label) async throws {
+        let fixture = try Fixture(camera: Camera(), graph: graph)
         let device = unsafe RenderEngine.shared.renderDevice
         let swapchain = try #require(await device.createSwapchain(from: RID()))
         let backbuffer = RenderTexture(size: [16, 16], scaleFactor: 1, format: .bgra8)
@@ -23,7 +23,7 @@ struct CameraTargetAvailabilityTests {
         let first = try await fixture.prepareFrame()
         let firstTarget = try #require(first.components[RenderViewTarget.self])
         let firstOutput = try #require(firstTarget.outputTexture)
-        #expect(firstTarget.mainTexture === firstOutput)
+        #expect(firstTarget.mainTexture === firstOutput, "A native window camera submitted an unnecessary fullscreen copy")
         #expect(firstOutput.gpuTexture === backbuffer.gpuTexture)
         await fixture.render.runScheduler(.postUpdate)
         let cached = try #require(fixture.cache.targets[fixture.source.id])
@@ -43,6 +43,110 @@ struct CameraTargetAvailabilityTests {
         #expect(nextTarget.mainTexture === nextOutput)
         #expect(nextOutput.gpuTexture === nextBackbuffer.gpuTexture)
         #expect(nextOutput !== firstOutput)
+    }
+
+    @Test("A 3D camera keeps its intermediate when needed and retires it on return to a full window")
+    @MainActor
+    func native3DWindowRestoresDirectOutput() async throws {
+        var camera = Camera()
+        camera.clearFlags = .loadExistingColor
+        let fixture = try Fixture(camera: camera, graph: .camera3D)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let swapchain = try #require(await device.createSwapchain(from: RID()))
+        let backbuffer = RenderTexture(size: [16, 16], scaleFactor: 1, format: .bgra8)
+        fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: TestDrawable(renderTexture: backbuffer))
+
+        let loading = try await fixture.prepareFrame()
+        let target = try #require(loading.components[RenderViewTarget.self])
+        let intermediate = try #require(target.mainTexture)
+        #expect(intermediate !== target.outputTexture)
+        let depth = RenderTexture(size: backbuffer.size, scaleFactor: 1, format: .depth_32f_stencil8)
+        var withDepth = target
+        withDepth.depthTexture = depth
+        loading.components[RenderViewTarget.self] = withDepth
+        await fixture.render.runScheduler(.postUpdate)
+
+        camera = try #require(fixture.source.components[Camera.self])
+        camera.clearFlags = .solid
+        fixture.source.components[Camera.self] = camera
+        let direct = try await fixture.prepareFrame()
+        let frame = try #require(direct.components[RenderViewTarget.self])
+        #expect(frame.mainTexture === frame.outputTexture)
+        #expect(frame.depthTexture === depth)
+        #expect(frame.retiredFrameTextures.contains { $0.texture === intermediate })
+        await fixture.render.runScheduler(.postUpdate)
+        let cached = try #require(fixture.cache.targets[fixture.source.id])
+        #expect(cached.mainTexture == nil)
+        #expect(cached.depthTexture === depth)
+
+        camera.temporalUpscalingEnabled = true
+        fixture.source.components[Camera.self] = camera
+        let temporal = try await fixture.prepareFrame()
+        let scaled = try #require(temporal.components[RenderViewTarget.self])
+        #expect(scaled.mainTexture != nil)
+        #expect(scaled.mainTexture !== scaled.outputTexture)
+    }
+
+    @Test("Switching off temporal upscaling retires the attachments once, including on resize")
+    @MainActor
+    func native3DWindowRetiresAttachments() async throws {
+        var camera = Camera()
+        camera.temporalUpscalingEnabled = true
+        let fixture = try Fixture(camera: camera, graph: .camera3D)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let swapchain = try #require(await device.createSwapchain(from: RID()))
+        func supplyWindow(size: SizeInt) {
+            let buffer = RenderTexture(size: size, scaleFactor: 1, format: .bgra8)
+            fixture.surfaces.windows[.primary] = WindowSurface(swapchain: swapchain, currentDrawable: TestDrawable(renderTexture: buffer))
+        }
+        supplyWindow(size: [16, 16])
+        let first = try await fixture.prepareFrame()
+        var temporal = try #require(first.components[RenderViewTarget.self])
+        let textures = (0..<6).map { _ in RenderTexture(size: [16, 16], scaleFactor: 1, format: .rgba_16f) }
+        temporal.temporalUpscalingActive = true
+        temporal.temporalInputTexture = textures[0]
+        temporal.temporalResolvedTexture = textures[1]
+        temporal.temporalPresentationTexture = textures[2]
+        temporal.temporalMotionTexture = textures[3]
+        temporal.temporalReactiveTexture = textures[4]
+        temporal.temporalOutputDepthTexture = textures[5]
+        temporal.mainTexture = textures[2]
+        first.components[RenderViewTarget.self] = temporal
+        await fixture.render.runScheduler(.postUpdate)
+
+        camera = try #require(fixture.source.components[Camera.self])
+        camera.temporalUpscalingEnabled = false
+        fixture.source.components[Camera.self] = camera
+        let second = try await fixture.prepareFrame()
+        var native = try #require(second.components[RenderViewTarget.self])
+        #expect(native.mainTexture === native.outputTexture)
+        for texture in textures {
+            #expect(native.retiredFrameTextures.count { $0.texture === texture } == 1, "Retire every temporal attachment once")
+        }
+        let depth = RenderTexture(size: [16, 16], scaleFactor: 1, format: .depth_32f_stencil8)
+        let color = RenderTexture(size: [16, 16], scaleFactor: 1, format: .rgba_16f)
+        native.depthTexture = depth
+        native.sceneColor3DTexture = color
+        second.components[RenderViewTarget.self] = native
+        await fixture.render.runScheduler(.postUpdate)
+        let cached = try #require(fixture.cache.targets[fixture.source.id])
+        #expect(cached.temporalInputTexture == nil)
+        #expect(cached.temporalResolvedTexture == nil)
+        #expect(cached.temporalPresentationTexture == nil)
+        #expect(cached.temporalMotionTexture == nil)
+        #expect(cached.temporalReactiveTexture == nil)
+        #expect(cached.temporalOutputDepthTexture == nil)
+
+        supplyWindow(size: [32, 32])
+        camera.viewport.rect = Rect(x: 0, y: 0, width: 32, height: 32)
+        fixture.source.components[Camera.self] = camera
+        let resized = try await fixture.prepareFrame()
+        let frame = try #require(resized.components[RenderViewTarget.self])
+        #expect(frame.mainTexture === frame.outputTexture)
+        #expect(frame.depthTexture == nil)
+        #expect(frame.sceneColor3DTexture == nil)
+        #expect(frame.retiredFrameTextures.contains { $0.texture === depth })
+        #expect(frame.retiredFrameTextures.contains { $0.texture === color })
     }
 
     @Test("2D viewport composition, scaling, and post-effects keep their intermediate targets")
