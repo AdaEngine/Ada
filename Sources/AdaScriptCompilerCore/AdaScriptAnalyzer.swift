@@ -7,25 +7,51 @@ public enum AdaScriptAnalyzer {
         source: String,
         path: String = "<memory>",
         environment: AdaScriptTypeEnvironment = .standard,
-        nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:]
+        nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:],
+        context: AdaScriptBuildContext = .init()
     ) -> AdaScriptSourceAnalysis {
         analyze(
             sources: [AdaScriptCompilerSource(path: path, source: source)],
             environment: environment,
-            nativeExtensions: nativeExtensions
+            nativeExtensions: nativeExtensions,
+            context: context
         ).sources[0]
     }
 
     public static func analyze(
         sources: [AdaScriptCompilerSource],
         environment: AdaScriptTypeEnvironment = .standard,
+        nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:],
+        context: AdaScriptBuildContext = .init()
+    ) -> AdaScriptModuleAnalysis {
+        let selection: AdaScriptConditionalCompilation
+        do {
+            selection = try AdaScriptConditionalCompilation(sources: sources, context: context)
+        } catch {
+            var result = AdaScriptModuleAnalysis(sources: sources.map { .init(syntax: .init(path: $0.path)) })
+            result.addConditionDiagnostics([error])
+            return result
+        }
+        return analyzeSelected(
+            selection.sources, environment: environment, target: context.target, warnings: selection.warnings, nativeExtensions: nativeExtensions
+        )
+    }
+
+    static func analyzeSelected(
+        _ sources: [AdaScriptCompilerSource],
+        environment: AdaScriptTypeEnvironment,
+        target: AdaScriptEnvironment?,
+        warnings: [AdaScriptConditionDiagnostic] = [],
         nativeExtensions: [String: AdaScriptNativeExtensionAPI] = [:]
     ) -> AdaScriptModuleAnalysis {
         let documents = sources.map { source in
             AdaScriptSyntaxParser(source: source.source, path: source.path).parse()
         }
         var analyzer = ModuleAnalyzer(documents: documents, environment: environment, nativeExtensions: nativeExtensions)
-        return analyzer.analyze()
+        var result = analyzer.analyze()
+        let api = AdaScriptAvailabilityAnalysis(documents: documents, sources: sources, target: target)
+        result.addConditionDiagnostics(warnings + api.diagnostics)
+        return result
     }
 }
 
@@ -268,7 +294,8 @@ private extension ModuleAnalyzer {
             if token.text == "." {
                 analyzeMemberAccess(at: index, upperBound: bodyRange.upperBound, document: document, scope: scope, issues: &issues)
             }
-            if token.kind == .identifier, index + 1 < bodyRange.upperBound, document.tokens[index + 1].text == "(" {
+            if token.kind == .identifier, index + 1 < bodyRange.upperBound, document.tokens[index + 1].text == "(",
+               !AdaScriptConditionParser.isConditionName(at: index, in: document.tokens) {
                 analyzeCall(at: index, upperBound: bodyRange.upperBound, document: document, scope: scope, tool: tool, issues: &issues)
             }
             index += 1
@@ -584,6 +611,9 @@ private extension ModuleAnalyzer {
         }
         guard !range.isEmpty else {
             return .unknown
+        }
+        if range.count > 1, tokens[range.lowerBound].text == "#", ["available", "os"].contains(tokens[range.lowerBound + 1].text) {
+            return .bool
         }
         if containsTopLevelComparison(in: range, tokens: tokens) {
             return .bool

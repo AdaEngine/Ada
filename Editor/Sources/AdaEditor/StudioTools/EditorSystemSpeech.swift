@@ -51,7 +51,12 @@ final class EditorSystemSpeech {
             },
             inUse: { _ in true }
         )
-        let runtime = try AdaScriptToolRuntime(sources: package.verified.sources, schema: item.schema, grantedPermissions: item.schema.permissions)
+        let runtime = try AdaScriptToolRuntime(
+            sources: package.verified.sources,
+            schema: item.schema,
+            grantedPermissions: item.schema.permissions,
+            studioVersion: package.verified.studioVersion
+        )
         let controller = EditorSystemSpeech(session: .init(runtime: runtime, access: access))
         do {
             try runtime.activate(requirePanel: false)

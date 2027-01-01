@@ -79,8 +79,72 @@ struct EditorAdaScriptProjectBuilder {
         self.fileManager = fileManager
     }
 
-    func build(project: AdaProject, at projectURL: URL) throws -> EditorAdaScriptProjectBuildReport {
-        try prepare(project: project, at: projectURL).report
+    func build(
+        project: AdaProject, at projectURL: URL, context: AdaScriptBuildContext? = nil
+    ) throws -> EditorAdaScriptProjectBuildReport {
+        try prepare(project: project, at: projectURL, context: context).report
+    }
+
+    /// Keep target membership and library imports identical for editor builds and portable exports.
+    func loadInputs(
+        project: AdaProject, at projectURL: URL, sourceOverrides: [String: String] = [:]
+    ) throws -> [AdaScriptSource] {
+        let authored = try authoredSources(project: project, at: projectURL, sourceOverrides: sourceOverrides)
+        return try authored + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+    }
+
+    func authoredSources(
+        project: AdaProject, at projectURL: URL, sourceOverrides: [String: String] = [:]
+    ) throws -> [AdaScriptSource] {
+        let sourceRoot = project.paths.sources ?? "Sources"
+        let editorSourceRoots = ["Tools", "Commands"].map { projectURL.appendingPathComponent($0, isDirectory: true) }
+        return try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), excluding: editorSourceRoots)
+            .filter { project.includesSource(relativePath: $0.path) }
+            .map { source in
+                let projectPath = sourceRoot + "/" + source.path
+                return AdaScriptSource(path: source.path, source: sourceOverrides[projectPath] ?? source.source)
+            }
+    }
+
+    func validateTransfer(
+        _ transfer: AdaScriptConditionalCompilation.Transfer,
+        project: AdaProject,
+        at projectURL: URL,
+        context: AdaScriptBuildContext,
+        allowsNativeEntryView: Bool = false,
+        nativeExtensions: EditorNativeExtensions.Declarations = .empty
+    ) throws {
+        let storageIdentifier = try validateProjectAndResolveStorage(project, allowsNativeEntryView: allowsNativeEntryView)
+        guard transfer.requiresDestination else {
+            _ = try prepare(
+                project: project,
+                at: projectURL,
+                inputs: transfer.sources,
+                storageIdentifier: storageIdentifier,
+                validatesRuntime: true,
+                nativeExtensions: nativeExtensions,
+                context: context
+            )
+            return
+        }
+        guard !transfer.sources.isEmpty else {
+            throw EditorAdaScriptProjectBuildError.noSources(path: project.paths.sources ?? "Sources")
+        }
+        _ = try EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins)
+        _ = try loadStartupScene(project.runtime.entry.scene, at: projectURL)
+        try transfer.validateSharedCode(
+            contracts: project.build.adaScriptContracts, typeChecking: project.build.adaScriptTypeChecking, nativeExtensions: nativeExtensions.apis
+        )
+    }
+
+    private func validateProjectAndResolveStorage(_ project: AdaProject, allowsNativeEntryView: Bool) throws -> String? {
+        guard project.build.system.isAdaScript else {
+            throw EditorAdaScriptProjectBuildError.notAdaScriptProject(buildSystem: project.build.system.rawValue)
+        }
+        guard project.runtime.entry.view == nil || allowsNativeEntryView else {
+            throw EditorAdaScriptProjectBuildError.uiViewsUnavailable
+        }
+        return try EditorProjectStorageIdentity.resolve(project)
     }
 
     func prepare(
@@ -89,33 +153,40 @@ struct EditorAdaScriptProjectBuilder {
         sourceOverrides: [String: String] = [:],
         validatesRuntime: Bool = true,
         allowsNativeEntryView: Bool = false,
-        nativeExtensions pinnedExtensions: EditorNativeExtensions.Declarations? = nil
+        nativeExtensions pinnedExtensions: EditorNativeExtensions.Declarations? = nil,
+        context: AdaScriptBuildContext? = nil
     ) throws -> EditorAdaScriptProjectBuildArtifact {
-        guard project.build.system.isAdaScript else {
-            throw EditorAdaScriptProjectBuildError.notAdaScriptProject(buildSystem: project.build.system.rawValue)
-        }
-        guard project.runtime.entry.view == nil || allowsNativeEntryView else {
-            throw EditorAdaScriptProjectBuildError.uiViewsUnavailable
-        }
-        let storageIdentifier = try EditorProjectStorageIdentity.resolve(project)
-
-        let sourceRoot = project.paths.sources ?? "Sources"
-        let editorSourceRoots = ["Tools", "Commands"].map { projectURL.appendingPathComponent($0, isDirectory: true) }
-        let projectSources =
-            try loadSources(at: projectURL.appendingPathComponent(sourceRoot, isDirectory: true), excluding: editorSourceRoots)
-                .filter { project.includesSource(relativePath: $0.path) }
-                .map { source in
-                    let projectPath = sourceRoot + "/" + source.path
-                    return AdaScriptSource(path: source.path, source: sourceOverrides[projectPath] ?? source.source)
-                }
-            + AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+        let storageIdentifier = try validateProjectAndResolveStorage(project, allowsNativeEntryView: allowsNativeEntryView)
         let nativeExtensions = try pinnedExtensions ?? EditorNativeExtensions.declarations(in: projectURL)
-        let rawSources = try projectSources + nativeExtensions.modules(attachingTo: projectSources)
+        let projectInputs = try loadInputs(project: project, at: projectURL, sourceOverrides: sourceOverrides)
+        let inputs = try projectInputs + nativeExtensions.modules(attachingTo: projectInputs)
+        return try prepare(
+            project: project,
+            at: projectURL,
+            inputs: inputs,
+            storageIdentifier: storageIdentifier,
+            validatesRuntime: validatesRuntime,
+            nativeExtensions: nativeExtensions,
+            context: context ?? project.scriptContext()
+        )
+    }
+
+    private func prepare(
+        project: AdaProject,
+        at projectURL: URL,
+        inputs: [AdaScriptSource],
+        storageIdentifier: String?,
+        validatesRuntime: Bool,
+        nativeExtensions: EditorNativeExtensions.Declarations,
+        context: AdaScriptBuildContext
+    ) throws -> EditorAdaScriptProjectBuildArtifact {
+        let selection = try AdaScriptConditionalCompilation(sources: inputs, context: context)
+        let rawSources = selection.sources
         let contracts = AdaScriptContractReport.analyze(sources: rawSources, mode: project.build.adaScriptContracts)
         try contracts.requireValid()
         let sources = rawSources.map { AdaScriptSource(path: $0.path, source: AdaScriptContractReport.erase($0.source)) }
         guard !sources.isEmpty else {
-            throw EditorAdaScriptProjectBuildError.noSources(path: sourceRoot)
+            throw EditorAdaScriptProjectBuildError.noSources(path: project.paths.sources ?? "Sources")
         }
 
         if validatesRuntime {
@@ -133,7 +204,7 @@ struct EditorAdaScriptProjectBuilder {
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: dataSchemas)
         let analysis = AdaScriptAnalyzer.analyze(
-            sources: sources, environment: analysisEnvironment, nativeExtensions: nativeExtensions.apis
+            sources: sources, environment: analysisEnvironment, nativeExtensions: nativeExtensions.apis, context: context
         )
         do {
             try analysis.requireValidTypes(mode: project.build.adaScriptTypeChecking)
@@ -142,14 +213,16 @@ struct EditorAdaScriptProjectBuilder {
         }
         let scriptableObjectSupport = try EditorScriptableObjectCatalogLoader.makeResult(
             project: project,
-            sources: sources
+            sources: sources,
+            context: context
         )
 
         let preparedEntry = try prepareEntry(
             project: project,
             sources: sources,
             projectURL: projectURL,
-            validatesRuntime: validatesRuntime
+            validatesRuntime: validatesRuntime,
+            context: context
         )
         let plugins = try EditorAdaScriptRuntimePluginResolver.resolve(project.runtime.plugins)
         let entryDescription = [
@@ -160,7 +233,7 @@ struct EditorAdaScriptProjectBuilder {
         .compactMap { $0 }.joined(separator: ", ")
 
         let report = EditorAdaScriptProjectBuildReport(
-            contractWarnings: contracts.findings,
+            contractWarnings: contracts.findings + (selection.warnings + analysis.conditionDiagnostics).map(\.finding),
             entryDescription: entryDescription,
             entryView: preparedEntry.entry.view,
             moduleName: project.runtime.moduleName,
@@ -192,7 +265,8 @@ struct EditorAdaScriptProjectBuilder {
         project: AdaProject,
         sources: [AdaScriptSource],
         projectURL: URL,
-        validatesRuntime: Bool
+        validatesRuntime: Bool,
+        context: AdaScriptBuildContext
     ) throws -> PreparedAdaScriptRuntimeEntry {
         let entry = AdaProjectRuntimeEntry(
             scene: project.runtime.entry.scene?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
@@ -212,7 +286,8 @@ struct EditorAdaScriptProjectBuilder {
             try AdaScriptPlugin.validate(
                 sources: sources,
                 name: project.runtime.moduleName,
-                startupSystemIdentifier: entry.startupSystem
+                startupSystemIdentifier: entry.startupSystem,
+                context: context
             )
         }
         return try PreparedAdaScriptRuntimeEntry(
@@ -223,7 +298,7 @@ struct EditorAdaScriptProjectBuilder {
         )
     }
 
-    private func loadStartupScene(_ path: String?, at projectURL: URL) throws -> EditorSceneModel? {
+    func loadStartupScene(_ path: String?, at projectURL: URL) throws -> EditorSceneModel? {
         guard let path else {
             return nil
         }

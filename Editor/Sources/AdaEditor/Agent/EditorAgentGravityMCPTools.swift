@@ -439,18 +439,30 @@ final class EditorAgentScriptDraft {
             }
         }
         let mode = current.project.build.adaScriptTypeChecking
+        let context = current.project.scriptContext()
         let original: AdaScriptDraftAnalysis
         if let baseline {
             original = baseline.analysis
         } else {
-            original = try await AdaScriptDraftAnalysis.analyze(sources: current.files, mode: mode, contracts: current.project.build.adaScriptContracts)
+            original = try await AdaScriptDraftAnalysis.analyze(
+                sources: current.files,
+                mode: mode,
+                contracts: current.project.build.adaScriptContracts,
+                context: context
+            )
         }
         let state = baseline?.snapshot ?? current
         let response: String
         if checking {
             guard arguments.count == 2, let values = arguments["files"]?.arrayValue else { throw Problem("Expected revision and files.") }
             let sources = try state.overlay(values)
-            let draft = try await AdaScriptDraftAnalysis.analyze(sources: sources, mode: mode, contracts: current.project.build.adaScriptContracts, previous: original)
+            let draft = try await AdaScriptDraftAnalysis.analyze(
+                sources: sources,
+                mode: mode,
+                contracts: current.project.build.adaScriptContracts,
+                previous: original,
+                context: context
+            )
             response = try Self.presentation(state).report(original: original, draft: draft)
         } else {
             guard arguments.keys.allSatisfy({ ["symbol", "conditions", "examples"].contains($0) }),

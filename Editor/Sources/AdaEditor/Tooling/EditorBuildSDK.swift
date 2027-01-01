@@ -1,10 +1,12 @@
 #if os(macOS) || os(Windows) || os(Linux)
+import AdaScriptCompilerCore
 import Foundation
 
 /// A source SDK bundled with standalone Studio; host compilers remain external.
 struct EditorBuildSDK: Sendable {
     let engineRoot: URL
     let compilerRoot: URL
+    var engineVersion: AdaScriptVersion? = .engineRelease
 
     static func appBundle(containing executable: URL) -> URL? {
         let bin = executable.resolvingSymlinksInPath().deletingLastPathComponent()
@@ -45,19 +47,52 @@ struct EditorBuildSDK: Sendable {
         guard let compiler = candidates.first(where: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("tools/aot_build.py").path) }) else {
             throw EditorCLIError.environment("AdaScript build SDK not found. Use --sdk or ADA_STUDIO_SDK.")
         }
-        let sdk = Self(engineRoot: engine, compilerRoot: compiler)
+        let sdk = Self(engineRoot: engine, compilerRoot: compiler, engineVersion: release(at: engine))
         try sdk.validate()
         return sdk
     }
 
+    /// A source override may point at a different checkout from the engine running Studio.
+    static func release(at engineRoot: URL) -> AdaScriptVersion? {
+        let directory = engineRoot.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: directory.appendingPathComponent("sdk.json").path) {
+            return (try? load(at: directory))?.engineVersion
+        }
+        let file = engineRoot.appendingPathComponent("Sources/AdaScriptCompilerCore/AdaScriptConditions.swift")
+        guard let source = try? String(contentsOf: file, encoding: .utf8) else {
+            return nil
+        }
+        let prefix = "public static let engineRelease = Self("
+        let matches = source.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter {
+            $0.hasPrefix(prefix) && $0.hasSuffix(")")
+        }
+        guard matches.count == 1, let declaration = matches.first else {
+            return nil
+        }
+        let fields = declaration.dropFirst(prefix.count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+        guard fields.count == 3 else {
+            return nil
+        }
+        return AdaScriptVersion(fields.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "."))
+    }
+
     static func load(at directory: URL) throws -> Self {
-        struct Manifest: Decodable { let schemaVersion: Int }
+        struct Manifest: Decodable {
+            let schemaVersion: Int
+            let engineVersion: String?
+        }
         let manifestURL = directory.appendingPathComponent("sdk.json")
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data), manifest.schemaVersion == 1 else {
             throw EditorCLIError.environment("Build SDK manifest is missing or unsupported: \(manifestURL.path)")
         }
-        let sdk = Self(engineRoot: directory.appendingPathComponent("AdaEngine"), compilerRoot: directory.appendingPathComponent("AdaScript"))
+        let sdk = Self(
+            engineRoot: directory.appendingPathComponent("AdaEngine"),
+            compilerRoot: directory.appendingPathComponent("AdaScript"),
+            engineVersion: manifest.engineVersion.flatMap(AdaScriptVersion.init)
+        )
         try sdk.validate()
         return sdk
     }

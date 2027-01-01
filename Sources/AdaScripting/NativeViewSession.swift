@@ -66,6 +66,7 @@ final class NativeViewSession {
 
     let scripts: [String: Program]
     let context: UIBindingContext
+    let environment = AdaScriptEnvironment.running()
     private let registry: NativeViewRegistry
     private var linked: [String: Render] = [:]
 

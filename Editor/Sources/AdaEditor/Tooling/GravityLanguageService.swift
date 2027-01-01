@@ -1,5 +1,6 @@
 import AdaEngine
 import AdaScriptCompilerCore
+import AdaScripting
 import Foundation
 import GravityLanguageCore
 
@@ -12,7 +13,7 @@ struct EditorSourceQuickFix: Equatable, Sendable {
 
 struct EditorGravityLanguageService: Sendable {
     private static let annotationLabels: Set<String> = [
-        "access", "component", "environment", "eventWriter", "events", "exclusiveWorld", "export", "previewable", "query", "res",
+        "access", "available", "component", "deprecated", "environment", "eventWriter", "events", "exclusiveWorld", "export", "previewable", "query", "res",
         "resource", "scriptable", "state", "strict", "system", "tool", "view",
     ]
 
@@ -71,6 +72,7 @@ struct EditorGravityLanguageService: Sendable {
         text: String,
         position: EditorSourceLocation
     ) -> EditorSourceSymbolTarget? {
+        prepare(workspace)
         workspace.change(uri: uri, text: text, version: nil)
         let sourcePosition = lspPosition(from: position, in: text)
         guard let definition = workspace.definition(
@@ -96,7 +98,7 @@ struct EditorGravityLanguageService: Sendable {
         text: String,
         position: EditorSourceLocation
     ) -> EditorSymbolHover? {
-        workspace.setHostConstructors(hostConstructors())
+        prepare(workspace)
         workspace.change(uri: uri, text: text, version: nil)
         guard let hover = workspace.hover(uri: uri, position: lspPosition(from: position, in: text)) else {
             return AdaScriptSwiftSourceResolver.hover(text: text, position: position)
@@ -105,7 +107,7 @@ struct EditorGravityLanguageService: Sendable {
     }
 
     static func diagnostics(workspace: GravityWorkspace, fileURL: URL, text: String) -> [EditorDiagnostic] {
-        workspace.setHostConstructors(hostConstructors())
+        prepare(workspace)
         workspace.setProjectTypeChecking(projectTypeChecking(for: fileURL))
         let uri = fileURL.standardizedFileURL.absoluteString
         workspace.change(uri: uri, text: text, version: nil)
@@ -159,7 +161,7 @@ struct EditorGravityLanguageService: Sendable {
         text: String,
         position: EditorSourceLocation
     ) -> [EditorCompletionItem] {
-        workspace.setHostConstructors(hostConstructors())
+        prepare(workspace)
         workspace.change(uri: uri, text: text, version: nil)
         let lines = EditorSourceLines.split(text)
         return completionItems(
@@ -175,6 +177,12 @@ struct EditorGravityLanguageService: Sendable {
                 parameters: constructor.parameters.map(\.name)
             )
         }
+    }
+
+    private static func prepare(_ workspace: GravityWorkspace) {
+        workspace.setHostConstructors(hostConstructors())
+        workspace.setStudioContext(.studio(version: EditorAdaScriptStudioHost.version))
+        workspace.refreshProjectSettings()
     }
 
     private static func projectTypeChecking(for fileURL: URL) -> AdaScriptTypeCheckingMode {

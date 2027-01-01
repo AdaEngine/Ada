@@ -263,7 +263,12 @@ let wasmExecutableLinkerSettings: [LinkerSetting] = [
 
 // MARK: Ada Engine SDK
 
-var adaEngineSwiftSettings = swiftSettings
+// AdaScriptBuildPlugin reads the destination's evaluated settings from the AdaEngine target.
+let adaEngineSwiftSettings = swiftSettings + [
+    .define("ADASCRIPT_BUILD_DEBUG", .when(configuration: .debug)),
+    .define("ADASCRIPT_BUILD_RELEASE", .when(configuration: .release)),
+    .define("WATCHOS", .when(platforms: [.watchOS])),
+]
 
 var adaEngineDependencies: [Target.Dependency] = [
     "Math",
@@ -1549,8 +1554,8 @@ if let gravityDevelopmentPath {
             path: "Sources/gravity-lang/src",
             exclude: ["cli"],
             publicHeadersPath: ".",
-            // Keep the glibc APIs available under the engine's C17 language mode.
-            cSettings: [.define("_DEFAULT_SOURCE", .when(platforms: [.linux]))]
+            // Both libc implementations hide POSIX declarations such as setenv in C17 mode.
+            cSettings: [.define("_DEFAULT_SOURCE", .when(platforms: [.linux, .wasi]))]
         ),
         .target(name: "GravityAOT", dependencies: ["CGravity"], path: "Sources/gravity-lang/binding/GravityAOT"),
         .target(name: "Gravity", dependencies: ["CGravity", "GravitySwiftMacros"], path: "Sources/gravity-lang/binding/GravitySwift"),

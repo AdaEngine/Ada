@@ -45,7 +45,12 @@ final class EditorSystemExtension {
                 return EditorSystemAccess.isOpen(url, owner: workbench, project: project)
             }
         )
-        let runtime = try AdaScriptToolRuntime(sources: package.verified.sources, schema: item.schema, grantedPermissions: item.schema.permissions)
+        let runtime = try AdaScriptToolRuntime(
+            sources: package.verified.sources,
+            schema: item.schema,
+            grantedPermissions: item.schema.permissions,
+            studioVersion: package.verified.studioVersion
+        )
         session = EditorSystemSession(runtime: runtime, access: access)
         do {
             try runtime.activate(requirePanel: system.kind == .panel)
@@ -58,7 +63,8 @@ final class EditorSystemExtension {
                     sources: package.verified.sources,
                     directory: package.root,
                     manifest: nil,
-                    manifestRevision: item.release
+                    manifestRevision: item.release,
+                    studioVersion: package.verified.studioVersion
                 )
                 let panel = try EditorStudioToolPanel(
                     definition: definition,

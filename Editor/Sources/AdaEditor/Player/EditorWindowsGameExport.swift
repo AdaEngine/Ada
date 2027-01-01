@@ -102,7 +102,10 @@ actor EditorDesktopGameExport {
         }
         try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: Self.destination)
         let extensions = try EditorNativeExtensions.payload(in: root, needsApproval: true, platform: Self.platform)
-        let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root, nativeExtensions: extensions.declarations)
+        let context = project.scriptContext(platform: Self.destination.scriptPlatform, defaultConfiguration: .release)
+        let artifact = try EditorAdaScriptProjectBuilder().prepare(
+            project: project, at: root, nativeExtensions: extensions.declarations, context: context
+        )
         try Self.verifyStudio(studioExecutable)
         try Task.checkCancellation()
 
@@ -125,7 +128,7 @@ actor EditorDesktopGameExport {
         )
         _ = try extensions.stage(in: game)
         let stagedProject = try ProjectSystem.loadProject(at: game)
-        _ = try EditorAdaScriptProjectBuilder().prepare(project: stagedProject, at: game)
+        _ = try EditorAdaScriptProjectBuilder().prepare(project: stagedProject, at: game, context: context)
         try JSONEncoder().encode(Manifest()).write(to: stage.appendingPathComponent(Self.marker))
         try Task.checkCancellation()
         try Self.publish(stage, at: destination)
@@ -184,6 +187,8 @@ actor EditorDesktopGameExport {
     ) throws {
         let files = FileManager.default
         var portable = project
+        let context = artifact.scenePlayRuntime.buildContext
+        portable.build.configuration = context.configuration.rawValue
         portable.paths.sources = "PlayerSources"
         portable.paths.build = nil
         portable.paths.generated = nil
@@ -217,7 +222,9 @@ actor EditorDesktopGameExport {
         for path in assetRoots.sorted() {
             let source = root.appendingPathComponent(path).standardizedFileURL
             guard !nativePackages.contains(where: { contains(source, in: $0) }), files.fileExists(atPath: source.path) else { continue }
-            try copyTree(source, in: root, to: game.appendingPathComponent(path), excluding: excluding + nativePackages)
+            let destination = game.appendingPathComponent(path)
+            try copyTree(source, in: root, to: destination, excluding: excluding + nativePackages)
+            try context.selectScriptResources(in: destination)
         }
         if let entry = project.runtime.entry.scene, !files.fileExists(atPath: game.appendingPathComponent(entry).path) {
             let destination = game.appendingPathComponent(entry)

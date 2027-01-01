@@ -240,6 +240,7 @@ public enum ProjectSystem {
         try validatePathArray(project.build.targets, keyPath: "build.targets")
         try validatePathArray(project.build.includedFiles, keyPath: "build.includedFiles")
         try validatePathArray(project.build.excludedFiles, keyPath: "build.excludedFiles")
+        try project.build.validateAdaScriptDefines()
         try validateBuildTargets(project)
         try validatePathArray(project.ai.mcp.allowedResourceRoots, keyPath: "ai.mcp.allowedResourceRoots")
         try validateRelativePath(project.ai.agent.target.cwd, keyPath: "ai.agent.target.cwd")
@@ -605,6 +606,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     public var system: AdaProjectBuildSystem
     public var adaScriptContracts: AdaScriptContractMode
     public var adaScriptTypeChecking: AdaScriptTypeCheckingMode
+    public var adaScriptDefines: [String]
     public var configuration: String?
     public var targets: [String]
     /// Project-relative files or directories explicitly included in the selected SwiftPM target.
@@ -616,6 +618,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         system: AdaProjectBuildSystem = .swiftpm,
         adaScriptTypeChecking: AdaScriptTypeCheckingMode = .dynamic,
         adaScriptContracts: AdaScriptContractMode = .auto,
+        adaScriptDefines: [String] = [],
         configuration: String? = nil,
         targets: [String] = [],
         includedFiles: [String] = [],
@@ -624,6 +627,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         self.system = system
         self.adaScriptContracts = adaScriptContracts
         self.adaScriptTypeChecking = adaScriptTypeChecking
+        self.adaScriptDefines = adaScriptDefines
         self.configuration = configuration
         self.targets = targets
         self.includedFiles = includedFiles
@@ -631,7 +635,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case adaScriptContracts, adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
+        case adaScriptContracts, adaScriptDefines, adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
     }
 
     public init(from decoder: Decoder) throws {
@@ -639,6 +643,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         system = try container.decodeIfPresent(AdaProjectBuildSystem.self, forKey: .system) ?? .swiftpm
         adaScriptContracts = container.contains(.adaScriptContracts) ? try container.decode(AdaScriptContractMode.self, forKey: .adaScriptContracts) : .auto
         adaScriptTypeChecking = try container.decodeIfPresent(AdaScriptTypeCheckingMode.self, forKey: .adaScriptTypeChecking) ?? .dynamic
+        adaScriptDefines = container.contains(.adaScriptDefines) ? try container.decode([String].self, forKey: .adaScriptDefines) : []
         configuration = try container.decodeIfPresent(String.self, forKey: .configuration)
         targets = try container.decodeIfPresent([String].self, forKey: .targets) ?? []
         includedFiles = try container.decodeIfPresent([String].self, forKey: .includedFiles) ?? []
@@ -651,6 +656,9 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         if adaScriptContracts != .auto { try container.encode(adaScriptContracts, forKey: .adaScriptContracts) }
         if adaScriptTypeChecking != .dynamic {
             try container.encode(adaScriptTypeChecking, forKey: .adaScriptTypeChecking)
+        }
+        if !adaScriptDefines.isEmpty {
+            try container.encode(adaScriptDefines, forKey: .adaScriptDefines)
         }
         try container.encodeIfPresent(configuration, forKey: .configuration)
         try container.encode(targets, forKey: .targets)

@@ -220,7 +220,9 @@ final class EditorGameWindowControls {
             throw EditorAdaScriptRuntimeError.runtimeNotReady
         }
         let sources = artifact.sources
-        guard sources.count != activeSources.count || zip(sources, activeSources).contains(where: { $0.path != $1.path || $0.source != $1.source }) else {
+        let context = artifact.scenePlayRuntime.buildContext
+        guard context != scriptPlugin.compilationContext || sources.count != activeSources.count ||
+                zip(sources, activeSources).contains(where: { $0.path != $1.path || $0.source != $1.source }) else {
             return false
         }
         guard artifact.scenePlayRuntime.schemas == activeScriptableSchemas else {
@@ -230,13 +232,15 @@ final class EditorGameWindowControls {
             schemas: activeScriptableSchemas,
             sources: sources,
             moduleName: artifact.moduleName,
-            replacing: scriptableCatalog
+            replacing: scriptableCatalog,
+            context: context
         )
         try await scriptPlugin.reload(
             sources: sources,
             in: appWorlds,
             startupSystemIdentifier: artifact.entry.startupSystem,
-            scriptableObjects: scriptableObjects
+            scriptableObjects: scriptableObjects,
+            context: context
         )
         activeSources = sources
         return true

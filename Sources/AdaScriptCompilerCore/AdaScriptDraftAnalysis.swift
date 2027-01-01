@@ -26,34 +26,41 @@ public struct AdaScriptDraftAnalysis: Sendable {
         mode: AdaScriptTypeCheckingMode,
         contracts: AdaScriptContractMode = .auto,
         previous: Self? = nil,
-        parallel: Bool = true
+        parallel: Bool = true,
+        context: AdaScriptBuildContext = .init()
     ) async throws -> Self {
         try Task.checkCancellation()
-        let ordered = sources.sorted { $0.path < $1.path }
-        let graph = try AdaScriptModuleGraph(sources: ordered)
+        let selection = try AdaScriptConditionalCompilation(sources: sources.sorted { $0.path < $1.path }, context: context)
+        let ordered = selection.sources
+        let graph = try AdaScriptModuleGraph(selection: selection)
         let checks = try await fileChecks(ordered, previous: previous, parallel: parallel)
-        return try finish(ordered, mode, contracts, graph, checks)
+        return try finish(selection, mode, contracts, graph, checks, context)
     }
 
     /// The browser's isolated compiler bridge has no asynchronous host callbacks.
     public static func analyzeSerial(
-        sources: [AdaScriptCompilerSource], mode: AdaScriptTypeCheckingMode, contracts: AdaScriptContractMode = .auto
+        sources: [AdaScriptCompilerSource],
+        mode: AdaScriptTypeCheckingMode,
+        contracts: AdaScriptContractMode = .auto,
+        context: AdaScriptBuildContext = .init()
     ) throws -> Self {
-        let ordered = sources.sorted { $0.path < $1.path }
-        let graph = try AdaScriptModuleGraph(sources: ordered)
+        let selection = try AdaScriptConditionalCompilation(sources: sources.sorted { $0.path < $1.path }, context: context)
+        let graph = try AdaScriptModuleGraph(selection: selection)
         var checks: [String: FileCheck] = [:]
-        for input in ordered { checks[input.path] = check(input) }
-        return try finish(ordered, mode, contracts, graph, checks)
+        for input in selection.sources { checks[input.path] = check(input) }
+        return try finish(selection, mode, contracts, graph, checks, context)
     }
 
     private static func finish(
-        _ ordered: [AdaScriptCompilerSource],
+        _ selection: AdaScriptConditionalCompilation,
         _ mode: AdaScriptTypeCheckingMode,
         _ contracts: AdaScriptContractMode,
         _ graph: AdaScriptModuleGraph,
-        _ checks: [String: FileCheck]
+        _ checks: [String: FileCheck],
+        _ context: AdaScriptBuildContext
     ) throws -> Self {
-        var issues = ordered.flatMap { checks[$0.path]?.issues ?? [] }
+        let ordered = selection.sources
+        var issues = selection.warnings.map(\.finding) + ordered.flatMap { checks[$0.path]?.issues ?? [] }
         if ordered.isEmpty {
             issues.append(Finding(category: "sources", path: nil, range: nil, message: "No AdaScript sources.", blocking: true, hint: "Add a source under the configured root."))
         }
@@ -102,7 +109,8 @@ public struct AdaScriptDraftAnalysis: Sendable {
                 hint: "Check declarations, stable IDs, aliases and defaults across the module."
             ))
         }
-        let analysis = AdaScriptAnalyzer.analyze(sources: ordered, environment: environment)
+        let analysis = AdaScriptAnalyzer.analyze(sources: ordered, environment: environment, context: context)
+        issues += analysis.conditionDiagnostics.map(\.finding)
         for file in analysis.sources {
             for issue in file.typeIssues {
                 issues.append(Finding(

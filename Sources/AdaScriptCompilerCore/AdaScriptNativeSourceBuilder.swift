@@ -1,17 +1,38 @@
 /// Prepares host conveniences for Gravity's native compiler without changing
 /// annotated declarations or implementing a second language compiler.
 public enum AdaScriptNativeSourceBuilder {
-    /// Static declarations require the full VM until the native backend supports class state.
-    public static func requiresInterpretedRuntime(sources: [AdaScriptCompilerSource]) -> Bool {
-        sources.contains { source in
-            var lexer = Lexer(source: source.source)
-            return lexer.lex().contains { $0.kind == .identifier && $0.text == "static" }
+    /// Only active code can require a VM feature or an interpreter-only standard library function.
+    public static func requiresInterpretedRuntime(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) -> Bool {
+        guard let selection = try? AdaScriptConditionalCompilation(sources: sources, context: context) else {
+            return true
         }
+        let standardPrint = "print"
+        var mayUsePrint = false
+        for source in selection.sources {
+            var lexer = AdaScriptAnalysisLexer(source: source.source)
+            for token in lexer.lex() {
+                if token.hasInterpolation || (token.kind == .identifier && token.text == "static") {
+                    return true
+                }
+                if token.kind == .identifier, token.text == standardPrint { mayUsePrint = true }
+            }
+        }
+        // Most modules need only the lexical pass. A local or imported print can still use AOT.
+        return mayUsePrint && AdaScriptReferenceIndex.usesUnboundGlobal(standardPrint, in: selection)
     }
 
-    public static func prepare(sources: [AdaScriptCompilerSource], constructors: [String: [String]], contracts: AdaScriptContractMode = .auto) throws -> [AdaScriptCompilerSource] {
+    public static func prepare(
+        sources: [AdaScriptCompilerSource],
+        constructors: [String: [String]],
+        contracts: AdaScriptContractMode = .auto,
+        context: AdaScriptBuildContext = .init(),
+        report: (AdaScriptConditionDiagnostic) -> Void = { _ in }
+    ) throws -> [AdaScriptCompilerSource] {
+        let selection = try AdaScriptConditionalCompilation(sources: sources, context: context)
+        let sources = selection.sources
+        try AdaScriptAvailability.validate(selection, target: context.target, report: report)
         try AdaScriptContractReport.analyze(sources: sources, mode: contracts).requireValid()
-        let graph = try AdaScriptModuleGraph(sources: sources)
+        let graph = try AdaScriptModuleGraph(selection: selection)
         let paths = try graph.order(roots: graph.sortedPaths)
         let problems = graph.semanticDiagnostics(scope: Set(paths))
         guard problems.isEmpty else {
@@ -29,7 +50,8 @@ public enum AdaScriptNativeSourceBuilder {
                 return nil
             }
             let importFreeSource = AdaScriptImportLowering.lower(source: source.source, tree: tree, stripTests: true)
-            let layoutSource = AdaScriptSpriteLayoutLibrary.lowerForNative(importFreeSource)
+            let checked = try AdaScriptAvailability.lower(source: importFreeSource, path: path, execution: .native)
+            let layoutSource = AdaScriptSpriteLayoutLibrary.lowerForNative(checked)
             let assetSource = AdaScriptAssetsLowerer.lower(source: layoutSource)
             let typedSource = AdaScriptTypeAnnotationLowerer.lower(source: assetSource)
             return AdaScriptCompilerSource(
@@ -40,7 +62,10 @@ public enum AdaScriptNativeSourceBuilder {
                 )
             )
         }
-        let globals = ["Identifiers", "Assets", "multiplayer", "__adaAssets", "__adaComponentFactory", "__adaNetworkFactory", "Tasks", "Time", "__adaTaskFromOperation"]
+        var globals = ["Identifiers", "Assets", "multiplayer", "__adaAssets", "__adaComponentFactory", "__adaNetworkFactory", "Tasks", "Time", "__adaTaskFromOperation"]
+        if sources.contains(where: { AdaScriptAvailabilityAnalysis.hasAPIConditions($0.source) }) {
+            globals += AdaScriptAvailability.nativeGlobals
+        }
         var declared = Set<String>()
         for source in prepared {
             var lexer = Lexer(source: source.source)

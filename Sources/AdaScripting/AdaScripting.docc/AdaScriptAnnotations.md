@@ -13,6 +13,54 @@ the project to use static types. An explicit `Any` annotation keeps a value
 dynamic inside a strict file. Project-wide strict checking is configured by
 `build.adaScriptTypeChecking` in `.ada/project.json`.
 
+## API availability and deprecation
+
+Put `@available` or `@deprecated` on a free function, an instance method or
+a static method. This helper belongs to a Studio tool.
+
+```ada
+class Inspector {
+    @available(AdaStudio, 2.1, *)
+    static func inspectSelection() { return "selection"; }
+
+    @deprecated(message: "Use the selection API.", renamed: "inspectSelection")
+    static func inspect() { return "legacy"; }
+}
+
+func label() {
+    if #available(AdaStudio, 2.1, *) {
+        return Inspector.inspectSelection();
+    }
+    return Inspector.inspect();
+}
+```
+
+On Studio 2.1 the result is `selection`. An older host returns `legacy`.
+The fallback still compiles and its call produces one warning at `inspect`.
+
+```text
+'inspect' is deprecated. Use the selection API. Renamed to 'inspectSelection'.
+```
+
+With an older target, this unguarded call fails in both dynamic and strict modes.
+
+```ada
+func brokenLabel() { return Inspector.inspectSelection(); }
+```
+
+Guard the call as above, give the caller an equal or higher requirement, or
+choose a target that guarantees the version. Multiple `@available` attributes
+require different subjects and every requirement must hold. The runtime also
+checks entry through a callback or a dynamically typed receiver. The annotation
+keeps the implementation in the module. Use a directive to remove it.
+
+Use `@deprecated` alone for a simple warning. The optional `message:` and
+`renamed:` arguments each accept a nonempty string. A rename is a suggestion
+and leaves callers unchanged. Both attributes can appear on one declaration.
+
+See <doc:AdaScriptConditionalCompilation> for the distinction between an Apple
+deployment minimum, the running OS, the SDK and the active Studio release.
+
 ## Contracts on typed synchronous free functions
 
 Place `@contracts` at file start under Auto. Use the independent project setting described in

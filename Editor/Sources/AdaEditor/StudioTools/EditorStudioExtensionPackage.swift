@@ -52,6 +52,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
         let manifest: EditorStudioExtensionManifest
         let schema: AdaScriptToolSchema
         let sources: [AdaScriptCompilerSource]
+        var studioVersion: AdaScriptVersion?
     }
 
     static let protocolVersion = 4
@@ -125,7 +126,11 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
               let minimum = versionParts(manifest.minimumStudioVersion), let installed = installedVersionParts(studioVersion),
               !installed.lexicographicallyPrecedes(minimum) else { throw EditorStudioExtensionError.incompatiblePackage }
         if manifest.protocolVersion == systemProtocolVersion {
-            return try manifest.verifySystem(contents, speechPublishers: speechPublishers)
+            return try manifest.verifySystem(
+                contents,
+                speechPublishers: speechPublishers,
+                studioVersion: EditorAdaScriptStudioHost.parseRelease(studioVersion)
+            )
         }
         guard let executable = contents[manifest.worker], manifest.platform.recognizesExecutable(executable) else {
             throw EditorStudioExtensionError.invalidPackage
@@ -135,17 +140,18 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
         }
         guard manifest.capability == "animation.generate", manifest.extensionID != EditorSpeechExtension.id,
               manifest.entryPoint.hasSuffix(".ada") else { throw EditorStudioExtensionError.incompatiblePackage }
-        return try verifiedTool(manifest, contents: contents)
+        return try verifiedTool(manifest, contents: contents, studioVersion: EditorAdaScriptStudioHost.parseRelease(studioVersion))
     }
 
-    private static func verifiedTool(_ manifest: Self, contents: [String: Data]) throws -> Verified {
-        let sources = try manifest.files.keys.filter { $0.hasSuffix(".ada") }.sorted().map { name in
+    private static func verifiedTool(_ manifest: Self, contents: [String: Data], studioVersion: AdaScriptVersion?) throws -> Verified {
+        let inputs = try manifest.files.keys.filter { $0.hasSuffix(".ada") }.sorted().map { name in
             guard let data = contents[name], data.count <= 256 * 1024, let source = String(data: data, encoding: .utf8) else {
                 throw EditorStudioExtensionError.invalidPackage
             }
             return AdaScriptCompilerSource(path: name, source: source)
         }
-        guard let schemas = try? AdaScriptSchemaParser.parseTools(sources: sources), schemas.count == 1,
+        guard let sources = try? EditorAdaScriptStudioHost.select(inputs, version: studioVersion),
+              let schemas = try? AdaScriptSchemaParser.parseTools(sources: sources), schemas.count == 1,
               let schema = schemas.first, schema.id == manifest.extensionID, schema.sourcePath == manifest.entryPoint,
               schema.apiVersion == 2, schema.platforms.contains(manifest.platform.toolPlatform), schema.permissions.contains(.animationRead),
               Set(schema.permissions).isSubset(of: [.animationRead, .animationPreview, .animationWrite]) else {
@@ -158,7 +164,7 @@ struct EditorStudioExtensionManifest: Decodable, Equatable, Sendable {
             }
             return (try? UISceneDocument.decode(source)) != nil
         }) else { throw EditorStudioExtensionError.invalidPackage }
-        return .init(manifest: manifest, schema: schema, sources: sources)
+        return .init(manifest: manifest, schema: schema, sources: sources, studioVersion: studioVersion)
     }
 
     private static func decode(_ contents: [String: Data]) throws -> Self {

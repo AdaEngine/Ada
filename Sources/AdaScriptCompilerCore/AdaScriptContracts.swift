@@ -24,7 +24,17 @@ public struct AdaScriptContractReport: Sendable {
         }
     }
 
-    public static func analyze(sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode = .auto) -> Self {
+    public static func analyze(
+        sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode = .auto, context: AdaScriptBuildContext = .init()
+    ) -> Self {
+        do {
+            return analyzeSelected(try AdaScriptConditionalCompilation(sources: sources, context: context).sources, mode: mode)
+        } catch {
+            return Self(findings: [error.finding], enabledPaths: [], declarations: [:])
+        }
+    }
+
+    private static func analyzeSelected(_ sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode) -> Self {
         guard mode != .off, sources.contains(where: { containsAnnotation($0.source) }) else {
             return Self(findings: [], enabledPaths: mode == .project ? sources.map(\.path).sorted() : [], declarations: [:])
         }
@@ -35,8 +45,11 @@ public struct AdaScriptContractReport: Sendable {
     }
 
     /// Validate once against the authored module before passing it to a policy-blind runtime.
-    public static func prepare(_ sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode) throws -> [AdaScriptCompilerSource] {
-        let report = analyze(sources: sources, mode: mode)
+    public static func prepare(
+        _ sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode, context: AdaScriptBuildContext = .init()
+    ) throws -> [AdaScriptCompilerSource] {
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
+        let report = analyzeSelected(sources, mode: mode)
         try report.requireValid()
         return sources.map { .init(path: $0.path, source: erase($0.source)) }
     }

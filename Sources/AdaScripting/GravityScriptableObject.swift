@@ -70,7 +70,8 @@ public final class AdaScriptObjectCatalog {
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
         communityPolicy: AdaScriptCommunityPolicy? = nil,
-        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws {
         self.nativeExtensions = nativeExtensions
         guard !schemas.isEmpty else {
@@ -79,7 +80,7 @@ public final class AdaScriptObjectCatalog {
             return
         }
         let runtime = try GravityScriptableModuleRuntime(
-            sources: sources, schemas: schemas, communityPolicy: communityPolicy, nativeExtensions: nativeExtensions
+            sources: sources, schemas: schemas, communityPolicy: communityPolicy, nativeExtensions: nativeExtensions, context: context
         )
         self.runtime = runtime
         descriptors = try schemas.map { schema in
@@ -110,13 +111,15 @@ public enum AdaScriptObjectRegistration {
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
         moduleName: String,
-        replacing catalog: AdaScriptObjectCatalog? = nil
+        replacing catalog: AdaScriptObjectCatalog? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws -> AdaScriptObjectReloadCandidate {
         try AdaScriptObjectReloadCandidate(
             schemas: schemas,
             sources: sources,
             moduleName: moduleName,
-            replacing: catalog
+            replacing: catalog,
+            context: context
         )
     }
 
@@ -125,7 +128,8 @@ public enum AdaScriptObjectRegistration {
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
         moduleName: String,
-        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws {
         _ = moduleName
         guard !schemas.isEmpty else {
@@ -134,7 +138,8 @@ public enum AdaScriptObjectRegistration {
         let runtime = try GravityScriptableModuleRuntime(
             sources: sources,
             schemas: schemas,
-            nativeExtensions: nativeExtensions
+            nativeExtensions: nativeExtensions,
+            context: context
         )
         for schema in schemas {
             let definition = try GravityScriptableDefinition(schema: schema, runtime: runtime)
@@ -175,9 +180,10 @@ public final class AdaScriptObjectReloadCandidate {
         schemas: [AdaScriptObjectSchema],
         sources: [AdaScriptSource],
         moduleName _: String,
-        replacing catalog: AdaScriptObjectCatalog?
+        replacing catalog: AdaScriptObjectCatalog?,
+        context: AdaScriptBuildContext
     ) throws {
-        let runtime = try GravityScriptableModuleRuntime(sources: sources, schemas: schemas, nativeExtensions: catalog?.nativeExtensions)
+        let runtime = try GravityScriptableModuleRuntime(sources: sources, schemas: schemas, nativeExtensions: catalog?.nativeExtensions, context: context)
         self.runtime = runtime
         self.catalogToReplace = catalog
         let definitions = try schemas.map { try GravityScriptableDefinition(schema: $0, runtime: runtime) }
@@ -684,8 +690,11 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         sources: [AdaScriptSource],
         schemas: [AdaScriptObjectSchema],
         communityPolicy: AdaScriptCommunityPolicy? = nil,
-        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws {
+        let context = context.forGameplay
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         AdaScriptRuntimeCoordinator.lock.lock()
         defer { AdaScriptRuntimeCoordinator.lock.unlock() }
         if let communityPolicy {
@@ -697,7 +706,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             }
         }
         let componentConstructors = AdaScriptComponentRuntime.linkedConstructors()
-        let module = try GravityScriptModuleResolver.resolve(sources)
+        let module = try GravityScriptModuleResolver.resolve(sources, context: context)
         uiActions = try AdaScriptUIActionDeclarations.parse(sources: sources)
         for schema in schemas {
             for callback in LifecycleCallback.allCases {

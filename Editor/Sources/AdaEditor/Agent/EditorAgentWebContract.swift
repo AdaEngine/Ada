@@ -37,7 +37,8 @@ enum EditorAgentWebContract {
                 if example.id == "side-scroller-3d" {
                     for cue in ["flap", "score", "crash"] {
                         guard let source = example.files["Generators/\(cue).sound.txt"] else { throw EditorCLIError.environment("Missing bundled sound generator: \(cue)") }
-                        assets["Assets/Audio/\(cue).wav"] = try WAVWriter().encode(AdaScriptSoundGenerator.generate(source: source)).base64EncodedString()
+                        let sound = try AdaScriptSoundGenerator.generate(source: source, studioVersion: EditorAdaScriptStudioHost.version)
+                        assets["Assets/Audio/\(cue).wav"] = try WAVWriter().encode(sound).base64EncodedString()
                     }
                 }
                 return ["id": example.id, "description": example.description, "tags": example.tags, "files": example.files, "assets": assets]

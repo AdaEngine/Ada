@@ -6,6 +6,36 @@ import Testing
 
 @Suite("Portable desktop game export")
 struct EditorWindowsGameExportTests {
+    @Test func releaseSelectsWindowsForBothScriptAndAssetCopies() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        var project = fixture.project
+        project.build.configuration = nil
+        project.run.destination = .web
+        let input = """
+        #if RELEASE && os(Windows)
+        func gameValue() { return "windows-game"; }
+        #else
+        func gameValue() { return "private-debug"; }
+        #endif
+        """
+        for path in ["Sources/Main.ada", "Assets/Help.ada"] {
+            try Data(input.utf8).write(to: fixture.root.appendingPathComponent(path))
+        }
+        let output = try await EditorWindowsGameExport.export(
+            project: project, at: fixture.root, to: fixture.output, studioExecutable: fixture.studioExecutable
+        )
+        let game = EditorWindowsGameExport.gameDirectory(in: output)
+        let manifest = try ProjectSystem.loadProject(at: game)
+        #expect(manifest.build.configuration == "release")
+        for path in ["PlayerSources/Main.ada", "Assets/Help.ada"] {
+            let text = try String(contentsOf: game.appendingPathComponent(path), encoding: .utf8)
+            #expect(text.contains("windows-game"))
+            #expect(!text.contains("private-debug"))
+            #expect(!text.contains("#if"))
+        }
+        #expect(try String(contentsOf: fixture.root.appendingPathComponent("Assets/Help.ada"), encoding: .utf8) == input)
+    }
     @Test func exportsOnlySelectedGameFiles() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

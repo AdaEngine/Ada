@@ -13,14 +13,36 @@ public struct AdaScriptReferenceIndex: Sendable {
     private let files: [String: [Declaration]]
 
     /// Indexes statically resolved occurrences in target-relative project sources.
-    public init(sources: [AdaScriptCompilerSource], resolveImport: ((String, String) -> String?)? = nil) {
+    public init(
+        sources: [AdaScriptCompilerSource],
+        context: AdaScriptBuildContext = .init(),
+        resolveImport: ((String, String) -> String?)? = nil
+    ) {
+        let selection = try? AdaScriptConditionalCompilation(sources: sources, context: context)
+        let documents = (selection?.sources ?? []).map {
+            AdaScriptSyntaxParser(source: $0.source, path: $0.path).parse().includingInterpolations()
+        }
+        self.init(documents: documents, resolveImport: resolveImport)
+    }
+
+    init(documents: [AdaScriptParsedDocument], resolveImport: ((String, String) -> String?)? = nil) {
         var builder = ReferenceIndexBuilder()
-        files = builder.build(sources: sources, resolveImport: resolveImport)
+        files = builder.build(documents: documents, resolveImport: resolveImport)
     }
 
     /// Returns nil for a file whose source cannot be analyzed.
     public func declarations(in path: String) -> [Declaration]? {
         files[path]
+    }
+
+    /// Ask the same scope walker that resolves methods, function parameters and import aliases.
+    static func usesUnboundGlobal(_ name: String, in selection: AdaScriptConditionalCompilation) -> Bool {
+        var builder = ReferenceIndexBuilder(watching: name)
+        let documents = selection.sources.map {
+            AdaScriptSyntaxParser(source: $0.source, path: $0.path).parse()
+        }
+        _ = builder.build(documents: documents, resolveImport: nil)
+        return builder.usedGlobal
     }
 }
 
@@ -43,6 +65,7 @@ private struct ReferenceIndexBuilder {
         var initializerType: Location?
         var initializerTypeName: String?
         var isClassAlias = false
+        var straightLineBody: Int?
     }
 
     private struct File {
@@ -61,13 +84,24 @@ private struct ReferenceIndexBuilder {
     private var superclasses: [Location: String] = [:]
     private var names: [Location: String] = [:]
     private var references: [Location: [Location]] = [:]
-    private var changingBindings: Set<Location> = []
-    private var resolvesReferences = false
+    private enum ConflictingWrite {
+        case direct(Int)
+        case indirect
+    }
 
-    mutating func build(sources: [AdaScriptCompilerSource], resolveImport: ((String, String) -> String?)?) -> [String: [Declaration]] {
-        for source in sources {
-            let parser = AdaScriptSyntaxParser(source: source.source, path: source.path)
-            let document = parser.parse()
+    private var conflictingWrites: [Location: ConflictingWrite] = [:]
+    private var straightLineBody: Int?
+    private var resolvesReferences = false
+    private let watchedGlobal: String?
+    private(set) var usedGlobal = false
+
+    init(watching global: String? = nil) {
+        watchedGlobal = global
+    }
+
+    mutating func build(documents: [AdaScriptParsedDocument], resolveImport: ((String, String) -> String?)?) -> [String: [Declaration]] {
+        for document in documents {
+            let parser = AdaScriptSyntaxParser(tokens: document.tokens, path: document.syntax.path)
             guard let delimiters = Self.matchDelimiters(document.tokens) else { continue }
             collect(document, parser: parser, delimiters: delimiters)
         }
@@ -224,8 +258,12 @@ private struct ReferenceIndexBuilder {
         in range: Range<Int>,
         scope initialScope: Scope,
         owner: Location?,
-        collectedDeclarations: Bool
+        collectedDeclarations: Bool,
+        directBody: Int? = nil
     ) {
+        let parentBody = straightLineBody
+        straightLineBody = directBody
+        defer { straightLineBody = parentBody }
         let tokens = file.document.tokens
         let path = file.document.syntax.path
         var scope = initialScope
@@ -235,6 +273,9 @@ private struct ReferenceIndexBuilder {
             let next = cursor + 1
             if token.text == "import", let item = file.document.syntax.imports.first(where: { $0.offsets.lowerBound == token.startOffset }) {
                 cursor = tokens[next..<range.upperBound].firstIndex { $0.startOffset >= item.offsets.upperBound } ?? range.upperBound
+            } else if token.text == "#", cursor + 2 < range.upperBound, ["os", "available"].contains(tokens[next].text),
+                      tokens[cursor + 2].text == "(", let end = file.delimiters[cursor + 2] {
+                cursor = end + 1
             } else if token.text == "@" {
                 let afterName = min(cursor + 2, range.upperBound)
                 cursor = file.delimiters[afterName].map { tokens[afterName].text == "(" ? $0 + 1 : afterName } ?? afterName
@@ -261,17 +302,12 @@ private struct ReferenceIndexBuilder {
                     initializerScope = scope
                 }
                 let inferred = parsed.value.initializerRange.flatMap { initializer -> (Location, Bool)? in
-                    walk(file, in: initializer, scope: initializerScope, owner: owner, collectedDeclarations: false)
+                    walk(file, in: initializer, scope: initializerScope, owner: owner, collectedDeclarations: false, directBody: directBody)
                     guard !initializer.isEmpty else { return nil }
-                    let callee = initializer.lowerBound
-                    let nameEnd = callee + 2 < initializer.upperBound && tokens[callee + 1].text == "." ? callee + 2 : callee
-                    let opening = nameEnd + 1
-                    guard opening == initializer.upperBound ||
-                        (tokens[opening].text == "(" && file.delimiters[opening] == initializer.upperBound - 1) else { return nil }
-                    guard let resolved = resolvedSymbol(file, at: nameEnd, scope: initializerScope),
-                        let type = resultType(of: resolved, in: path) else { return nil }
-                    let classAlias = opening == initializer.upperBound && (resolved.kind == .type || resolved.isClassAlias)
-                    return (type, classAlias)
+                    guard let resolved = expression(file, endingAt: initializer.upperBound - 1, scope: initializerScope),
+                          resolved.start == initializer.lowerBound,
+                          let type = resultType(of: resolved.symbol, in: path) else { return nil }
+                    return (type, resolved.isClass)
                 }
                 if !collectedDeclarations {
                     names[location] = tokens[next].text
@@ -279,7 +315,8 @@ private struct ReferenceIndexBuilder {
                         location: location,
                         typeName: parsed.value.syntax.declaredType?.displayName,
                         initializerType: inferred?.0,
-                        isClassAlias: inferred?.1 ?? false
+                        isClassAlias: inferred?.1 ?? false,
+                        straightLineBody: directBody
                     )
                 }
                 cursor = parsed.nextIndex
@@ -313,9 +350,9 @@ private struct ReferenceIndexBuilder {
                     functionScope = (visible[owner.path] ?? [:]).merging(memberScope(for: owner, isStatic: true)) { _, member in member }
                 }
                 for parameter in function.value.syntax.parameters {
-                    functionScope[parameter.name] = Symbol(typeName: parameter.declaredType?.displayName)
+                    functionScope[parameter.name] = parameterSymbol(parameter, in: file, body: body.lowerBound)
                 }
-                walk(file, in: body, scope: functionScope, owner: owner, collectedDeclarations: false)
+                walk(file, in: body, scope: functionScope, owner: owner, collectedDeclarations: false, directBody: body.lowerBound)
             }
             return function.nextIndex
         }
@@ -324,10 +361,18 @@ private struct ReferenceIndexBuilder {
               end + 1 < upperBound, tokens[end + 1].text == "{", let last = file.delimiters[end + 1] else { return nil }
         var functionScope = scope
         for parameter in file.parser.parseParameters(in: (start + 1)..<end) {
-            functionScope[parameter.name] = Symbol(typeName: parameter.declaredType?.displayName)
+            functionScope[parameter.name] = parameterSymbol(parameter, in: file, body: end + 2)
         }
-        walk(file, in: (end + 2)..<last, scope: functionScope, owner: owner, collectedDeclarations: false)
+        walk(file, in: (end + 2)..<last, scope: functionScope, owner: owner, collectedDeclarations: false, directBody: end + 2)
         return last + 1
+    }
+
+    private func parameterSymbol(_ parameter: AdaScriptParameterSyntax, in file: File, body: Int) -> Symbol {
+        Symbol(
+            location: Location(path: file.document.syntax.path, range: parameter.range),
+            typeName: parameter.declaredType?.displayName,
+            straightLineBody: body
+        )
     }
 
     private mutating func walkLoop(
@@ -354,40 +399,128 @@ private struct ReferenceIndexBuilder {
         let path = file.document.syntax.path
         if index > 0, index + 1 < tokens.count, tokens[index + 1].text == ":",
             ["(", ",", "["].contains(tokens[index - 1].text) { return }
+        if let watchedGlobal, resolvesReferences, tokens[index].text == watchedGlobal, scope[watchedGlobal] == nil,
+           index == 0 || tokens[index - 1].text != "." {
+            usedGlobal = true
+        }
         guard let symbol = resolvedSymbol(file, at: index, scope: scope),
-            symbol.kind == .value, let declaration = symbol.location, names[declaration] != nil else { return }
+            symbol.kind == .value, let declaration = symbol.location else { return }
         if resolvesReferences {
-            references[declaration, default: []].append(Location(path: path, range: tokens[index].range))
-        } else if Self.isAssignment(after: index, tokens: tokens) {
-            changingBindings.insert(declaration)
+            if names[declaration] != nil {
+                references[declaration, default: []].append(Location(path: path, range: tokens[index].range))
+            }
+        } else if Self.isAssignment(after: index, tokens: tokens),
+                  !preservesDeclaredType(symbol, after: index, in: file, scope: scope) {
+            let startsStatement = index == straightLineBody || (index > 0 && [";", "}"].contains(tokens[index - 1].text))
+            if let body = straightLineBody, body == symbol.straightLineBody, startsStatement {
+                if conflictingWrites[declaration] == nil {
+                    conflictingWrites[declaration] = .direct(index)
+                }
+            } else {
+                conflictingWrites[declaration] = .indirect
+            }
         }
     }
 
-    private func resolvedSymbol(_ file: File, at index: Int, scope: Scope) -> Symbol? {
+    /// A typed local can be assigned another instance of its declared class. A
+    /// conflicting write in dynamic code makes the eventual receiver ambiguous.
+    private func preservesDeclaredType(_ symbol: Symbol, after index: Int, in file: File, scope: Scope) -> Bool {
         let tokens = file.document.tokens
-        guard tokens.indices.contains(index), tokens[index].kind == .identifier else { return nil }
-        guard index > 0, tokens[index - 1].text == "." else { return scope[tokens[index].text] }
-        let receiverIndex = index - 2
-        let receiver: Symbol?
-        let isCall = receiverIndex >= 0 && tokens[receiverIndex].text == ")"
-        if isCall,
-            let opener = file.delimiters[receiverIndex], opener > 0 {
-            receiver = resolvedSymbol(file, at: opener - 1, scope: scope)
-        } else {
-            receiver = resolvedSymbol(file, at: receiverIndex, scope: scope)
+        let path = file.document.syntax.path
+        guard symbol.typeName != nil, tokens[index + 1].text == "=", let declared = resultType(of: symbol, in: path) else {
+            return false
         }
-        guard let receiver else { return nil }
-        if case let .namespace(target) = receiver.kind {
-            return files[target]?.exported[tokens[index].text]
+        let start = index + 2
+        var end = start
+        while end < tokens.count && ![";", ",", "}", ")", "]", "="].contains(tokens[end].text) {
+            end = (file.delimiters[end] ?? end) + 1
         }
-        guard let type = resultType(of: receiver, in: file.document.syntax.path) else { return nil }
-        if (receiver.kind == .type || receiver.isClassAlias) && !isCall {
-            return staticMembers[type]?[tokens[index].text]
+        guard start < end, let rhs = expression(file, endingAt: end - 1, scope: scope), rhs.start == start, !rhs.isClass else {
+            return false
+        }
+        return resultType(of: rhs.symbol, in: path) == declared
+    }
+
+    private struct Expression {
+        let symbol: Symbol
+        var start: Int
+        var isCall = false
+
+        var isClass: Bool { !isCall && (symbol.kind == .type || symbol.isClassAlias) }
+    }
+
+    private func resolvedSymbol(_ file: File, at index: Int, scope: Scope) -> Symbol? {
+        expression(file, endingAt: index, scope: scope)?.symbol
+    }
+
+    /// Keep a whole postfix chain. A grouped expression must consume everything inside
+    /// its parentheses, otherwise a ternary could borrow the type of its last operand.
+    private func expression(_ file: File, endingAt index: Int, scope: Scope, depth: Int = 0) -> Expression? {
+        let tokens = file.document.tokens
+        guard depth < 64, tokens.indices.contains(index) else {
+            return nil
+        }
+        if tokens[index].text == ")", let open = file.delimiters[index] {
+            if open > 0, Self.followsCallee(tokens[open - 1]) {
+                guard var call = expression(file, endingAt: open - 1, scope: scope, depth: depth + 1), !call.isCall else {
+                    return nil
+                }
+                call.isCall = true
+                return call
+            }
+            guard open + 1 < index, var group = expression(file, endingAt: index - 1, scope: scope, depth: depth + 1),
+                  group.start == open + 1 else { return nil }
+            group.start = open
+            return group
+        }
+        guard tokens[index].kind == .identifier else {
+            return nil
+        }
+        let name = tokens[index].text
+        guard index > 0, tokens[index - 1].text == "." else {
+            return scope[name].map { Expression(symbol: typeAtUse($0, index: index, in: file), start: index) }
+        }
+        guard let receiver = expression(file, endingAt: index - 2, scope: scope, depth: depth + 1),
+              let symbol = member(name, of: receiver, in: file.document.syntax.path) else { return nil }
+        return Expression(symbol: typeAtUse(symbol, index: index, in: file), start: receiver.start)
+    }
+
+    /// Only uses on the same straight-line path are known to precede a write.
+    /// Captures and repeated scopes may execute after a textually later write.
+    private func typeAtUse(_ symbol: Symbol, index: Int, in file: File) -> Symbol {
+        guard let location = symbol.location, let write = conflictingWrites[location] else {
+            return symbol
+        }
+        if case let .direct(writeIndex) = write, index < writeIndex, location.path == file.document.syntax.path,
+           let straightLineBody, symbol.straightLineBody == straightLineBody {
+            return symbol
+        }
+        return Symbol(kind: symbol.kind, location: location)
+    }
+
+    private static func followsCallee(_ token: AdaScriptAnalysisToken) -> Bool {
+        if token.text == ")" || token.text == "]" {
+            return true
+        }
+        return token.kind == .identifier && !["return", "if", "while", "and", "or", "not"].contains(token.text)
+    }
+
+    private func member(_ name: String, of receiver: Expression, in path: String) -> Symbol? {
+        if case let .namespace(target) = receiver.symbol.kind {
+            return files[target]?.exported[name]
+        }
+        guard let type = resultType(of: receiver.symbol, in: path) else {
+            return nil
+        }
+        if receiver.isClass {
+            return staticMembers[type]?[name]
         }
         var ancestor: Location? = type
         var visited = Set<Location>()
         while let current = ancestor, visited.insert(current).inserted {
-            if let member = members[current]?[tokens[index].text] { return member }
+            if let member = members[current]?[name] {
+                return member
+            }
             ancestor = superclass(of: current)
         }
         return nil
@@ -420,7 +553,6 @@ private struct ReferenceIndexBuilder {
 
     private func resultType(of symbol: Symbol, in path: String) -> Location? {
         if symbol.kind == .type { return symbol.location }
-        if let location = symbol.location, resolvesReferences, changingBindings.contains(location) { return nil }
         if let name = symbol.typeName, let type = visible[symbol.location?.path ?? path]?[name], type.kind == .type {
             return type.location
         }

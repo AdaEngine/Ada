@@ -6,6 +6,59 @@ import Testing
 
 @Suite("Editor AdaScript hot reload", .serialized)
 struct EditorAdaScriptHotReloadTests {
+    @Test("Reload includes the target and preserves its last working selection on failure")
+    @MainActor
+    func reloadChangedConfigurationAndRejectInvalidCandidate() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = """
+        @system(id: "live.switch")
+        class Tick {
+            func update(context) {
+                context.world.commands.spawn([]);
+                #if DEMO
+                context.world.commands.spawn([]);
+                #endif
+            }
+        }
+        """
+        try Data(source.utf8).write(to: folder.appendingPathComponent("Main.ada"))
+        var project = ProjectSystem.defaultProject(projectName: "Live", buildSystem: .adaScript)
+        project.runtime.entry.view = nil
+        project.runtime.entry.scene = nil
+        project.build.configuration = "debug"
+        let builder = EditorAdaScriptProjectBuilder()
+        let initial = try builder.prepare(project: project, at: root)
+        let app = AppWorlds(main: World(name: "Change target"))
+        let plugin = try #require(try initial.scenePlayRuntime.makeScriptPlugin())
+        plugin.setup(in: app)
+        let controls = EditorGameWindowControls(projectSize: Size(width: 640, height: 480))
+        controls.attach(app: app, scriptPlugin: plugin, sources: initial.sources, scriptableSchemas: [])
+        await app.main.runScheduler(.update)
+        #expect(app.main.getEntities().count == 1)
+
+        project.build.configuration = "release"
+        let release = try builder.prepare(project: project, at: root)
+        #expect(try await controls.reloadAdaScript(release))
+        let repeated = try await controls.reloadAdaScript(release)
+        #expect(!repeated)
+        project.build.adaScriptDefines = ["DEMO"]
+        let demo = try builder.prepare(project: project, at: root)
+        #expect(try await controls.reloadAdaScript(demo))
+        await app.main.runScheduler(.update)
+        #expect(app.main.getEntities().count == 3)
+        do {
+            _ = try builder.prepare(
+                project: project, at: root, sourceOverrides: ["Sources/Main.ada": "#if DEMO\n" + source]
+            )
+            Issue.record("An unterminated conditional must not produce a reload candidate")
+        } catch {
+            await app.main.runScheduler(.update)
+            #expect(app.main.getEntities().count == 5)
+        }
+    }
     @Test("A newly added startup system runs once during reload")
     @MainActor
     func runsNewStartupSystem() async throws {

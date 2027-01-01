@@ -14,7 +14,7 @@ import GravityAOT
 
 struct EditorAdaScriptNativeExportOptions: Sendable {
     enum Destination: String, Sendable { case macOS, web, android }
-    enum Configuration: String, Sendable { case debug, release }
+    typealias Configuration = AdaScriptBuildContext.Configuration
     let destination: Destination
     let gravityRoot: URL
     let engineRoot: URL
@@ -23,6 +23,8 @@ struct EditorAdaScriptNativeExportOptions: Sendable {
     var swiftSDK = "swift-6.3.2-RELEASE_wasm"
     var buildsPlayer = true
     var configuration: Configuration = .release
+    var engineVersion: AdaScriptVersion? = .engineRelease
+    var reportsScriptWarnings = true
     var scratchDirectory: URL?
     var hostScratchDirectory: URL?
     var androidConfiguration: EditorAndroidConfiguration?
@@ -80,20 +82,36 @@ actor EditorAdaScriptNativeExporter {
             try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
         }
         try Self.rejectLegacyShaders(in: assets)
-        let originalCatalog = try EditorScriptableObjectCatalogLoader.load(project: project, at: root)
+        let platform: AdaScriptPlatform = switch options.destination {
+        case .macOS: .macOS
+        case .android: .android
+        case .web: .web
+        }
+        let context = project.scriptContext(
+            platform: platform, configuration: options.configuration, engineVersion: options.engineVersion
+        )
+        var warnings: [AdaScriptConditionDiagnostic] = []
+        let originalCatalog = try EditorScriptableObjectCatalogLoader.load(project: project, at: root, context: context) { issue in
+            if options.reportsScriptWarnings { warnings.append(issue) }
+        }
+        try context.selectScriptResources(in: assets) { warnings.append($0) }
+        for issue in warnings {
+            await log(.init(stream: .standardError, text: issue.description + "\n"))
+        }
         let declarations = extensions.declarations
         let originalSources = originalCatalog.playRuntime.sources
         let sources = try originalSources + declarations.modules(attachingTo: originalSources)
         let catalog = hasNativeExtensions
-            ? try EditorScriptableObjectCatalogLoader.makeResult(project: project, sources: sources)
+            ? try EditorScriptableObjectCatalogLoader.makeResult(project: project, sources: sources, context: context)
             : originalCatalog
-        let interpreted = hasNativeExtensions || AdaScriptNativeSourceBuilder.requiresInterpretedRuntime(sources: sources)
+        let interpreted = hasNativeExtensions || AdaScriptNativeSourceBuilder.requiresInterpretedRuntime(sources: sources, context: context)
         try extensions.stageAndroid(in: stage, assets: assets)
         guard !sources.isEmpty else { throw EditorAdaScriptProjectBuildError.noSources(path: project.paths.sources ?? "Sources") }
         // The analyzer and Gravity compiler both run before publishing any output.
         var environment = AdaScriptTypeEnvironment.standard
         environment.register(schemas: try AdaScriptSchemaParser.parse(sources: sources))
-        try AdaScriptAnalyzer.analyze(sources: sources, environment: environment, nativeExtensions: declarations.apis).requireValidTypes(mode: project.build.adaScriptTypeChecking)
+        try AdaScriptAnalyzer.analyze(sources: sources, environment: environment, nativeExtensions: declarations.apis, context: context)
+            .requireValidTypes(mode: project.build.adaScriptTypeChecking)
         _ = try AdaScriptUIActionDeclarations.parse(sources: sources)
         let exportedContracts = try AdaScriptSwiftProtocol.contracts(at: root)
         let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: sources, contracts: exportedContracts)
@@ -104,13 +122,20 @@ actor EditorAdaScriptNativeExporter {
             throw EditorPreviewBuildFailure(message: "This native export target cannot link Swift plugins for AdaScript protocols: \(names).")
         }
         if interpreted {
-            try AdaScriptPlugin.validate(sources: sources, name: project.runtime.moduleName, startupSystemIdentifier: project.runtime.entry.startupSystem)
+            try AdaScriptPlugin.validate(
+                sources: sources,
+                name: project.runtime.moduleName,
+                startupSystemIdentifier: project.runtime.entry.startupSystem,
+                context: context
+            )
         } else {
             let constructors = await MainActor.run {
                 EditorComponentRegistry.registerBuiltIns()
                 return Dictionary(uniqueKeysWithValues: AdaEngine.RuntimeTypeRegistry.registeredRuntimeComponentConstructors().map { ($0.name, $0.parameters.map(\.name)) })
             }
-            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(sources: sources, constructors: constructors, contracts: project.build.adaScriptContracts)
+            let nativeSources = try AdaScriptNativeSourceBuilder.prepare(
+                sources: sources, constructors: constructors, contracts: project.build.adaScriptContracts, context: context
+            )
             let sourceDirectory = stage.appendingPathComponent("AdaScriptSources", isDirectory: true)
             try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
             var inputPaths: [String] = []
@@ -776,7 +801,7 @@ actor EditorAdaScriptNativeExporter {
         let schemaData = try Data(contentsOf: assets.appendingPathComponent("scriptable-types.json"))
         let schemas = try JSONDecoder().decode([AdaScriptObjectSchema].self, from: schemaData)
         try AdaScriptObjectRegistration.register(
-            schemas: schemas, sources: sources, moduleName: \(quote(project.runtime.moduleName))\(extensionArgument)
+            schemas: schemas, sources: sources, moduleName: \(quote(project.runtime.moduleName))\(extensionArgument), context: .init(target: .running())
         )
         """
         let moduleSetup = interpreted ? (usesScriptRegistration ? scriptSetup : "") : """
@@ -804,6 +829,9 @@ actor EditorAdaScriptNativeExporter {
         let preloadExpression = preloadPaths.isEmpty
             ? "Self.preloadedAssetPaths(assets)"
             : "[" + preloadPaths.map(quote).joined(separator: ", ") + "] + Self.preloadedAssetPaths(assets).filter { $0.hasSuffix(\".shadergraphlib\") }"
+        let runtimeArgument = interpreted
+            ? (hasNativeExtensions ? "nativeExtensions: nativeExtensions, " : "") + "context: .init(target: .running())"
+            : "preloadedAssets: " + preloadExpression
         let pluginCode = plugins.pluginIDs.compactMap { id -> String? in
             switch id {
             case .core2D: "app.addPlugin(Core2DPlugin())"
@@ -879,7 +907,8 @@ actor EditorAdaScriptNativeExporter {
                         \(moduleSetup)
                         let plugin = try \(pluginType)(
                             \(initializerArguments),
-                            startupSystemIdentifier: \(project.runtime.entry.startupSystem.map(quote) ?? "nil")\(interpreted ? extensionArgument : ", preloadedAssets: " + preloadExpression)
+                            startupSystemIdentifier: \(project.runtime.entry.startupSystem.map(quote) ?? "nil"),
+                            \(runtimeArgument)
                         )
                         app.addPlugin(plugin)
                         app.addPlugin(NativeGameEntry(plugin: plugin, assets: assets))

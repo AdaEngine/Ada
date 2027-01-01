@@ -53,6 +53,9 @@ extension AdaProject {
         build.includedFiles != project.build.includedFiles
             || build.excludedFiles != project.build.excludedFiles
             || paths.resourceRoots != project.paths.resourceRoots
+            || build.configuration != project.build.configuration
+            || Set(build.adaScriptDefines) != Set(project.build.adaScriptDefines)
+            || run.destination != project.run.destination
     }
 
     mutating func ensureBuildTargets(defaultName: String, product: String? = nil) {
@@ -122,6 +125,7 @@ extension ProjectSystem {
             guard target.build.system == project.build.system else {
                 throw .invalidField(path: "buildTargets.build.system", message: "Build targets must use the project's build system.")
             }
+            try target.build.validateAdaScriptDefines(path: "buildTargets.build.adaScriptDefines")
             if let configuration = target.build.configuration, !["debug", "release"].contains(configuration) {
                 throw .invalidField(path: "buildTargets.build.configuration", message: "Choose Debug or Release.")
             }

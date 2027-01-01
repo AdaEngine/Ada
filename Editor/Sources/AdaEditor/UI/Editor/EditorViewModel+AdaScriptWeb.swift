@@ -27,7 +27,14 @@
                     let runDirectory = FileManager.default.temporaryDirectory
                         .appendingPathComponent("AdaEditorWebRun-\(UUID().uuidString)", isDirectory: true)
                     do {
-                        try AdaWebPlayerBundle.assemble(template: template, project: projectURL, output: runDirectory)
+                        try AdaWebPlayerBundle.assemble(
+                            template: template,
+                            project: projectURL,
+                            output: runDirectory,
+                            configuration: artifact.scenePlayRuntime.buildContext.configuration
+                        ) { issue in
+                            appendOutput(issue.description)
+                        }
                         try Task.checkCancellation()
                         let plugins = try EditorAdaScriptRuntimePluginResolver.resolve(settings.runtime.plugins)
                         let room: EditorCloudValue?

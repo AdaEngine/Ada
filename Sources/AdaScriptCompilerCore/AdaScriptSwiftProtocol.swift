@@ -75,20 +75,28 @@ public struct AdaScriptSwiftProtocolValidationError: Error, LocalizedError, Cust
 
 public enum AdaScriptSwiftProtocolAnalyzer {
     /// Throws positioned diagnostics for declarations that do not match installed contracts.
-    public static func validate(sources: [AdaScriptCompilerSource], contracts: [AdaScriptSwiftProtocol]) throws {
-        let diagnostics = analyze(sources: sources, contracts: contracts).diagnostics
+    public static func validate(
+        sources: [AdaScriptCompilerSource], contracts: [AdaScriptSwiftProtocol], context: AdaScriptBuildContext = .init()
+    ) throws {
+        let diagnostics = analyze(sources: sources, contracts: contracts, context: context).diagnostics
         guard diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: diagnostics) }
     }
 
     /// Reads @implements declarations and validates them against the host's exported schema.
     public static func analyze(
-        sources: [AdaScriptCompilerSource], contracts: [AdaScriptSwiftProtocol]
+        sources: [AdaScriptCompilerSource], contracts: [AdaScriptSwiftProtocol], context: AdaScriptBuildContext = .init()
     ) -> (conformances: [AdaScriptSwiftConformance], diagnostics: [AdaScriptModuleDiagnostic]) {
+        let selection: AdaScriptConditionalCompilation
+        do {
+            selection = try AdaScriptConditionalCompilation(sources: sources, context: context)
+        } catch {
+            return ([], [.init(message: error.message, path: error.path, range: error.range)])
+        }
         let protocols = Dictionary(grouping: contracts, by: \.id)
         var conformances: [AdaScriptSwiftConformance] = []
         var diagnostics: [AdaScriptModuleDiagnostic] = []
         var seen = Set<String>()
-        for source in sources {
+        for source in selection.sources {
             let tree = AdaScriptSyntaxParser(source: source.source, path: source.path).parse().syntax
             for type in tree.types {
                 for annotation in type.annotations where annotation.name == "implements" {

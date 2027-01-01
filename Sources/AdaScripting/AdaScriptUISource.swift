@@ -128,14 +128,23 @@ public enum AdaScriptUISource {
         }
         let source = root.appendingPathComponent(path).standardizedFileURL.resolvingSymlinksInPath()
         guard source.path.hasPrefix(directory.path + "/") else { throw UIDiagnostic("UI source escapes project sources.") }
-        return try sources(at: source)
+        let settings = try AdaScriptProjectSettings.load(at: root)
+        let module = try sources(at: source) { url in
+            let relative = String(url.path.dropFirst(root.path.count + 1))
+            return settings?.build.includes(relative) != false
+        }
+        return try AdaScriptConditionalCompilation(sources: module, context: settings?.context() ?? .init()).sources
     }
 
     /// Loads a source file with sibling module sources, in deterministic order.
     public static func sources(at url: URL) throws -> [AdaScriptSource] {
+        try sources(at: url, including: { _ in true })
+    }
+
+    private static func sources(at url: URL, including: (URL) -> Bool) throws -> [AdaScriptSource] {
         let directory = url.deletingLastPathComponent()
         let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension.lowercased() == "ada" }.sorted { $0.path < $1.path }
+            .filter { $0.pathExtension.lowercased() == "ada" && including($0) }.sorted { $0.path < $1.path }
         guard urls.contains(where: { $0.standardizedFileURL.path == url.standardizedFileURL.path }) else {
             throw UIDiagnostic("Missing AdaScript file: \(url.path)")
         }

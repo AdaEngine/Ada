@@ -1,4 +1,5 @@
 import AdaPlayerConnect
+import AdaScriptCompilerCore
 import Foundation
 
 enum EditorPlayerProjectPackager {
@@ -17,12 +18,23 @@ enum EditorPlayerProjectPackager {
 
     /// Resolved library sources travel with the project; no package manager runs on the device.
     @concurrent
-    static func prepare(at root: URL) async throws -> PlayerProjectSnapshot {
+    static func prepare(
+        at root: URL, configuration: AdaScriptBuildContext.Configuration? = nil
+    ) async throws -> PlayerProjectSnapshot {
         let project = try ProjectSystem.loadProject(at: root)
         try validate(project, at: root, destination: .iPadOS)
-        let artifact = try EditorAdaScriptProjectBuilder().prepare(project: project, at: root, allowsNativeEntryView: true)
+        let builder = EditorAdaScriptProjectBuilder()
+        let context = project.scriptContext(configuration: configuration)
+        let nativeExtensions = try EditorNativeExtensions.declarations(in: root)
+        let projectInputs = try builder.loadInputs(project: project, at: root)
+        let inputs = try projectInputs + nativeExtensions.modules(attachingTo: projectInputs)
+        let selection = try AdaScriptConditionalCompilation.transfer(sources: inputs, context: context)
+        try builder.validateTransfer(
+            selection, project: project, at: root, context: context, allowsNativeEntryView: true, nativeExtensions: nativeExtensions
+        )
         var portable = project
-        // The build already resolved the active target and filtered the original source paths.
+        portable.build.configuration = context.configuration.rawValue
+        // The sender has already resolved the active target and filtered the original source paths.
         portable.buildTargets = []
         portable.activeBuildTargetID = nil
         portable.build.includedFiles = []
@@ -35,8 +47,10 @@ enum EditorPlayerProjectPackager {
         portable.paths.generated = nil
         portable.paths.run = AdaProjectRunPaths()
         var files = [PlayerProjectSnapshot.File(path: ".ada/project.json", data: try JSONEncoder().encode(portable))]
-        for (index, source) in artifact.sources.enumerated() {
-            files.append(.init(path: "PlayerSources/\(index).ada", data: Data(source.source.utf8)))
+        for source in selection.sources {
+            let path = try AdaScriptModulePaths.canonicalSourcePath(source.path)
+            guard path == source.path else { throw PlayerConnectError.invalid("Invalid script path: \(source.path)") }
+            files.append(.init(path: "PlayerSources/\(path)", data: Data(source.source.utf8)))
         }
         let manager = FileManager.default
         let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
@@ -65,7 +79,7 @@ enum EditorPlayerProjectPackager {
             guard size <= PlayerProjectSnapshot.maximumBytes, files.count < PlayerProjectSnapshot.maximumFiles else {
                 throw PlayerConnectError.invalid("Preview limit: 64 MB and 4096 files.")
             }
-            let data = try Data(contentsOf: canonical)
+            let data = try AdaScriptConditionalCompilation.resource(at: canonical, path: path, context: context, portable: true)
             seen.insert(path)
             files.append(.init(path: path, data: data))
         }

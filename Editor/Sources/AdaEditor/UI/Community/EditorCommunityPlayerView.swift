@@ -167,8 +167,9 @@ final class EditorCommunityPlayerSession {
         directories = roots
         let preparation = CommunityPreparationScope(directories: roots)
         self.preparation = preparation
+        let context = project.scriptContext(platform: .current, configuration: .release)
         artifact = try AppWorldsExecutionContext.$currentID.withValue(preparation.id) {
-            try EditorAdaScriptProjectBuilder().prepare(project: project, at: directory, validatesRuntime: false)
+            try EditorAdaScriptProjectBuilder().prepare(project: project, at: directory, validatesRuntime: false, context: context)
         }
         let allowed: Set<String> = ["core2d", "sprite", "light2d", "mesh2d", "tilemap", "physics2d", "audio", "upscale", "core3d", "model3d", "physics3d", "multiplayer"]
         guard artifact.plugins.pluginIDs.allSatisfy({ allowed.contains($0.rawValue) }) else {
@@ -181,7 +182,7 @@ final class EditorCommunityPlayerSession {
         try EditorCommunityModelAssets.validate(in: directory)
         let schemas = artifact.scenePlayRuntime.schemas, sources = artifact.sources
         catalog = try AppWorldsExecutionContext.$currentID.withValue(preparation.id) {
-            try AdaScriptObjectCatalog(schemas: schemas, sources: sources, communityPolicy: .gameplay)
+            try AdaScriptObjectCatalog(schemas: schemas, sources: sources, communityPolicy: .gameplay, context: context)
         }
         if artifact.plugins.contains(.multiplayer) {
             let compatibility = NetworkCompatibility(gameIdentifier: gameID, buildIdentifier: releaseID ?? gameID)
@@ -225,7 +226,7 @@ final class EditorCommunityPlayerSession {
         }
         let moduleName = artifact.moduleName, startup = artifact.entry.startupSystem
         script = try AppWorldsExecutionContext.$currentID.withValue(preparation.id) {
-            try AdaScriptPlugin(sources: sources, name: moduleName, startupSystemIdentifier: startup, communityPolicy: .gameplay)
+            try AdaScriptPlugin(sources: sources, name: moduleName, startupSystemIdentifier: startup, communityPolicy: .gameplay, context: context)
         }
     }
 

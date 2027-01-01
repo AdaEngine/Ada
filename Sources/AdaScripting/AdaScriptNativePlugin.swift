@@ -131,7 +131,7 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
             throw AdaScriptInterfaceError.unavailable(id)
         }
         try validateInterfaces([definition], contracts: [descriptor.contract])
-        let instance = try module.makeInstance(type: definition.className)
+        let instance = try module.makeInstance(type: definition.className, globals: NativeConditions.game.globals)
         let methods = Set(descriptor.contract.methods.map(\.name))
         let recorder = recorder
         let module = module
@@ -140,7 +140,7 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
             invoke: { method, arguments in
                 guard recorder.isActive, methods.contains(method) else { throw AdaScriptInterfaceError.unavailable(id) }
                 do {
-                    let result = try module.invoke(instance, method: method, arguments: arguments.map(\.nativeValue))
+                    let result = try module.invoke(instance, method: method, arguments: arguments.map(\.nativeValue), globals: NativeConditions.game.globals)
                     return try Self.interfaceResult(result)
                 } catch {
                     let context = "\(definition.sourcePath):\(definition.range.start.line + 1): Swift interface '\(id).\(method)'"

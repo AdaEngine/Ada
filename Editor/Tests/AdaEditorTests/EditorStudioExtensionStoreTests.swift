@@ -105,6 +105,38 @@ struct EditorStudioExtensionStoreTests {
     }
 
     @Test @MainActor
+    func verifiedPackageRunsAgainstTheInspectingStudioRelease() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let packageURL = try archive(in: directory, version: "1.0.0", key: .init(), extraMembers: """
+            #if available(AdaStudio, 2.1, *)
+            func identify(editor) {
+                if #available(AdaStudio, 2.1, *) { message = "current"; }
+                else { message = "wrongRuntime"; }
+            }
+            #else
+            func identify(editor) { message = "fallback"; }
+            #endif
+            """)
+        let bytes = try Data(contentsOf: packageURL)
+        let workbench = EditorWorkbenchViewModel()
+        let cases = [("1.2.0", "fallback"), ("2.1.0", "current"), ("editor-v2.10.0-20260101", "current")]
+        for (index, (release, expected)) in cases.enumerated() {
+            let store = EditorStudioExtensionStore(root: directory.appendingPathComponent(String(index)), studioVersion: release, hostPlatform: Self.platform)
+            let candidate = try await store.inspect(packageURL)
+            let item = try await store.install(candidate)
+            let package = try await store.toolPackage(for: item)
+            let panel = try EditorStudioExtensionSession.makePanel(package, catalog: workbench.uiCatalog, project: directory)
+            defer { panel.runtime.deactivate() }
+            _ = try panel.runtime.perform("identify", inputs: [:], scene: nil)
+            #expect(panel.runtime.values["message"] == .string(expected))
+        }
+        #expect(try Data(contentsOf: packageURL) == bytes)
+    }
+
+    @Test @MainActor
     func installedPanelUsesVerifiedResourcesAndPackageScopedRequests() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             .resolvingSymlinksInPath()
@@ -208,7 +240,8 @@ struct EditorStudioExtensionStoreTests {
         version: String,
         key: Curve25519.Signing.PrivateKey,
         worker: Data? = nil,
-        panel: String? = nil
+        panel: String? = nil,
+        extraMembers: String = ""
     ) throws -> URL {
         let workerName = Self.platform == .windowsX64 ? "worker.exe" : "worker"
         let payload = [
@@ -218,6 +251,7 @@ struct EditorStudioExtensionStoreTests {
                 platforms: ["windows", "linux"], permissions: ["editor.animations.read"])
                 class MotionFixture {
                     @export var message = "";
+                    \(extraMembers)
                     func activate(editor) { editor.addPanel(id: "main", title: "Motion Fixture", location: "right", ui: "Fixture.ui"); }
                     func onExtensionEvent(editor, notification) { message = notification["kind"]; }
                     func run(editor) { editor.requestExtension(["action": "run", "parameters": ["custom": "Two steps"]]); }

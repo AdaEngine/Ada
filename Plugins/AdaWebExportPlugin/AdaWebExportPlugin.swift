@@ -444,12 +444,36 @@ struct AdaWebExportPlugin: CommandPlugin {
             encoding: .utf8
         )
         if options.product == "AdaWebPlayer" {
-            try "{\"runtimeAPI\":4,\"profile\":\"universal\",\"shaderPipeline\":\"wesl\",\"windowingHost\":\"mado\"}".write(
-                to: options.outputDirectory.appending(component: "ada-web-player.json"),
-                atomically: true,
-                encoding: .utf8
+            var descriptor: [String: Any] = [
+                "runtimeAPI": 4, "profile": "universal", "shaderPipeline": "wesl", "windowingHost": "mado"
+            ]
+            descriptor["engineVersion"] = Self.playerEngineRelease()
+            try JSONSerialization.data(withJSONObject: descriptor, options: [.sortedKeys]).write(
+                to: options.outputDirectory.appending(component: "ada-web-player.json"), options: .atomic
             )
         }
+    }
+
+    /// A template can outlive the Studio that exported it. Record the version of the compiled player.
+    private static func playerEngineRelease() -> String? {
+        let engine = assetsDirectory.deletingLastPathComponent().deletingLastPathComponent()
+        let file = engine.appendingPathComponent("Sources/AdaScriptCompilerCore/AdaScriptConditions.swift")
+        guard let source = try? String(contentsOf: file, encoding: .utf8) else {
+            return nil
+        }
+        let prefix = "public static let engineRelease = Self("
+        let matches = source.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { $0.hasPrefix(prefix) && $0.hasSuffix(")") }
+        guard matches.count == 1, let declaration = matches.first else {
+            return nil
+        }
+        let fields = declaration.dropFirst(prefix.count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+        let parts = fields.compactMap { UInt32($0.trimmingCharacters(in: .whitespaces)) }
+        guard fields.count == 3, parts.count == 3 else {
+            return nil
+        }
+        return parts.map { String($0) }.joined(separator: ".")
     }
 
     private func copyLoaderAssets(to outputDirectory: URL) throws {

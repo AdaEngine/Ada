@@ -60,7 +60,9 @@ enum EditorCLIProjectCommands {
         try requireCurrent(request, workspace: workspace)
         let outcome: AdaScriptCommandRuntime.Outcome
         do {
-            outcome = try AdaScriptCommandRuntime.run(command, sources: catalog.sources, inputs: arguments, scene: scene)
+            outcome = try AdaScriptCommandRuntime.run(
+                command, sources: catalog.sources, inputs: arguments, scene: scene, studioVersion: catalog.studioVersion
+            )
         } catch {
             throw EditorCLIError.project("\(command.location): \(group) \(name): \(error.localizedDescription)")
         }
@@ -139,9 +141,11 @@ enum EditorCLIProjectCommands {
     private struct Catalog {
         let sources: [AdaScriptCompilerSource]
         let commands: [AdaScriptCommandSchema]
+        let studioVersion: AdaScriptVersion?
 
         init(project: URL) throws {
-            sources = try Self.loadSources(project: project)
+            studioVersion = EditorAdaScriptStudioHost.version
+            sources = try EditorAdaScriptStudioHost.select(Self.loadSources(project: project), version: studioVersion)
             commands = try sources.flatMap { try AdaScriptCommandSchema.discover(in: $0) }.sorted {
                 ($0.group, $0.name, $0.sourcePath, $0.line) < ($1.group, $1.name, $1.sourcePath, $1.line)
             }

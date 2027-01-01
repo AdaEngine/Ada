@@ -29,31 +29,37 @@ actor EditorAdaScriptPreviewBuilder {
         guard file.path.hasPrefix(root.path + "/"), file.pathExtension.lowercased() == "ada" else {
             throw EditorPreviewBuildFailure(message: "Expected an AdaScript document inside the project.")
         }
-        let current = AdaScriptSource(path: file.path, source: document.content)
-        guard try AdaScriptViewProgram.parse([current]).contains(where: {
-            $0.schema.id == request.declaration.id && $0.schema.isPreviewable
-        }) else {
-            throw EditorPreviewBuildFailure(message: "AdaUI views in AdaScript are temporarily unavailable.")
+        let settings = try AdaScriptProjectSettings.load(at: root)
+        func included(_ url: URL) -> Bool {
+            settings?.build.includes(String(url.path.dropFirst(root.path.count + 1))) != false
         }
+        guard included(file) else { throw EditorPreviewBuildFailure(message: "The active target excludes this AdaScript file.") }
         let directory = file.deletingLastPathComponent()
-        var sources = [current]
+        var inputs = [AdaScriptSource(path: file.path, source: document.content)]
         for sibling in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter({ $0.pathExtension.lowercased() == "ada" && $0.standardizedFileURL.path != file.path })
+            .filter({ $0.pathExtension.lowercased() == "ada" && $0.standardizedFileURL.path != file.path && included($0) })
             .sorted(by: { $0.path < $1.path }) {
             try Task.checkCancellation()
             guard sibling.resolvingSymlinksInPath().deletingLastPathComponent().path == directory.path else {
                 throw EditorPreviewBuildFailure(message: "UI module contains an external source.")
             }
-            sources.append(AdaScriptSource(path: sibling.path, source: try String(contentsOf: sibling, encoding: .utf8)))
+            inputs.append(AdaScriptSource(path: sibling.path, source: try String(contentsOf: sibling, encoding: .utf8)))
         }
         let identifier = request.declaration.id
+        let sources = try AdaScriptConditionalCompilation(sources: inputs, context: settings?.context() ?? .init()).sources
+        let programs = try AdaScriptViewProgram.parse(sources)
+        guard programs.contains(where: {
+            $0.schema.sourcePath == file.path && $0.schema.id == identifier && $0.schema.isPreviewable
+        }) else {
+            throw EditorPreviewBuildFailure(message: "AdaUI views in AdaScript are temporarily unavailable.")
+        }
         let path = document.relativePath.replacingOccurrences(of: "\\", with: "/")
         let snapshot = try Self.snapshot(
             project: root,
             path: path,
             identifier: identifier,
             scene: request.scene,
-            allowsImplicitID: try AdaScriptViewProgram.parse(sources).count == 1
+            allowsImplicitID: programs.count == 1
         )
         return EditorAdaScriptPreviewArtifact(identifier: identifier, sources: sources, snapshot: snapshot)
     }

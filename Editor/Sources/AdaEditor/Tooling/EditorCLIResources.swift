@@ -202,7 +202,8 @@ enum EditorCLIResources {
             let project = try ProjectSystem.validateProjectLayout(at: root)
             if let minimum = project.engine.minimumVersion {
                 guard let installed = studioReleaseVersion(),
-                      let minimumParts = releaseVersionParts(minimum), let installedParts = releaseVersionParts(installed) else {
+                      let minimumParts = EditorAdaScriptStudioHost.releaseVersionParts(minimum),
+                      let installedParts = EditorAdaScriptStudioHost.releaseVersionParts(installed) else {
                     throw EditorCLIError.environment("The installed Studio release or the project's minimum version could not be determined.")
                 }
                 report.details["minimumVersion"] = minimum
@@ -275,18 +276,6 @@ enum EditorCLIResources {
         guard let bytes = try? handle.read(upToCount: 8193), bytes.count <= 8192,
               let value = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return nil }
         return value["version"] as? String
-    }
-
-    private static func releaseVersionParts(_ version: String) -> [Int]? {
-        let pattern = #"^(?:editor-)?v?([0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:-[0-9]{8})?$"#
-        guard version.range(of: pattern, options: .regularExpression) != nil,
-              let numeric = version.range(of: #"[0-9]+\.[0-9]+(?:\.[0-9]+)?"#, options: .regularExpression) else { return nil }
-        let fields = version[numeric].split(separator: ".")
-        let components = fields.compactMap { Int($0) }
-        guard components.count == fields.count, components.count == 2 || components.count == 3 else {
-            return nil
-        }
-        return components.count == 2 ? components + [0] : components
     }
 
     private static func cleanProject(_ root: URL, apply: Bool, report: inout EditorCLIReport) throws {

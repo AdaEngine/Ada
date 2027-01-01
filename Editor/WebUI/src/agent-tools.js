@@ -1,4 +1,8 @@
-import { contractPolicy, scriptDraft } from "./adascript-drafts.js";
+import {
+  contractPolicy,
+  scriptDraft,
+  verifyContractPolicy,
+} from "./adascript-drafts.js";
 import { LocalizedError } from "./localization.js";
 import { knowledge, resources } from "./knowledge.js";
 import { attachPack } from "./quest-store.js";
@@ -254,12 +258,7 @@ export const unavailable = [
 ];
 export async function authorFile(studio, path, text, signal) {
   signal?.throwIfAborted();
-  if (
-    path === ".ada/project.json" &&
-    (JSON.parse(text).build?.adaScriptContracts ?? "auto") !==
-      contractPolicy(studio.snapshot)
-  )
-    throw new LocalizedError("Change AdaScript contracts in project settings.");
+  if (path === ".ada/project.json") verifyContractPolicy(studio.snapshot, text);
   if (path === ".ada/project.json" || /\.(ascn|ada)$/.test(path))
     return authoringEdit(
       studio,
@@ -386,14 +385,8 @@ export async function extraTool(s, name, args, selection) {
               paths.has(entry.path)
             )
               throw new LocalizedError("Invalid project transaction");
-            if (
-              entry.path === ".ada/project.json" &&
-              (JSON.parse(entry.content).build?.adaScriptContracts ??
-                "auto") !== contractPolicy(snapshot)
-            )
-              throw new LocalizedError(
-                "Change AdaScript contracts in project settings.",
-              );
+            if (entry.path === ".ada/project.json")
+              verifyContractPolicy(snapshot, entry.content);
             paths.add(entry.path);
             const existing = file(snapshot, entry.path);
             if (existing) existing.data = encode(entry.content);

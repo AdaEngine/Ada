@@ -51,7 +51,8 @@ extension EditorViewModel {
                     buildEnvironment: buildSettings.environment(for: web ? .web : .macOS),
                     swiftSDK: ProcessInfo.processInfo.environment["ADA_WEB_SWIFT_SDK"]
                         ?? buildSettings.values[EditorBuildPlatform.web.rawValue]?["ADA_WEB_SWIFT_SDK"] ?? "swift-6.3.2-RELEASE_wasm",
-                    configuration: settings.build.configuration == "debug" ? .debug : .release
+                    configuration: settings.build.configuration == "debug" ? .debug : .release,
+                    engineVersion: sdk.engineVersion
                 )
                 var output = projectURL.appendingPathComponent("Exports/\(web ? "Web" : "macOS")")
                 if let directory = settings.buildTargetExportSubdirectory { output.appendPathComponent(directory) }

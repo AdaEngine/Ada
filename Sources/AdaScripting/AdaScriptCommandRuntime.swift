@@ -15,13 +15,16 @@ public enum AdaScriptCommandRuntime {
         _ command: AdaScriptCommandSchema,
         sources: [AdaScriptSource],
         inputs: [AdaScriptSchemaField.Value],
-        scene: AdaScriptToolScene?
+        scene: AdaScriptToolScene?,
+        studioVersion: AdaScriptVersion? = nil
     ) throws -> Outcome {
         guard inputs.count == command.arguments.count, inputs.count < Int(UInt16.max),
               !command.usesScene || scene != nil else {
             throw AdaScriptError.invalidManifest("Command '\(command.group) \(command.name)' needs its declared inputs and scene context.")
         }
-        let module = try GravityScriptModuleResolver.resolve(sources, entryPath: command.sourcePath)
+        let context = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
+        let module = try GravityScriptModuleResolver.resolve(sources, entryPath: command.sourcePath, context: context)
         for source in sources {
             try AdaScriptCommunityLowerer.validate(source: AdaScriptTypeAnnotationLowerer.lower(source: source.source))
         }

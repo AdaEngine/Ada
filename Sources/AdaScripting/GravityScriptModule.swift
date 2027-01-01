@@ -81,13 +81,18 @@ enum GravityScriptModuleResolver {
     /// - Parameter includeTests: Keep `@test` functions. Production modules leave this off, which removes every test
     ///   and rejects production code that references a test-only name (ADR-0024).
     static func resolve(
-        _ allSources: [AdaScriptSource], includeTests: Bool = false, entryPath: String? = nil
+        _ allSources: [AdaScriptSource],
+        includeTests: Bool = false,
+        entryPath: String? = nil,
+        context: AdaScriptBuildContext = .init(),
+        runtime: AdaScriptEnvironment? = nil
     ) throws -> ResolvedGravityScriptModule {
         // The Tests/ root exists only in the test configuration (ADR-0024).
         let selected = try includeTests ? allSources : allSources.filter { source in
             !AdaScriptTestSupport.isTestSource(try canonicalSourcePath(source.path))
         }
-        let sources = try AdaScriptViewProgram.gameplaySources(AdaScriptContractReport.prepare(selected, mode: .auto))
+        let facts = runtime ?? .running(host: context.target.host)
+        let sources = try AdaScriptViewProgram.gameplaySources(AdaScriptContractReport.prepare(selected, mode: .auto, context: context))
         let graph: AdaScriptModuleGraph
         do {
             graph = try AdaScriptModuleGraph(sources: sources)
@@ -109,19 +114,15 @@ enum GravityScriptModuleResolver {
         let schemas = try AdaScriptSchemaParser.parse(sources: compilerSources)
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: schemas)
-        let analysis = AdaScriptAnalyzer.analyze(sources: compilerSources, environment: analysisEnvironment)
+        let analysis = AdaScriptAnalyzer.analyze(sources: compilerSources, environment: analysisEnvironment, context: context)
         do {
             try analysis.requireValidTypes(mode: .dynamic)
+        } catch let issue as AdaScriptConditionDiagnostic {
+            throw AdaScriptError.compilation([issue.description])
         } catch let error as AdaScriptTypeCheckingError {
             throw AdaScriptError.compilation(error.description.components(separatedBy: "\n"))
         }
-        let discoveryRoots = sortedPaths.filter { path in
-            guard let tree = graph.modules[path]?.tree else {
-                return false
-            }
-            return tree.annotationUses.contains { rootAnnotations.contains($0.name) }
-        }
-        let roots = try entryPath.map { [try canonicalSourcePath($0)] } ?? (discoveryRoots.isEmpty ? sortedPaths : discoveryRoots)
+        let roots = try entryPath.map { [try canonicalSourcePath($0)] } ?? graph.discoveryRoots
 
         let orderedPaths: [String]
         do {
@@ -197,6 +198,7 @@ enum GravityScriptModuleResolver {
                     declared: declaredNames.subtracting(testNames)
                 )
             }
+            importFreeSource = try AdaScriptAvailability.lower(source: importFreeSource, path: path, execution: .interpreted(facts))
             importFreeSource = AdaScriptQueryLowerer.lower(source: importFreeSource)
             let loweredViewSource: String
             do {
@@ -269,20 +271,6 @@ enum GravityScriptModuleResolver {
         return module
     }
 
-    private static let rootAnnotations: Set<String> = [
-        "implements",
-        "component",
-        "network_command",
-        "rpc",
-        "replicated_component",
-        "resource",
-        "scriptable",
-        "system",
-        "test",
-        "tool",
-        "view",
-    ]
-
     private static func canonicalSourcePath(_ path: String) throws -> String {
         do {
             return try AdaScriptModulePaths.canonicalSourcePath(path)
@@ -301,6 +289,7 @@ enum GravityScriptModuleResolver {
 extension AdaScriptError {
     init(_ error: AdaScriptModuleError) {
         switch error {
+        case let .conditional(diagnostic): self = .compilation([diagnostic.description])
         case let .duplicateSourcePath(path): self = .duplicateSourcePath(path)
         case let .importCycle(paths): self = .importCycle(paths)
         case let .invalidImport(source, message): self = .invalidImport(source: source, message: message)

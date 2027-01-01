@@ -10,7 +10,7 @@ enum EditorCommunityProjectPackager {
               project.paths.resourceRoots.allSatisfy({ $0 == "Assets" }), project.runtime.entry.view == nil else {
             throw EditorPublicationError("Community publishing requires Assets resources and a scene or startup system; script UI is unsupported.")
         }
-        let snapshot = try await EditorPlayerProjectPackager.prepare(at: projectURL)
+        let snapshot = try await EditorPlayerProjectPackager.prepare(at: projectURL, configuration: .release)
         var files = snapshot.files
         guard let index = files.firstIndex(where: { $0.path == ".ada/project.json" }) else {
             throw EditorCommunityPackageManifest.Failure.invalidPackage

@@ -174,7 +174,7 @@ struct RuntimeScriptsPlugin: Plugin {
 ```
 
 You can also use ``AdaScriptPlugin/init(source:name:)`` when one source is
-already in memory, or ``AdaScriptPlugin/init(sources:name:)`` with
+already in memory, or `AdaScriptPlugin(sources:name:context:)` with
 ``AdaScriptSource`` values for a multi-file module. Script compilation,
 import resolution, and annotation validation happen during initialization.
 Native component resolution happens later during plugin setup.

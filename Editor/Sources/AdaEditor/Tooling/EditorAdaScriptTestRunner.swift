@@ -57,7 +57,9 @@ struct EditorAdaScriptTestRunner {
     /// Whether the project has anything that looks like a test, without compiling it.
     func hasTests(project: AdaProject, at projectURL: URL) -> Bool {
         guard let sources = try? loadSources(project: project, at: projectURL) else { return false }
-        return sources.contains { $0.source.contains("@test") }
+        return sources.contains { source in
+            source.source.contains("@test") && !AdaScriptSyntax.parse(source: source.source, path: source.path).tests.isEmpty
+        }
     }
 
     /// Discovers declarations without loading a VM or executing project code.
@@ -86,7 +88,8 @@ struct EditorAdaScriptTestRunner {
                 sources: AdaScriptContractReport.prepare(sources, mode: project.build.adaScriptContracts),
                 name: project.project.name ?? projectURL.lastPathComponent,
                 includeTests: true,
-                testTimeout: testTimeout
+                testTimeout: testTimeout,
+                context: project.scriptContext()
             )
             results = plugin.runTests(matching: filter, exactName: exactName, onResult: { onResult?(Self.outcome(of: $0)) })
         } catch let error as AdaScriptError {
@@ -132,12 +135,17 @@ struct EditorAdaScriptTestRunner {
         var sources: [AdaScriptSource] = []
         for directory in [sourceRoot, "Tests"] {
             for source in try adaFiles(under: root.appendingPathComponent(directory, isDirectory: true), projectRoot: root) where seen.insert(source.path).inserted {
+                if directory == sourceRoot, source.path.hasPrefix(sourceRoot + "/"),
+                   !project.includesSource(relativePath: String(source.path.dropFirst(sourceRoot.count + 1))) {
+                    continue
+                }
                 sources.append(source)
             }
         }
         sources.sort { $0.path < $1.path }
         do {
-            return sources + (try AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL))
+            let libraries = try AdaScriptLibraryLock.load(at: projectURL).loadSources(at: projectURL)
+            return try AdaScriptConditionalCompilation(sources: sources + libraries, context: project.scriptContext()).sources
         } catch {
             throw .loadFailed(error.localizedDescription)
         }

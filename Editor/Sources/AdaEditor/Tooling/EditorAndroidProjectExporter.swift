@@ -8,7 +8,7 @@
     func export(
       project: AdaProject, at root: URL, to output: URL, sdk: EditorBuildSDK,
       configuration: EditorAndroidConfiguration, abi: String = "arm64-v8a", product: String? = nil,
-      buildConfiguration: String = "debug", scratchDirectory: URL? = nil,
+      buildConfiguration: String? = nil, scratchDirectory: URL? = nil, reportsScriptWarnings: Bool = true,
       log: @Sendable @escaping (EditorProcessOutputEvent) async -> Void = { _ in }
     ) async throws -> URL {
       guard EditorDistribution.current.supportsSwiftProjects else {
@@ -18,6 +18,7 @@
       guard !project.openXR.enabled || abi == "arm64-v8a" else {
         throw EditorPreviewBuildFailure(message: "OpenXR requires an ARM64 headset.")
       }
+      let buildConfiguration = buildConfiguration ?? project.build.configuration ?? "debug"
       var configuration = configuration
       if project.openXR.enabled {
         configuration.environment["ADAENGINE_OPENXR"] = "1"
@@ -39,6 +40,8 @@
             destination: .android, gravityRoot: sdk.compilerRoot, engineRoot: sdk.engineRoot,
             swiftExecutable: configuration.swift,
             configuration: buildConfiguration == "release" ? .release : .debug,
+            engineVersion: sdk.engineVersion,
+            reportsScriptWarnings: reportsScriptWarnings,
             scratchDirectory: scratch,
             androidConfiguration: configuration, androidABI: abi,
             androidApplicationID: applicationID,

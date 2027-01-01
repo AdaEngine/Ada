@@ -41,6 +41,10 @@ extension NativeViewSession {
             return try binary(split.op, lhs, rhs)
         }
         let token = expression[0]
+        if token.text == "#" {
+            let result = try Program.evaluatePredicate(expression, in: environment)
+            return { _ in .bool(result) }
+        }
         if ["!", "-", "+"].contains(token.text) {
             let operand = try evaluator(Array(expression.dropFirst()), symbols: symbols)
             if token.text == "!" {

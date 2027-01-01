@@ -189,7 +189,12 @@ final class EditorStudioToolHost {
         if keepsRuntime, let previous = runtimes[id] {
             runtime = previous
         } else {
-            runtime = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: definition.schema.permissions)
+            runtime = try AdaScriptToolRuntime(
+                sources: definition.sources,
+                schema: definition.schema,
+                grantedPermissions: definition.schema.permissions,
+                studioVersion: definition.studioVersion
+            )
             try runtime.activate(requirePanel: definition.manifest == nil || definition.manifest?.system?.kind == .panel)
             if let system = definition.manifest?.system, system.kind != .panel, !runtime.panels.isEmpty {
                 throw EditorStudioPluginManifest.Failure.manifest

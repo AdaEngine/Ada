@@ -115,6 +115,17 @@ package's root. The generator embeds the locked sources alongside the target's `
 built executable does not need the installation directories. Each target using the plugin consumes
 the package's library set; avoid registering that set again from another target in the same game.
 
+## Support two SDK releases with one lock
+
+Use `#if available(AdaEngine, 2.1, *)` around an import and its uses when
+an older SDK lacks that module. Supply the older implementation under `#else`.
+Restoring the same revision on each target will select the matching adapter.
+The library sees the consuming game's `build.adaScriptDefines`. A library used
+by a Studio tool can check `AdaStudio` independently.
+
+See <doc:AdaScriptConditionalCompilation> for an adapter you can run against
+both releases and <doc:AdaScriptAnnotations> for marking a public replacement.
+
 ## Providers
 
 The initial provider supports public GitHub repositories through the GitHub REST API, including

@@ -195,11 +195,16 @@ struct EditorSystemManifest: Decodable, Equatable, Sendable {
     }
 
     /// Check declarations without loading a module, running a constructor or invoking activate.
-    func inspect(_ sources: [AdaScriptCompilerSource], schema: AdaScriptToolSchema) throws {
+    func inspect(
+        _ sources: [AdaScriptCompilerSource], schema: AdaScriptToolSchema, studioVersion: AdaScriptVersion? = EditorAdaScriptStudioHost.version
+    ) throws {
         guard schema.apiVersion == 5, entry == schema.sourcePath, !schema.platforms.contains(.iPadOS),
               Set(schema.permissions.map(\.rawValue)) == permissions else { throw Failure.manifest }
+        let context = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
-        let analysis = AdaScriptAnalyzer.analyze(sources: sources)
+        let analysis = AdaScriptAnalyzer.analyze(sources: sources, context: context)
+        try analysis.requireValidTypes(mode: .dynamic)
         guard analysis.typeIssues.isEmpty,
               let module = analysis.sources.first(where: { $0.syntax.path == entry }),
               let type = module.syntax.types.first(where: { $0.name == schema.className }) else { throw Failure.manifest }

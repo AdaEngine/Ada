@@ -3,9 +3,9 @@
 import importlib.util
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("stage_build_sdk", Path(__file__).with_name("stage-build-sdk.py"))
@@ -14,6 +14,27 @@ spec.loader.exec_module(sdk)
 
 
 class StageSDKTests(unittest.TestCase):
+
+    def test_sdk_records_only_the_engine_release_from_its_own_sources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            engine = root / "engine"
+            compiler = root / "compiler"
+            compiler.mkdir()
+            for host in ("gravity", "gravity.exe"):
+                binary = compiler / host
+                binary.touch()
+                binary.chmod(0o755)
+            destination = root / "BuildSDK"
+            declaration = engine / "Sources/AdaScriptCompilerCore/AdaScriptConditions.swift"
+            declaration.parent.mkdir(parents=True)
+            for value, expected in (("2, 10, 4", "2.10.4"), ("0, 1, 0", "0.1.0"), ("unknown", None)):
+                with self.subTest(value=value):
+                    declaration.write_text(f"    public static let engineRelease = Self({value})\n", encoding="utf-8")
+                    with patch.object(sdk.subprocess, "run"):
+                        sdk.stage(engine, compiler, destination)
+                    manifest = json.loads((destination / "sdk.json").read_text())
+                    self.assertEqual(manifest.get("engineVersion"), expected)
     def test_compiler_discovery_prefers_checked_in_runtime(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -119,11 +140,11 @@ class StageSDKTests(unittest.TestCase):
             root = Path(temporary)
             engine = root / "engine"
             compiler = root / "compiler"
-            shim = "Plugins/AdaWebExportPlugin/BrowserWASIShim/dist"
-            for relative in (shim + "/index.js", shim + "/wasi.js", "Demos/Project/dist/generated.txt"):
+            shim = Path("Plugins") / "AdaWebExportPlugin" / "BrowserWASIShim" / "dist"
+            for relative in (shim / "index.js", shim / "wasi.js", Path("Demos/Project/dist/generated.txt")):
                 file = engine / relative
                 file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(relative)
+                file.write_text(relative.as_posix())
             compiler.mkdir()
             for host in ("gravity", "gravity.exe"):
                 executable = compiler / host
@@ -133,8 +154,8 @@ class StageSDKTests(unittest.TestCase):
             with patch.object(sdk.subprocess, "run"):
                 sdk.stage(engine, compiler, destination)
             staged_engine = destination / "AdaEngine"
-            self.assertTrue((staged_engine / shim / "index.js").is_file())
-            self.assertTrue((staged_engine / shim / "wasi.js").is_file())
+            for relative in (shim / "index.js", shim / "wasi.js"):
+                self.assertEqual((staged_engine / relative).read_bytes(), (engine / relative).read_bytes())
             self.assertFalse((staged_engine / "Demos/Project/dist").exists())
 
     def test_android_sdk_keeps_runner_and_saga_sources_after_relocation(self):

@@ -35,7 +35,10 @@ public struct AdaScriptViewProgram: Sendable {
     public let body: [Instruction]
 
     /// Keep diagnostic locations intact when compiling the gameplay half of a mixed module.
-    public static func gameplaySources(_ sources: [AdaScriptCompilerSource]) throws -> [AdaScriptCompilerSource] {
+    public static func gameplaySources(
+        _ sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()
+    ) throws -> [AdaScriptCompilerSource] {
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         var containsViews = false
         let projected = sources.map { source in
             guard source.source.contains("View"), source.source.contains("struct") else {
@@ -59,11 +62,18 @@ public struct AdaScriptViewProgram: Sendable {
         return projected
     }
 
-    public static func parse(_ sources: [AdaScriptCompilerSource]) throws -> [Self] {
+    public static func parse(
+        _ sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()
+    ) throws -> [Self] {
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         var views: [Self] = []
         var names = Set<String>()
         for source in sources.sorted(by: { $0.path < $1.path }) {
             let document = AdaScriptSyntaxParser(source: source.source, path: source.path).parse()
+            if document.types.contains(where: \.conformsToView), AdaScriptAvailabilityAnalysis.hasAPIConditions(source.source),
+               let error = AdaScriptAvailabilityFile(document).issues.first {
+                throw error
+            }
             for type in document.types where type.conformsToView {
                 let name = type.syntax.name
                 let line = type.syntax.range.start.line + 1
@@ -220,15 +230,29 @@ extension AdaScriptViewProgram.Call {
 }
 
 extension AdaScriptViewProgram {
-    /// Extract only the selected annotated method. The preview evaluator rejects non-local effects.
+    /// Resolve a condition once while linking the view or its detached preview action.
+    package static func evaluatePredicate(_ expression: Expression, in environment: AdaScriptEnvironment) throws -> Bool {
+        guard let hash = expression.first, hash.text == "#", expression.count > 1, hash.endOffset == expression[1].startOffset else {
+            throw AdaScriptViewBuilderError(path: "<view>", line: (expression.first?.range.start.line ?? 0) + 1, message: "Expected #os or #available.")
+        }
+        var parser = AdaScriptConditionParser(path: "<view>", origin: hash.range, tokens: expression.dropFirst())
+        let predicate = try parser.predicate()
+        try parser.requireEnd()
+        return predicate.evaluate(in: environment)
+    }
+
+    /// Use the same selected sources as the view. The preview evaluator rejects non-local effects.
     package static func previewAction(
         _ sources: [AdaScriptCompilerSource],
         script: String,
-        method: String
+        method: String,
+        environment: AdaScriptEnvironment
     ) throws -> (parameters: [String], instructions: [Instruction]) {
         var candidate: ([String], [Instruction])?
         for source in sources {
             let document = AdaScriptSyntaxParser(source: source.source, path: source.path).parse()
+            let api = AdaScriptAvailabilityFile(document)
+            if let error = api.issues.first { throw error }
             for type in document.types {
                 guard let annotation = type.syntax.annotations.first(where: { $0.name == "scriptable" }),
                     let id = annotation.values.first(where: { $0.label == "id" }),
@@ -238,6 +262,14 @@ extension AdaScriptViewProgram {
                         function.syntax.annotations.contains(where: { $0.name == "uiAction" }),
                         let range = function.bodyRange, range.count <= 1024 else {
                         throw AdaScriptViewBuilderError(path: source.path, line: function.syntax.range.start.line + 1, message: "Invalid preview action \(script).\(method)")
+                    }
+                    if let contract = api.contracts.values.first(where: { $0.body == range }),
+                       let missing = contract.requirements.first(where: { !$0.isSatisfied(in: environment) }) {
+                        throw AdaScriptConditionDiagnostic(
+                            path: source.path,
+                            range: function.syntax.range,
+                            message: "\(method) requires \(missing.subject.name) \(missing.minimum) or later."
+                        )
                     }
                     var parser = ViewInstructionParser(path: source.path, tokens: document.tokens, cursor: range.lowerBound, end: range.upperBound)
                     let instructions = try parser.instructions(depth: 0)

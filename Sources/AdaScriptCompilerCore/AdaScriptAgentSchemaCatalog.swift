@@ -3,13 +3,13 @@ import Foundation
 /// Source-defined authoring schemas from the production parser, available even
 /// when the current scene or another part of the game cannot load.
 public enum AdaScriptAgentSchemaCatalog {
-    public static func encoded(sources: [AdaScriptCompilerSource]) throws -> Data {
+    public static func encoded(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> Data {
         var paths = Set<String>()
         for source in sources {
             let path = try AdaScriptModulePaths.canonicalSourcePath(source.path)
             guard paths.insert(path).inserted else { throw AdaScriptModuleError.duplicateSourcePath(path) }
         }
-        return try encoded(schemas: AdaScriptSchemaParser.parse(sources: sources))
+        return try encoded(schemas: AdaScriptSchemaParser.parse(sources: sources, context: context))
     }
 
     /// Reuse schemas from a validated project snapshot without parsing the module again.
