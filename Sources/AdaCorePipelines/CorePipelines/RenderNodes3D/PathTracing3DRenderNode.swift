@@ -514,7 +514,8 @@ public struct PathTracing3DRenderNode: RenderNode {
         }
         resources.traceOwners.insert(id)
         // Raster-only detail is seen through the G-buffer first hit; the tracer intersects its proxies instead.
-        let sources = context.world.getResource(ExtractedMesh3DSources.self)?.pathTracedMeshes ?? []
+        let extracted = context.world.getResource(ExtractedMesh3DSources.self)
+        let sources = extracted?.pathTracedMeshes ?? []
         var scene = resources.scene
         let interactive = settings.transport == .interactive
         // Shared geometry preparation must be consistent when tracing cameras use different estimators.
@@ -548,7 +549,8 @@ public struct PathTracing3DRenderNode: RenderNode {
                 textureTileSize: settings.textureTileSize,
                 hardwareOrder: hardware,
                 hardwareTriangleStep: 65_536,
-                prepareEmitters: prepareEmitters
+                prepareEmitters: prepareEmitters,
+                batch: extracted.flatMap(PathTracing3DScene.Batch.init)
             )
             if hardware, scene.placements.isEmpty {
                 // Nothing to trace is not a hardware failure: use the shader BVH for this scene, and retry hardware when it changes.

@@ -141,6 +141,124 @@ extension Render3DGPUTests {
             }
             return s
         }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func stationaryRayQueryBatchChecksMaterialAndViewChanges() async throws {
+            let device = try await Self.scene().device
+            let material = PBRMaterial()
+            material.emissiveFactor = [1, 0, 0]
+            material.emissiveStrength = 2
+            let mesh = Mesh.generateCube(renderDevice: device)
+            var source = Mesh3DRenderSource(
+                entity: 17, drawPass: Model3DDrawPass(), mesh: mesh, materials: [material], transform: .identity, bounds: mesh.bounds
+            )
+            source.instances = [Mesh3DInstance(id: 5), Mesh3DInstance(id: 7, transform: Transform3D(translation: [2, 0, 0]))]
+            var inputs = ExtractedMesh3DSources()
+            inputs.meshes = [source]
+            inputs.transformChanges = []
+            inputs.batchRevision = RID()
+            let batch = try #require(PathTracing3DScene.Batch(inputs))
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            let first = scene.generation
+            #expect(scene.placements.count == 2 && scene.emitters.count == 24)
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.generation == first && scene.preparedPartVisitCount == 0)
+
+            material.emissiveStrength = 0
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.generation > first && scene.emitters.identities.isEmpty)
+            material.emissiveStrength = 3
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.emitters.count == 24)
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            #expect(scene.emitters.identities.isEmpty)
+            try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true, batch: batch)
+            #expect(scene.tileSize == 256)
+
+            inputs.pathTracingProxies = [source]
+            #expect(PathTracing3DScene.Batch(inputs) == nil)
+            inputs.pathTracingProxies = []
+            inputs.meshes[0].instances = []
+            #expect(PathTracing3DScene.Batch(inputs) == nil)
+            try await scene.prepare(inputs.pathTracedMeshes, skinning: nil, device: device, hardwareOrder: true)
+            #expect(scene.placements.isEmpty)
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func rayQueryBatchRestoresAChangedOverlay() async throws {
+            let device = try await Self.scene().device
+            let overlay = PBRMaterial()
+            let graph = ShaderGraph(target: .pbrSurface, output: "output", nodes: [
+                .init(id: "color", operation: .constant, type: .color, value: [0, 0, 0, 1]),
+                .init(id: "output", operation: .output, inputs: ["baseColor": .init("color")])
+            ])
+            let cube = Mesh.generateCube(renderDevice: device)
+            var models = cube.models
+            var card = try #require(models.first?.parts.first)
+            card.materialIndex = 1
+            models[0].parts.append(card)
+            let mesh = Mesh(models: models)
+            let source = Mesh3DRenderSource(
+                entity: 18,
+                drawPass: Model3DDrawPass(),
+                mesh: mesh,
+                materials: [PBRMaterial(), overlay],
+                transform: .identity,
+                bounds: mesh.bounds,
+                castShadows: false
+            )
+            var inputs = ExtractedMesh3DSources()
+            inputs.meshes = [source]
+            inputs.transformChanges = []
+            inputs.batchRevision = RID()
+            let batch = try #require(PathTracing3DScene.Batch(inputs))
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            let digest = scene.digest
+            try #require(scene.placements.count == 2)
+
+            // Live materials can change between cameras after the same extraction.
+            overlay.graphMaterial = try ShaderGraphMaterial(source: .init(graph: graph))
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            try #require(scene.placements.count == 1)
+            overlay.graphMaterial = nil
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            #expect(scene.placements.count == 2, "A removed raster overlay stayed hidden in the ray-query batch")
+            #expect(scene.digest == digest)
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func failedRayQueryAtlasReadKeepsThePreviousTileSize() async throws {
+            let device = try await Self.scene().device
+            let unsupported = Texture2D(descriptor: .init(width: 4, height: 4, pixelFormat: .rgba_16f, textureUsage: [.read], textureType: .texture2D))
+            // SAGA image readback supports eight-bit color. A backend with half-float readback cannot trigger this failure.
+            guard try await device.readImage(from: unsupported) == nil else {
+                return
+            }
+            let material = PBRMaterial()
+            let mesh = Mesh.generateCube(renderDevice: device)
+            let source = Mesh3DRenderSource(
+                entity: 19, drawPass: Model3DDrawPass(), mesh: mesh, materials: [material], transform: .identity, bounds: mesh.bounds
+            )
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true)
+            let atlas = try #require(scene.atlas)
+            try #require(scene.tileSize == 128 && atlas.height == 128)
+            material.baseColorTexture = unsupported
+            do {
+                try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true)
+                Issue.record("Expected unsupported texture readback to fail")
+            } catch PathTracing3DError.unsupported(let reason) {
+                #expect(reason.contains("Cannot read a material texture"))
+            }
+            #expect(scene.digest == nil)
+            #expect(scene.tileSize == 128 && scene.atlas === atlas, "Failed texture read published a new tile size")
+            material.baseColorTexture = nil
+            try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true)
+            #expect(scene.tileSize == 256 && scene.atlas?.height == 256)
+        }
+
         static func receiver(_ s: DebugViews.Scene, metal: Float = 0) -> PBRMaterial {
             let pbr = PBRMaterial(); pbr.baseColorFactor = .one; pbr.metallicFactor = metal; pbr.roughnessFactor = metal > 0 ? 0.04 : 1
             s.app.main.spawn("Receiver") { Mesh3DComponent(mesh:BakedLighting.quad(device:s.device),materials:[pbr]); Transform() }

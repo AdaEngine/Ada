@@ -321,6 +321,59 @@
             }
 
             @Test(.enabled(if: Self.enabled))
+            func rigidMotionReusesRayQueryPartsAndMovesLights() async throws {
+                let room = try await Self.roomScene()
+                let scene = room.scene
+                guard scene.device.supportsRayQueries else {
+                    return
+                }
+                let light = PBRMaterial()
+                light.emissiveFactor = [1, 0.25, 0.5]
+                light.emissiveStrength = 6
+                let lamp = scene.app.main.spawn("Moving light") {
+                    Mesh3DComponent(mesh: Mesh.generateCube(size: [0.2, 0.4, 0.1], renderDevice: scene.device), materials: [light])
+                    Transform(position: [-1, 1, 0])
+                }
+                try scene.configure {
+                    $0.pathTracing.intersection = .automatic
+                    $0.pathTracing.transport = .interactive
+                }
+                _ = try await scene.render(.none, frames: 12)
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+                let before = try #require(world.getResource(PathTracing3DViews.self)?.scene)
+                try #require(before.hardwareOrder && !before.emitters.identities.isEmpty)
+                for step in 1...4 {
+                    let offset = Float(step) * 0.2
+                    lamp.components[Transform.self] = Transform(position: [-1 + offset, 1, 0])
+                    room.mover.components[Transform.self] = Transform(position: [offset, 0.7, -0.5])
+                    try await scene.app.update()
+                }
+
+                let moved = try #require(world.getResource(PathTracing3DViews.self)?.scene)
+                let inputs = try #require(world.getResource(ExtractedMesh3DSources.self))
+                try #require(inputs.batchRevision != nil && inputs.transformChanges?.isEmpty == false)
+                #expect(moved.preparedPartVisitCount == 0, "Rigid motion revisited unchanged mesh parts")
+                #expect(moved.generation > before.generation && moved.structureGeneration == before.structureGeneration)
+                #expect(moved.materials === before.materials && moved.nodes === before.nodes)
+                #expect(moved.emitters.words != before.emitters.words)
+                var reference = PathTracing3DScene()
+                try await reference.prepare(
+                    inputs.pathTracedMeshes,
+                    skinning: nil,
+                    device: scene.device,
+                    textureTileSize: moved.tileSize,
+                    hardwareOrder: true,
+                    prepareEmitters: true
+                )
+                #expect(moved.digest == reference.digest)
+                #expect(moved.motionDigest == reference.motionDigest)
+                #expect(moved.placements.map(\.transform) == reference.placements.map(\.transform))
+                #expect(moved.emitters.words == reference.emitters.words)
+                #expect(moved.emitters.identities == reference.emitters.identities)
+                #expect(moved.emitters.identityDigest.value == reference.emitters.identityDigest.value)
+            }
+
+            @Test(.enabled(if: Self.enabled))
             func hardwareMotionKeepsUnchangedShadingTextures() async throws {
                 let scene = try await Self.scene()
                 guard scene.device.supportsRayQueries else {

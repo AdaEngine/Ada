@@ -69,6 +69,119 @@ struct PathTracing3DScene: Sendable {
     private struct PreparedSource {
         let source: Mesh3DRenderSource
         let parts: [(index: Int, part: Mesh.Part)]
+
+        init?(_ source: Mesh3DRenderSource) {
+            guard source.instances?.isEmpty != true else {
+                return nil
+            }
+            let parts = PathTracing3DScene.traceableParts(source)
+            guard !parts.isEmpty else {
+                return nil
+            }
+            self.source = source
+            self.parts = parts
+        }
+    }
+
+    /// Geometry and materials keep a revision across rigid motion. Explicit instances
+    /// participate only while stationary. Proxies are outside the extraction revision.
+    struct Batch: Equatable, Sendable {
+        let revision: RID
+        let stationary: Bool
+
+        init?(_ inputs: ExtractedMesh3DSources) {
+            guard inputs.pathTracingProxies.isEmpty, let revision = inputs.batchRevision, let changes = inputs.transformChanges else {
+                return nil
+            }
+            self.revision = revision
+            stationary = changes.isEmpty
+        }
+    }
+
+    private struct EmissivePart: Sendable {
+        let placement: Int
+        let words: [Vector4]
+        let material: Int
+        let maximumDistance: Float
+        let entity: Entity.ID
+        let instance: UInt64?
+        let part: Int
+
+        func append(to table: inout PathTracing3DEmitterTable, transform: Transform3D) {
+            for first in stride(from: 0, to: words.count, by: 12) {
+                if table.overflowed { break }
+                table.append(
+                    words,
+                    first: first,
+                    transform: transform,
+                    material: material,
+                    maximumDistance: maximumDistance,
+                    identity: .init(entity: entity, instance: instance, part: part, triangle: first / 12)
+                )
+            }
+        }
+    }
+
+    private struct PreparedBatch: Sendable {
+        let key: Batch
+        let preparesEmitters: Bool
+        let structure: FrameDigest3D
+        let materials: [(material: PBRMaterial, revision: UInt64)]
+        var partCounts: [Int] = []
+        var lights: [EmissivePart] = []
+    }
+    private var preparedBatch: PreparedBatch?
+
+    private static func fullDigest(structure: FrameDigest3D, motion: FrameDigest3D, prepareEmitters: Bool) -> UInt64 {
+        var full = structure
+        full.combine(motion.value)
+        full.combine(prepareEmitters ? UInt64(1) : 0)
+        return full.value
+    }
+
+    private mutating func refresh(
+        _ sources: [Mesh3DRenderSource],
+        batch: Batch,
+        tileSize: Int,
+        prepareEmitters: Bool
+    ) -> Bool {
+        guard let previous = preparedBatch, previous.key == batch, digest != nil, hardwareOrder,
+            self.tileSize == tileSize, previous.preparesEmitters == prepareEmitters,
+            previous.materials.allSatisfy({ $0.material.stateRevision == $0.revision })
+        else {
+            return false
+        }
+        if batch.stationary {
+            return true
+        }
+        guard previous.partCounts.count == sources.count else {
+            return false
+        }
+
+        // A camera may have missed earlier changes. Read all rigid transforms in
+        // placement order, even if extraction only reports one edit this frame.
+        var motion = FrameDigest3D()
+        for source in sources { motion.combine(source.transform) }
+        if motionDigest == motion.value {
+            return true
+        }
+        var offset = 0
+        for index in sources.indices {
+            let transform = sources[index].transform * Transform3D.identity
+            let end = offset + previous.partCounts[index]
+            for placement in offset..<end { placements[placement].transform = transform }
+            offset = end
+        }
+        var table = PathTracing3DEmitterTable()
+        for light in previous.lights {
+            light.append(to: &table, transform: placements[light.placement].transform)
+        }
+        table.finish()
+        emitters = table
+        motionDigest = motion.value
+        digest = Self.fullDigest(structure: previous.structure, motion: motion, prepareEmitters: prepareEmitters)
+        generation &+= 1
+        return true
     }
 
     private static func traceableParts(_ source: Mesh3DRenderSource) -> [(index: Int, part: Mesh.Part)] {
@@ -87,6 +200,16 @@ struct PathTracing3DScene: Sendable {
         return parts
     }
 
+    private static func collectSources(_ sources: [Mesh3DRenderSource], hardwareOrder: Bool) throws -> [PreparedSource] {
+        let prepared = sources.compactMap(PreparedSource.init)
+        if hardwareOrder {
+            try validateHardwareInstanceBudget(prepared)
+        } else {
+            try validateWorkBudget(prepared)
+        }
+        return prepared
+    }
+
     mutating func prepare(
         _ sources: [Mesh3DRenderSource],
         skinning: Skinning3DUniforms?,
@@ -94,30 +217,26 @@ struct PathTracing3DScene: Sendable {
         textureTileSize: Int = 128,
         hardwareOrder wantsHardwareOrder: Bool = false,
         hardwareTriangleStep: Int? = nil,
-        prepareEmitters: Bool = false
+        prepareEmitters: Bool = false,
+        batch: Batch? = nil
     ) async throws {
-        let preparedSources = sources.compactMap { source -> PreparedSource? in
-            guard source.instances?.isEmpty != true else {
-                return nil
-            }
-            let parts = Self.traceableParts(source)
-            return parts.isEmpty ? nil : PreparedSource(source: source, parts: parts)
-        }
-        let sources = preparedSources.map(\.source)
         preparedVertexCount = 0
         preparedPartVisitCount = 0
-        if wantsHardwareOrder {
-            try Self.validateHardwareInstanceBudget(preparedSources)
-        } else {
-            try Self.validateWorkBudget(preparedSources)
+        let requestedTileSize = textureTileSize >= 512 ? 512 : (textureTileSize >= 256 ? 256 : 128)
+        if wantsHardwareOrder, let batch, refresh(sources, batch: batch, tileSize: requestedTileSize, prepareEmitters: prepareEmitters) {
+            return
         }
+        // Never reuse a previous batch after partial or failed preparation.
+        preparedBatch = nil
+        let preparedSources = try Self.collectSources(sources, hardwareOrder: wantsHardwareOrder)
+        var reusable = wantsHardwareOrder && preparedSources.count == sources.count ? batch : nil
+        let sources = preparedSources.map(\.source)
         var hash = FrameDigest3D()
         // Transforms and skinning poses: where things are, as opposed to what they are.
         var motion = FrameDigest3D()
         // Emission changes the light transport while leaving the reconstruction guides compatible.
         var emission = FrameDigest3D()
         var opaqueCandidates = wantsHardwareOrder
-        let requestedTileSize = textureTileSize >= 512 ? 512 : (textureTileSize >= 256 ? 256 : 128)
         hash.combine(UInt64(requestedTileSize))
         hash.combine(wantsHardwareOrder ? UInt64(1) : 0)
         var materialList: [PBRMaterial] = []
@@ -149,7 +268,12 @@ struct PathTracing3DScene: Sendable {
             newPlacementRevision = newPlacementRevision || updatedPlacement
             hash.combine(UInt64(source.materials.count))
             for (slot, material) in source.materials.enumerated() {
-                if Self.isRasterOverlay(material, castsShadows: source.castShadows) { continue }
+                if Self.isRasterOverlay(material, castsShadows: source.castShadows) {
+                    // This material is absent from the revision list. A later camera
+                    // must see it if the graph is removed after extraction.
+                    reusable = nil
+                    continue
+                }
                 guard let pbr = material as? PBRMaterial, pbr.graphMaterial == nil else {
                     throw PathTracing3DError.unsupported(
                         "Unsupported traced material \(String(reflecting:type(of:material))) on entity \(source.entity); shadow-casting shader graphs require a tracing material"
@@ -211,14 +335,22 @@ struct PathTracing3DScene: Sendable {
         }
         let reconstruction = hash.value
         hash.combine(emission.value)
-        var full = hash
-        full.combine(motion.value)
-        full.combine(prepareEmitters ? UInt64(1) : 0)
+        let full = Self.fullDigest(structure: hash, motion: motion, prepareEmitters: prepareEmitters)
         if newPlacementRevision || placementDigests.count > sources.count {
             let liveRevisions = Set(sources.lazy.filter { $0.instances != nil }.map(\.instanceRevision))
             placementDigests = placementDigests.filter { liveRevisions.contains($0.key) }
         }
-        if digest == full.value {
+        // Remember the revisions used for this digest before any asynchronous atlas reads.
+        var snapshot = reusable.map { key in
+            PreparedBatch(
+                key: key,
+                preparesEmitters: prepareEmitters,
+                structure: hash,
+                materials: materialList.map { ($0, $0.stateRevision) }
+            )
+        }
+        if digest == full {
+            preparedBatch = reusable?.stationary == true ? snapshot : nil
             return
         }
         let reuseHardwareTables = wantsHardwareOrder && hardwareOrder && digest != nil && structureDigest == hash.value
@@ -250,6 +382,7 @@ struct PathTracing3DScene: Sendable {
         }
         var instanceMetadata: [Vector4] = []
         var emitterTable = PathTracing3DEmitterTable()
+        let rememberMotion = reusable?.stationary == false && sources.allSatisfy { $0.instances == nil && $0.skinningBuffer == nil }
         var placedTriangleCount = 0
         var placed: [PathTracing3DPlacement] = []
         var placedParts: [PathTracing3DPartKey: Mesh.Part] = [:]
@@ -301,19 +434,17 @@ struct PathTracing3DScene: Sendable {
                         )
                         placedParts[key] = part
                         if emitsLight, let words = hardwareGeometry.words(for: shading) {
-                            for first in stride(from: 0, to: words.count, by: 12) {
-                                if emitterTable.overflowed { break }
-                                emitterTable.append(
-                                    words,
-                                    first: first,
-                                    transform: transform,
-                                    material: material,
-                                    maximumDistance: source.pathTracingMaximumDistance ?? 0,
-                                    identity: .init(
-                                        entity: source.entity, instance: source.instances?[placement].id, part: partIndex, triangle: first / 12
-                                    )
-                                )
-                            }
+                            let light = EmissivePart(
+                                placement: placed.count - 1,
+                                words: words,
+                                material: material,
+                                maximumDistance: source.pathTracingMaximumDistance ?? 0,
+                                entity: source.entity,
+                                instance: source.instances?[placement].id,
+                                part: partIndex
+                            )
+                            light.append(to: &emitterTable, transform: transform)
+                            if rememberMotion { snapshot?.lights.append(light) }
                         }
                         if !reuseHardwareTables {
                             // Match the shader candidate test. Keep the shadow flags in the low two bits.
@@ -432,13 +563,19 @@ struct PathTracing3DScene: Sendable {
         }
         triangleCount = wantsHardwareOrder ? placedTriangleCount : geometry.count
         opaqueRayCandidates = opaqueCandidates
-        digest = full.value
+        digest = full
         reconstructionDigest = reconstruction
         motionDigest = motion.value
         generation &+= 1
         if structureDigest != hash.value {
             structureDigest = hash.value
             structureGeneration &+= 1
+        }
+        if rememberMotion && placed.count == preparedPartVisitCount {
+            snapshot?.partCounts = preparedSources.map { $0.parts.count }
+            preparedBatch = snapshot
+        } else if reusable?.stationary == true {
+            preparedBatch = snapshot
         }
     }
 
@@ -492,7 +629,9 @@ struct PathTracing3DScene: Sendable {
     ) async throws {
         let keys = textures.map(\.key)
         if keys != atlasKeys || atlas == nil || tileSize != requestedTileSize {
-            tileSize = requestedTileSize
+            // Keep the published atlas, its layout and its texture owners together
+            // until every requested image has been read successfully.
+            let tileSize = requestedTileSize
             let active = Set(
                 textures.compactMap { input -> ObjectIdentifier? in
                     if case .material(let texture) = input {
@@ -501,8 +640,8 @@ struct PathTracing3DScene: Sendable {
                     return nil
                 }
             )
-            images = images.filter { active.contains($0.key) }
-            textureOwners = textureOwners.filter { active.contains($0.key) }
+            var images = self.images.filter { active.contains($0.key) }
+            var textureOwners = self.textureOwners.filter { active.contains($0.key) }
             for case .material(let texture) in textures where images[ObjectIdentifier(texture)] == nil {
                 guard let image = try await device.readImage(from: texture), image.width > 0, image.height > 0 else {
                     throw PathTracing3DError.unsupported("Cannot read a material texture for the path tracing atlas")
@@ -532,6 +671,9 @@ struct PathTracing3DScene: Sendable {
             }
             atlas = Texture2D(image: Image(width: width, height: rows * tileSize, data: Data(pixels)))
             atlasKeys = keys
+            self.tileSize = tileSize
+            self.images = images
+            self.textureOwners = textureOwners
         }
     }
 
