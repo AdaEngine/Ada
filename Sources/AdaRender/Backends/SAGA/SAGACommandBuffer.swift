@@ -327,17 +327,29 @@
         private let colors: [PassColor]
         private let depth: PassDepth?
         private var drewInPass = false
+        private var loadedTarget: LoadedTarget?
         #if SAGA_METAL_NATIVE_PASS
         var rateMap: MetalRasterizationRateBinding?
         var indexedDrawGrouping: IndexedDrawGrouping?
         #endif
 
-        private var pipeline: SAGARenderPipeline?
+        private var resolvedBindings: DrawBindingCache?
+        private var pipeline: SAGARenderPipeline? {
+            didSet { resolvedBindings = nil }
+        }
         private var vertexBuffers: [Int: BufferBinding] = [:]
-        private var uniforms: [ComputeBindingSlot: BufferBinding] = [:]
-        private var textures: [ComputeBindingSlot: SAGAGPUTexture] = [:]
-        private var accelerationStructures: [ComputeBindingSlot: SAGAAccelerationStructure] = [:]
-        private var samplers: [ComputeBindingSlot: SAGASampler] = [:]
+        private var uniforms: [ComputeBindingSlot: BufferBinding] = [:] {
+            didSet { resolvedBindings = nil }
+        }
+        private var textures: [ComputeBindingSlot: SAGAGPUTexture] = [:] {
+            didSet { resolvedBindings = nil }
+        }
+        private var accelerationStructures: [ComputeBindingSlot: SAGAAccelerationStructure] = [:] {
+            didSet { resolvedBindings = nil }
+        }
+        private var samplers: [ComputeBindingSlot: SAGASampler] = [:] {
+            didSet { resolvedBindings = nil }
+        }
         private var index: (buffer: SAGABuffer, format: IndexFormat, offset: Int)?
         private var viewport: RenderViewport?
         private var scissor: RenderScissor?
@@ -541,8 +553,9 @@
                   index.buffer.length - index.offset >= Int(index.format.byteSize),
                   let state = captureState() else { return false }
             emit { target in
-                .renderIndirect(
-                    pipeline: try state.pipeline.slot.get(),
+                let bindings = try state.bindings()
+                return .renderIndirect(
+                    pipeline: bindings.pipeline,
                     target: target.color0,
                     colorLoad: target.colorLoad,
                     indirectBuffer: try arguments.slot.get(),
@@ -554,14 +567,14 @@
                         size: UInt64(index.buffer.length - index.offset)
                     ),
                     vertexBuffers: try state.vertexBindings(),
-                    uniforms: try state.bufferBindings(for: state.pipeline.uniformSlots),
-                    textures: try state.textureBindings(),
-                    samplers: try state.samplerBindings(),
+                    uniforms: bindings.uniforms,
+                    textures: bindings.textures,
+                    samplers: bindings.samplers,
                     depth: target.depth,
                     resolve: target.resolve,
                     additionalColors: target.additionalColors,
                     raster: state.raster,
-                    storageBuffers: try state.bufferBindings(for: state.pipeline.storageSlots),
+                    storageBuffers: bindings.storage,
                     colorStore: target.colorStore
                 )
             }
@@ -588,8 +601,9 @@
             }
             #endif
             emit { target in
-                .renderIndexed(
-                    pipeline: try state.pipeline.slot.get(),
+                let bindings = try state.bindings()
+                return .renderIndexed(
+                    pipeline: bindings.pipeline,
                     target: target.color0,
                     colorLoad: target.colorLoad,
                     indexBuffer: IndexBufferBinding(
@@ -600,14 +614,14 @@
                     ),
                     draw: draw,
                     vertexBuffers: try state.vertexBindings(),
-                    uniforms: try state.bufferBindings(for: state.pipeline.uniformSlots),
-                    textures: try state.textureBindings(),
-                    samplers: try state.samplerBindings(),
+                    uniforms: bindings.uniforms,
+                    textures: bindings.textures,
+                    samplers: bindings.samplers,
                     depth: target.depth,
                     resolve: target.resolve,
                     additionalColors: target.additionalColors,
                     raster: state.raster,
-                    storageBuffers: try state.bufferBindings(for: state.pipeline.storageSlots),
+                    storageBuffers: bindings.storage,
                     colorStore: target.colorStore
                 )
             }
@@ -619,22 +633,23 @@
                 return
             }
             emit { target in
-                .render(
-                    pipeline: try state.pipeline.slot.get(),
+                let bindings = try state.bindings()
+                return .render(
+                    pipeline: bindings.pipeline,
                     target: target.color0,
                     colorLoad: target.colorLoad,
                     vertexCount: UInt32(vertexCount),
                     vertexBuffers: try state.vertexBindings(),
                     firstVertex: UInt32(vertexStart),
                     instances: DrawInstances(count: UInt32(instanceCount)),
-                    uniforms: try state.bufferBindings(for: state.pipeline.uniformSlots),
-                    textures: try state.textureBindings(),
-                    samplers: try state.samplerBindings(),
+                    uniforms: bindings.uniforms,
+                    textures: bindings.textures,
+                    samplers: bindings.samplers,
                     depth: target.depth,
                     resolve: target.resolve,
                     additionalColors: target.additionalColors,
                     raster: state.raster,
-                    storageBuffers: try state.bufferBindings(for: state.pipeline.storageSlots),
+                    storageBuffers: bindings.storage,
                     colorStore: target.colorStore
                 )
             }
@@ -679,22 +694,53 @@
 
         // MARK: Capture
 
-        /// Everything a draw reads, frozen at encode time. Resolved to resource ids on the device queue.
-        private struct DrawState: Sendable {
+        /// All resource slots are read on the ordered device queue. A run of draws may
+        /// replace geometry and raster state without rebuilding its immutable binding maps.
+        private struct ResolvedBindings: Sendable {
+            let pipeline: SAGATypes.RenderPipeline
+            let uniforms: [ComputeBindingSlot: ComputeBufferBinding]
+            let storage: [ComputeBindingSlot: ComputeBufferBinding]
+            let textures: [ComputeBindingSlot: ResourceID]
+            let samplers: [ComputeBindingSlot: ResourceID]
+        }
+
+        /// One set of owners per material run, retained through deferred slot resolution.
+        private final class DrawBindingCache: Sendable {
+            private let snapshot = Mutex<ResolvedBindings?>(nil)
             let pipeline: SAGARenderPipeline
-            let vertex: [Int: BufferBinding]
             let uniforms: [ComputeBindingSlot: BufferBinding]
             let textures: [ComputeBindingSlot: SAGAGPUTexture]
             let accelerationStructures: [ComputeBindingSlot: SAGAAccelerationStructure]
             let samplers: [ComputeBindingSlot: SAGASampler]
-            let raster: RenderRasterState
 
-            func vertexBindings() throws -> [VertexBufferBinding] {
-                try pipeline.vertexBufferSlots.enumerated().compactMap { gpuSlot, engineSlot in
-                    guard let binding = vertex[engineSlot] else {
-                        return nil
+            init(
+                pipeline: SAGARenderPipeline,
+                uniforms: [ComputeBindingSlot: BufferBinding],
+                textures: [ComputeBindingSlot: SAGAGPUTexture],
+                accelerationStructures: [ComputeBindingSlot: SAGAAccelerationStructure],
+                samplers: [ComputeBindingSlot: SAGASampler]
+            ) {
+                self.pipeline = pipeline
+                self.uniforms = uniforms
+                self.textures = textures
+                self.accelerationStructures = accelerationStructures
+                self.samplers = samplers
+            }
+
+            func bindings() throws -> ResolvedBindings {
+                try snapshot.withLock { snapshot in
+                    if let snapshot {
+                        return snapshot
                     }
-                    return VertexBufferBinding(buffer: try binding.buffer.slot.get(), offset: UInt64(binding.offset), slot: UInt32(gpuSlot))
+                    let bindings = ResolvedBindings(
+                        pipeline: try pipeline.slot.get(),
+                        uniforms: try bufferBindings(for: pipeline.uniformSlots),
+                        storage: try bufferBindings(for: pipeline.storageSlots),
+                        textures: try textureBindings(),
+                        samplers: try samplerBindings()
+                    )
+                    snapshot = bindings
+                    return bindings
                 }
             }
 
@@ -731,6 +777,25 @@
             }
         }
 
+        /// Only geometry and raster state can change while a binding snapshot is shared.
+        private struct DrawState: Sendable {
+            let cache: DrawBindingCache
+            let vertex: [Int: BufferBinding]
+            let raster: RenderRasterState
+
+            var pipeline: SAGARenderPipeline { cache.pipeline }
+            func bindings() throws -> ResolvedBindings { try cache.bindings() }
+
+            func vertexBindings() throws -> [VertexBufferBinding] {
+                try pipeline.vertexBufferSlots.enumerated().compactMap { gpuSlot, engineSlot in
+                    guard let binding = vertex[engineSlot] else {
+                        return nil
+                    }
+                    return VertexBufferBinding(buffer: try binding.buffer.slot.get(), offset: UInt64(binding.offset), slot: UInt32(gpuSlot))
+                }
+            }
+        }
+
         private func captureState() -> DrawState? {
             guard let pipeline else {
                 return nil
@@ -757,19 +822,23 @@
                     + " textures=\(names(pipeline.textureSlots)) samplers=\(names(pipeline.samplerSlots));"
                     + " unbound uniforms=\(names(missingBuffers)) textures=\(names(missingTextures)) samplers=\(names(missingSamplers))")
             }
-            return DrawState(
+            let cache = resolvedBindings ?? DrawBindingCache(
                 pipeline: pipeline,
-                vertex: vertexBuffers,
                 uniforms: uniforms,
                 textures: textures,
                 accelerationStructures: accelerationStructures,
-                samplers: samplers,
-                raster: drawRaster
+                samplers: samplers
             )
+            resolvedBindings = cache
+            return DrawState(cache: cache, vertex: vertexBuffers, raster: drawRaster)
         }
 
         /// Attachments for one draw. The first draw of the pass applies the clears; later draws load.
-        private struct DrawTarget {
+        private final class LoadedTarget: Sendable {
+            let resolved = Mutex<DrawTarget?>(nil)
+        }
+
+        private struct DrawTarget: Sendable {
             let color0: ResourceID?
             let colorLoad: RenderColorLoadAction
             let colorStore: RenderStoreAction
@@ -783,7 +852,14 @@
             drewInPass = true
             let colors = self.colors
             let depth = self.depth
+            // Clear/load actions can differ on the first draw. Every subsequent
+            // draw loads the same attachments, including all MRT and stencil slots.
+            if !first && loadedTarget == nil { loadedTarget = LoadedTarget() }
+            let cache = loadedTarget
             buffer.append {
+                if let cache, let target = cache.resolved.withLock({ $0 }) {
+                    return try make(target)
+                }
                 var additional: [UInt32: RenderColorAttachment] = [:]
                 for (offset, color) in colors.enumerated().dropFirst() {
                     additional[UInt32(offset)] = RenderColorAttachment(
@@ -813,6 +889,7 @@
                     additionalColors: additional,
                     depth: depthAttachment
                 )
+                cache?.resolved.withLock { $0 = target }
                 return try make(target)
             }
         }

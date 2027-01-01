@@ -169,7 +169,7 @@ struct Flat3DVertex {
     @location(4) viewTangent: vec4f,
     @location(5) textureCoordinate: vec2f,
     @location(6) textureCoordinate1: vec2f,
-    @location(7) textureFlags: vec4f,
+    @location(7) @interpolate(flat) textureFlags: vec4f,
     @location(8) shadowFlags: vec4f,
     // Roughness, metallic, emissive strength, and emissive light threshold share one interpolator.
     @location(9) material: vec4f,
@@ -1569,6 +1569,12 @@ var<private> g_LocalPositionDy: vec3f;
 @fragment
 fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool) -> Flat3DOutput {
     Input = input;
+    // Opaque untextured instances may share a draw while keeping their own emission RGB.
+    // Negative W carries the original tangent bit and distinguishes RGB from texture flags.
+    let instanceEmission = input.textureFlags.w < 0.0;
+    if instanceEmission {
+        Input.textureFlags = vec4f(0.0, 0.0, 0.0, -input.textureFlags.w - 1.0);
+    }
     g_FrontFacing = frontFacing;
     // Derivatives in uniform control flow; the shading code below reads these instead of calling dpdx/dpdy.
     g_PositionDx = dpdx(input.viewPosition);
@@ -1836,7 +1842,7 @@ fn flat3d_fragment(input: Flat3DVertex, @builtin(front_facing) frontFacing: bool
     }
     @if(!ADA_SHADER_GRAPH && !ADA_TERRAIN) {
         emissive = srgbToLinear(sampleMaterial(u_EmissiveTexture, u_EmissiveSampler, materialUV(pbr.u_Emission.x, 4)).rgb)
-            * pbr.u_EmissiveFactor.rgb * Input.material.z * emissiveVisibility;
+            * select(pbr.u_EmissiveFactor.rgb, input.textureFlags.xyz, instanceEmission) * Input.material.z * emissiveVisibility;
     }
 
     out.color = vec4f(directLighting + ambient + emissive, opacity);

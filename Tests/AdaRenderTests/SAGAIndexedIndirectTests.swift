@@ -19,6 +19,74 @@ func sagaNativeTestDeviceAvailable() -> Bool {
 @Suite("SAGA indexed indirect rendering", .serialized)
 struct SAGAIndexedIndirectTests {
     @Test(.enabled(if: sagaNativeTestDeviceAvailable()))
+    func indexedDrawsKeepTheirInstanceOffsetsAndSnapshotReboundUniforms() async throws {
+        #if os(macOS)
+        let context = try SAGAMetalRenderBackend().context
+        #else
+        let context = try SAGAContext.vulkan(debugErrors: true)
+        #endif
+        let device = SAGARenderDevice(context: context)
+        let shader = """
+            @group(0) @binding(0) var<uniform> tint: vec4f;
+            @vertex fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) strip: u32) -> @builtin(position) vec4f {
+                let corners = array(vec2f(0, -1), vec2f(1, -1), vec2f(0, 1), vec2f(1, 1));
+                let corner = corners[vertex];
+                return vec4f((f32(strip) + corner.x) * 0.5 - 1.0, corner.y, 0, 1);
+            }
+            @fragment fn fs() -> @location(0) vec4f { return tint; }
+            """
+        let vertex = Shader(source: shader, entryPoint: "vs", stage: .vertex)
+        let fragment = Shader(source: shader, entryPoint: "fs", stage: .fragment)
+        vertex.compiledShader = try device.compileShader(from: vertex)
+        fragment.compiledShader = try device.compileShader(from: fragment)
+        let pipeline = device.createRenderPipeline(from: .init(
+            vertex: vertex,
+            fragment: fragment,
+            debugName: "Shared indexed draw bindings",
+            backfaceCulling: false,
+            depthPixelFormat: .none,
+            colorAttachments: [.init(format: .rgba8)]
+        ))
+        let indices: [UInt32] = [0, 1, 2, 2, 1, 3]
+        let uploaded = unsafe indices.withUnsafeBytes { bytes -> (any IndexBuffer)? in
+            guard let pointer = unsafe bytes.baseAddress else {
+                return nil
+            }
+            return unsafe device.createIndexBuffer(label: "Strip", format: .uInt32, bytes: pointer, length: bytes.count)
+        }
+        let index = try #require(uploaded)
+        let target = Texture2D(
+            gpuTexture: device.createTexture(from: .init(
+                width: 16, height: 4, pixelFormat: .rgba8, textureUsage: [.renderTarget, .read], textureType: .texture2D
+            )),
+            sampler: device.createSampler(from: .init()),
+            size: [16, 4]
+        )
+        let commands = device.createCommandQueue().makeCommandBuffer()
+        let pass = commands.beginRenderPass(.init(colorAttachments: [
+            .init(texture: target, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .black)
+        ]))
+        pass.setRenderPipelineState(pipeline)
+        pass.setIndexBuffer(index, offset: 0)
+        func bind(_ color: SIMD4<Float>) {
+            let uniform = device.createUniformBuffer(length: MemoryLayout<SIMD4<Float>>.stride, binding: 0)
+            uniform.setData(color)
+            pass.setFragmentBuffer(uniform, offset: 0, slot: 0)
+        }
+        bind([1, 0, 0, 1])
+        for strip in [2, 0, 1, 3] {
+            if strip == 3 { bind([0, 0, 1, 1]) }
+            pass.drawIndexed(indexCount: indices.count, indexBufferOffset: 0, instanceCount: 1, firstInstance: strip)
+        }
+        pass.endRenderPass()
+        commands.commit()
+        let image = try #require(try await device.readImage(from: target))
+        for x in [2, 6, 10] { #expect(image.getPixel(x: x, y: 2) == .red) }
+        #expect(image.getPixel(x: 14, y: 2) == .blue)
+        #expect(context.errorLog.all.isEmpty)
+    }
+
+    @Test(.enabled(if: sagaNativeTestDeviceAvailable()))
     func drawsUseGPUWrittenArgumentsFromTheSameCommandBuffer() async throws {
         #if os(macOS)
         let context = try SAGAMetalRenderBackend().context

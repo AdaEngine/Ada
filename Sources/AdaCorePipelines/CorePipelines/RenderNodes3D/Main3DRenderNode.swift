@@ -498,7 +498,13 @@ public struct Main3DRenderNode: RenderNode {
             defer { PerformanceStallProbe.end("Main3D.EncodeDraws", since: drawStall, count: visibleItems.count) }
             if !visibleItems.isEmpty {
                 let ordered = Self.forwardDrawOrder(visibleItems, viewMatrix: uniform.viewMatrix)
-                try RenderItems<Opaque3DRenderItem>(items: ordered).render(with: renderPass, world: context.world, view: view)
+                if !meshletMap.isEnabled, !wireframe.isEnabled,
+                   let geometry = ordered.first?.drawPass as? any Flat3DGeometryPass,
+                   ordered.allSatisfy({ ($0.drawPass as? any Flat3DGeometryPass) === geometry }) {
+                    try geometry.renderGeometry(with: renderPass, world: context.world, view: view, items: ordered)
+                } else {
+                    try RenderItems<Opaque3DRenderItem>(items: ordered).render(with: renderPass, world: context.world, view: view)
+                }
             }
 
             if meshletMap.isEnabled { meshlets.recordMapCut(meshletMap.acceptedCut(for: source.entityId), view: source.entityId) }

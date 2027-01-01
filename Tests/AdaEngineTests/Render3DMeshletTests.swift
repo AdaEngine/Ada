@@ -40,7 +40,6 @@ struct Render3DMeshletSettingsTests {
         #expect(MemoryLayout<IndexedIndirectArguments>.stride == 20)
         #expect(MemoryLayout<IndexedIndirectArguments>.offset(of: \.firstInstance) == 16)
     }
-
 }
 
 extension Render3DGPUTests {
@@ -132,6 +131,28 @@ extension Render3DGPUTests {
                     #expect(output == nil, "All-visible geometry must retain the original draw without copying every index.")
                 }
             }
+        }
+
+        @Test
+        func distinctEmittersKeepTheirMeshletMapWhenCullingIsDisabled() async throws {
+            let scene = try await MeshletBaselineFixtures.empty(size: [320, 240], cameraPosition: [0, 0, -12])
+            let mesh = try Self.panel(device: scene.device)
+            for index in 0..<2 {
+                let material = Self.material()
+                material.emissiveFactor = index == 0 ? [1, 0, 0] : [0, 1, 0]
+                material.emissiveStrength = 1
+                scene.app.main.spawn("Emissive panel") {
+                    Mesh3DComponent(mesh: mesh, materials: [material])
+                    Transform(position: [0, index == 0 ? -2 : 2, 6])
+                }
+            }
+            // The debug view requests clusters even when the ordinary visibility setting is off.
+            _ = try await Self.frame(scene, mode: .disabled)
+            let map = try await Self.frame(scene, mode: .disabled, debug: .meshlets)
+            let reference = try await Self.frame(scene, mode: .cpuReference, debug: .meshlets)
+            let sameClusters = map.data == reference.data
+            #expect(sameClusters)
+            #expect(try Self.count(scene).eligibleItems == 2)
         }
 
         @Test

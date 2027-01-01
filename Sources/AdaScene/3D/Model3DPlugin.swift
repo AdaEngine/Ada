@@ -181,7 +181,7 @@ func ExtractModel3D(
     )
 }
 
-public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable {
+public final class Model3DDrawPass: MeshletGeometryDrawPass, Flat3DGeometryPass, @unchecked Sendable {
     /// The path-tracing surface variant writes both optional outputs, so it needs both targets attached.
     static func writesPathTracingSurface(_ target: RenderViewTarget?) -> Bool {
         guard let target else {
@@ -230,6 +230,46 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         world: World,
         view: Entity,
         item: Opaque3DRenderItem
+    ) throws {
+        try render(with: renderEncoder, world: world, view: view, item: item, following: [])
+    }
+
+    /// The main pass orders opaque items by material. While only vertex and
+    /// index buffers change, bind that material, its pipeline and view data once.
+    package func renderGeometry(
+        with encoder: RenderCommandEncoder, world: World, view: Entity, items: [Opaque3DRenderItem]
+    ) throws {
+        var start = items.startIndex
+        while start < items.endIndex {
+            let item = items[start]
+            var end = start + 1
+            if end < items.endIndex, Self.isDirect(item),
+               let material = item.material as? PBRMaterial, material.effectiveAlphaMode == .opaque,
+               material.graphMaterial == nil, material.terrainBindings == nil {
+                let descriptor = item.mesh.models[item.modelIndex].parts[item.partIndex].vertexDescriptor
+                while end < items.endIndex {
+                    let next = items[end]
+                    guard next.material === material, Self.isDirect(next),
+                          next.mesh.models[next.modelIndex].parts[next.partIndex].vertexDescriptor == descriptor else { break }
+                    end += 1
+                }
+            }
+            try render(with: encoder, world: world, view: view, item: item, following: items[(start + 1)..<end])
+            start = end
+        }
+    }
+
+    private static func isDirect(_ item: Opaque3DRenderItem) -> Bool {
+        item.batchRange != nil && item.skinningBuffer == nil && item.morphBuffer == nil
+            && item.indirectArgumentOffset == nil && item.meshletOverride == nil && item.decals == nil
+    }
+
+    private func render(
+        with renderEncoder: RenderCommandEncoder,
+        world: World,
+        view: Entity,
+        item: Opaque3DRenderItem,
+        following: ArraySlice<Opaque3DRenderItem>
     ) throws {
         let part = item.mesh.models[item.modelIndex].parts[item.partIndex]
         let renderDevice = world.getResource(RenderDeviceHandler.self)?.renderDevice
@@ -419,7 +459,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         }
         renderEncoder.setVertexBuffer(
             instances,
-            offset: Int(batchRange.lowerBound) * MemoryLayout<Flat3DInstanceData>.stride,
+            offset: following.isEmpty ? Int(batchRange.lowerBound) * MemoryLayout<Flat3DInstanceData>.stride : 0,
             slot: 3
         )
         renderEncoder.setVertexBuffer(defaultVertexData, offset: 0, slot: 4)
@@ -468,8 +508,21 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
             renderEncoder.drawIndexed(
                 indexCount: part.indexCount,
                 indexBufferOffset: 0,
-                instanceCount: Int(batchRange.count)
+                instanceCount: Int(batchRange.count),
+                firstInstance: following.isEmpty ? 0 : Int(batchRange.lowerBound)
             )
+            for next in following {
+                guard let range = next.batchRange else { continue }
+                let geometry = next.mesh.models[next.modelIndex].parts[next.partIndex]
+                renderEncoder.setVertexBuffer(geometry.vertexBuffer, offset: 0, slot: 0)
+                renderEncoder.setIndexBuffer(geometry.indexBuffer, offset: 0)
+                renderEncoder.drawIndexed(
+                    indexCount: geometry.indexCount,
+                    indexBufferOffset: 0,
+                    instanceCount: Int(range.count),
+                    firstInstance: Int(range.lowerBound)
+                )
+            }
         }
         let canGroupDraw = decals == nil && !isContact && pbrMaterial.map { material in
             Self.permitsGeometryGrouping(
