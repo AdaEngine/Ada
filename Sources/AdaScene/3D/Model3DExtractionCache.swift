@@ -42,6 +42,7 @@ struct Model3DExtractionCache: Resource {
     private var materialRevisions: [RID: UInt64] = [:]
     private var materialSlots: [RID: [MaterialSlot]] = [:]
     private var canApplyTransformChanges = false
+    private var canReuseStaticBatches = false
     private var plainMeshes = false
     private var settlingDenseTransforms = false
     private var hadMotion = false
@@ -424,9 +425,10 @@ struct Model3DExtractionCache: Resource {
                 materialRevisions[id] = pbr.stateRevision
             }
         }
-        let simpleGeometry = storage.count == meshCount && lodByEntity.isEmpty && masks.isEmpty
+        let staticGeometry = storage.count == meshCount && lodByEntity.isEmpty && masks.isEmpty
             && morphByEntity.isEmpty && hidden.isEmpty && !roles && materialRevisions.count == uniqueMaterials.count
-            && !storage.contains(where: { $0.instances != nil || !$0.decals.isEmpty || $0.mesh.hasMorphTargets })
+            && !storage.contains(where: { !$0.decals.isEmpty || $0.mesh.hasMorphTargets })
+        let simpleGeometry = staticGeometry && !storage.contains(where: { $0.instances != nil })
         if hasSkins, simpleGeometry {
             skinCount = entries.values.reduce(into: 0) { if !$1.isStatic { $0 += 1 } }
         }
@@ -434,6 +436,7 @@ struct Model3DExtractionCache: Resource {
             masks.isEmpty && !hasSkins && morphByEntity.isEmpty
             && hidden.isEmpty && !roles && materialRevisions.count == uniqueMaterials.count
             && !entries.values.contains(where: \.settlesInstances)
+        canReuseStaticBatches = canApplyTransformChanges && staticGeometry
         plainMeshes = canApplyTransformChanges && simpleGeometry
         indexSnapshotMaterials()
         publish(into: &sources, roles: roles)
@@ -635,7 +638,9 @@ struct Model3DExtractionCache: Resource {
         _ indices: [Int], previousBatch: RID?, into sources: inout ExtractedMesh3DSources
     ) {
         sources.transformChanges = indices
-        guard plainMeshes else {
+        // A placement has its own bounds and previous transform. It can reuse
+        // a stationary list, but the rigid update assumes one transform per source.
+        guard plainMeshes || (canReuseStaticBatches && indices.isEmpty) else {
             return
         }
         // A camera can skip the entire motion, including the frame that settles
