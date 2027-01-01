@@ -81,22 +81,25 @@ fn texelCoordinate(index: i32) -> vec2i {
     return vec2i(index % 2048, index / 2048);
 }
 fn localTri(index: i32) -> vec4f { return textureLoad(u_Triangles, texelCoordinate(index), 0); }
-@if(!ADA_PATH_TRACING_RAY_QUERY)
-fn tri(index: i32) -> vec4f { return localTri(index); }
 @if(ADA_PATH_TRACING_RAY_QUERY) var<private> hitObjectToWorld: mat4x3f;
 @if(ADA_PATH_TRACING_RAY_QUERY) var<private> hitNormalToWorld: mat3x3f;
 @if(ADA_PATH_TRACING_RAY_QUERY) var<private> hitMetadata: vec4f;
+
+// The software table already contains world-space vertices. A ray query instead
+// selects a local triangle and the transform of the instance that it hit.
 @if(ADA_PATH_TRACING_RAY_QUERY)
-fn tri(index: i32) -> vec4f {
-    let word = index % 12;
-    let value = localTri(index);
-    if word < 3 {
-        let tag = select(select(0.0, hitMetadata.z, word == 1), hitMetadata.y, word == 0);
-        return vec4f(hitObjectToWorld * vec4f(value.xyz, 1.0), tag);
-    }
-    if word < 6 { return vec4f(hitNormalToWorld * value.xyz, 0.0); }
-    return value;
-}
+fn hitPosition(index: i32) -> vec3f { return hitObjectToWorld * vec4f(localTri(index).xyz, 1.0); }
+@if(!ADA_PATH_TRACING_RAY_QUERY)
+fn hitPosition(index: i32) -> vec3f { return localTri(index).xyz; }
+@if(ADA_PATH_TRACING_RAY_QUERY)
+fn hitNormal(index: i32) -> vec3f { return hitNormalToWorld * localTri(index).xyz; }
+@if(!ADA_PATH_TRACING_RAY_QUERY)
+fn hitNormal(index: i32) -> vec3f { return localTri(index).xyz; }
+@if(ADA_PATH_TRACING_RAY_QUERY)
+fn hitTags(index: i32) -> vec2f { return hitMetadata.yz; }
+@if(!ADA_PATH_TRACING_RAY_QUERY)
+fn hitTags(index: i32) -> vec2f { return vec2f(localTri(index).w, localTri(index + 1).w); }
+
 fn node(index: i32) -> vec4f { return textureLoad(u_Nodes, texelCoordinate(index), 0); }
 fn material(index: i32) -> vec4f { return textureLoad(u_Materials, texelCoordinate(index), 0); }
 fn light(index: i32) -> vec4f { return textureLoad(u_Lights, texelCoordinate(index), 0); }
@@ -167,10 +170,6 @@ fn acceptsAlphaMode(materialWord: i32, uv: vec2f, mode: i32) -> bool {
     if mode == 1 { return alpha >= material(materialWord + 2).z; }
     if mode == 2 { return randomValue() <= alpha; }
     return true;
-}
-
-fn acceptsAlpha(materialWord: i32, uv: vec2f) -> bool {
-    return acceptsAlphaMode(materialWord, uv, i32(material(materialWord + 4).x));
 }
 
 fn acceptsTriangleAlpha(triangle: i32, materialWord: i32, weights: vec3f, mode: i32) -> bool {
@@ -251,9 +250,9 @@ fn intersectScene(origin: vec3f, direction: vec3f, distance: ptr<function, f32>,
                 break;
             }
             let index = (i32(hi.w) + i) * 12;
-            let a = tri(index);
-            let b = tri(index + 1);
-            let c = tri(index + 2);
+            let a = localTri(index);
+            let b = localTri(index + 1);
+            let c = localTri(index + 2);
             if shadowRay && (i32(b.w) & 1) == 0 {
                 continue;
             }
@@ -323,15 +322,19 @@ struct Surface {
 
 fn surfaceAt(hit: i32, bary: vec3f, origin: vec3f, direction: vec3f, distance: f32) -> Surface {
     var s: Surface;
-    let m = i32(tri(hit).w) * 5;
+    let tags = hitTags(hit);
+    let m = i32(tags.x) * 5;
     let factor = material(m);
     let parameters = material(m + 2);
     let tiles = material(m + 3);
-    let uv = tri(hit + 6) * bary.x + tri(hit + 7) * bary.y + tri(hit + 8) * bary.z;
-    let other = tri(hit + 9) * bary.x + tri(hit + 10) * bary.y + tri(hit + 11) * bary.z;
+    let uv = localTri(hit + 6) * bary.x + localTri(hit + 7) * bary.y + localTri(hit + 8) * bary.z;
+    let other = localTri(hit + 9) * bary.x + localTri(hit + 10) * bary.y + localTri(hit + 11) * bary.z;
     s.position = origin + direction * distance;
-    s.geometric = normalize(cross(tri(hit + 1).xyz - tri(hit).xyz, tri(hit + 2).xyz - tri(hit).xyz));
-    let n = tri(hit + 3).xyz * bary.x + tri(hit + 4).xyz * bary.y + tri(hit + 5).xyz * bary.z;
+    let vertex = hitPosition(hit);
+    let e1 = hitPosition(hit + 1) - vertex;
+    let e2 = hitPosition(hit + 2) - vertex;
+    s.geometric = normalize(cross(e1, e2));
+    let n = hitNormal(hit + 3) * bary.x + hitNormal(hit + 4) * bary.y + hitNormal(hit + 5) * bary.z;
     s.normal = select(s.geometric, normalize(n), dot(n, n) > 0.00001);
     if dot(s.geometric, direction) > 0.0 {
         s.geometric = -s.geometric;
@@ -339,7 +342,7 @@ fn surfaceAt(hit: i32, bary: vec3f, origin: vec3f, direction: vec3f, distance: f
     if dot(s.normal, direction) > 0.0 {
         s.normal = -s.normal;
     }
-    s.receives = (i32(tri(hit + 1).w) & 2) != 0;
+    s.receives = (i32(tags.y) & 2) != 0;
     @if(ADA_PATH_TRACING_RAY_QUERY) {
         let header = i32(material(m + 4).z);
         if header > 0 {
@@ -370,12 +373,10 @@ fn surfaceAt(hit: i32, bary: vec3f, origin: vec3f, direction: vec3f, distance: f
         }
     }
     if tiles.w >= 0.0 {
-        let du = tri(hit + 10).zw - tri(hit + 9).zw;
-        let dv = tri(hit + 11).zw - tri(hit + 9).zw;
+        let du = localTri(hit + 10).zw - localTri(hit + 9).zw;
+        let dv = localTri(hit + 11).zw - localTri(hit + 9).zw;
         let det = du.x * dv.y - du.y * dv.x;
         if abs(det) > 0.000001 {
-            let e1 = tri(hit + 1).xyz - tri(hit).xyz;
-            let e2 = tri(hit + 2).xyz - tri(hit).xyz;
             var t = (e1 * dv.y - e2 * du.y) / det;
             t = normalize(t - s.normal * dot(s.normal, t));
             let b = cross(s.normal, t) * sign(det);
@@ -491,10 +492,16 @@ fn emissiveLight(s: Surface, selectedIndex: i32, probability: f32) -> LightCandi
     let facing = dot(crossEdge / areaTwice, -direction);
     let cosine = select(facing, abs(facing), material(m + 2).w >= 0.5);
     if cosine <= 0.000001 { return LightCandidate(); }
-    let uv = light(offset + 3) * weights.x + light(offset + 4) * weights.y + light(offset + 5) * weights.z;
-    if !acceptsAlpha(m, uv.xy) { return LightCandidate(); }
+    let mode = i32(material(m + 4).x);
     let tile = material(m + 3).z;
-    let intensity = max(material(m + 1).rgb, vec3f(0.0)) * select(vec3f(1.0), srgb(atlas(tile, uv.zw).rgb), tile >= 0.0);
+    var intensity = max(material(m + 1).rgb, vec3f(0.0));
+    if mode != 0 || tile >= 0.0 {
+        let uv = light(offset + 3) * weights.x + light(offset + 4) * weights.y + light(offset + 5) * weights.z;
+        if !acceptsAlphaMode(m, uv.xy, mode) { return LightCandidate(); }
+        if tile >= 0.0 {
+            intensity *= srgb(atlas(tile, uv.zw).rgb);
+        }
+    }
     let pdf = solidAnglePdf(distance, areaTwice, cosine);
     return LightCandidate(direction, distance, intensity / pdf, true, probability * pdf);
 }
@@ -504,20 +511,19 @@ fn sampleIsVisible(s: Surface, candidate: LightCandidate) -> bool {
     let bias = pu.u_Trace.y * 2.0;
     let offset = s.geometric * bias;
     let origin = s.position + offset;
+    var direction = candidate.direction;
+    var distance = candidate.distance;
     if candidate.emissivePdf > 0.0 {
         // Aim at the sampled point from the biased origin so the emitter cannot shadow itself.
-        let toEmitter = candidate.direction * candidate.distance - offset;
-        let distance = length(toEmitter);
-        return !isBlocked(origin, toEmitter / distance, distance - bias);
+        let toEmitter = direction * distance - offset;
+        distance = length(toEmitter);
+        direction = toEmitter / distance;
     }
-    return !isBlocked(origin, candidate.direction, candidate.distance - bias);
+    return !isBlocked(origin, direction, distance - bias);
 }
 
-fn sampleWeight(s: Surface, view: vec3f, candidate: LightCandidate, specularOnly: bool) -> vec3f {
-    if dot(s.normal, candidate.direction) <= 0.0 || dot(s.geometric, candidate.direction) <= 0.0 {
-        return vec3f(0.0);
-    }
-    return brdf(s, view, candidate.direction, specularOnly) * candidate.incident;
+fn aboveSurface(s: Surface, direction: vec3f) -> bool {
+    return dot(s.normal, direction) > 0.0 && dot(s.geometric, direction) > 0.0;
 }
 
 fn powerWeight(sampled: f32, alternative: f32) -> f32 {
@@ -527,8 +533,8 @@ fn powerWeight(sampled: f32, alternative: f32) -> f32 {
 
 fn indirectEmissionWeight(hit: RayHit, direction: vec3f, previousPdf: f32) -> f32 {
     if pu.u_Transport.y <= 0.0 || previousPdf <= 0.0 || hit.distance <= pu.u_Trace.y * 3.0 { return 1.0; }
-    let a = tri(hit.triangle).xyz;
-    let crossEdge = cross(tri(hit.triangle + 1).xyz - a, tri(hit.triangle + 2).xyz - a);
+    let a = hitPosition(hit.triangle);
+    let crossEdge = cross(hitPosition(hit.triangle + 1) - a, hitPosition(hit.triangle + 2) - a);
     let areaTwice = length(crossEdge);
     if areaTwice <= 1e-8 { return 1.0; }
     let cosine = abs(dot(crossEdge / areaTwice, direction));
@@ -576,14 +582,15 @@ fn sampleDirectLight(
             let index = min(analyticCount - 1, i32(randomValue() * pu.u_Counts.y));
             candidate = analyticLight(s, index);
         }
+        if !aboveSurface(s, candidate.direction) { continue; }
         var contribution: vec3f;
         var bsdfPdf: f32;
         if diffuseIrradiance {
-            let cosine = select(0.0, max(dot(s.normal, candidate.direction), 0.0), dot(s.geometric, candidate.direction) > 0.0);
+            let cosine = dot(s.normal, candidate.direction);
             contribution = candidate.incident * cosine;
             bsdfPdf = cosine / PI;
         } else {
-            contribution = sampleWeight(s, view, candidate, specularOnly);
+            contribution = brdf(s, view, candidate.direction, specularOnly) * candidate.incident;
             if hasContinuation && candidate.emissivePdf > 0.0 {
                 bsdfPdf = scatterPdf(s, view, candidate.direction);
             }
@@ -618,8 +625,8 @@ fn directLight(s: Surface, view: vec3f, bounce: i32, specularOnly: bool) -> vec3
     var result = vec3f(0.0);
     for (var index = 0; index < i32(pu.u_Counts.y); index++) {
         let candidate = analyticLight(s, index);
-        if dot(s.normal, candidate.direction) > 0.0 && dot(s.geometric, candidate.direction) > 0.0 && sampleIsVisible(s, candidate) {
-            result += sampleWeight(s, view, candidate, specularOnly);
+        if aboveSurface(s, candidate.direction) && sampleIsVisible(s, candidate) {
+            result += brdf(s, view, candidate.direction, specularOnly) * candidate.incident;
         }
     }
     return result;
@@ -664,43 +671,60 @@ fn scatter(s: Surface, view: vec3f, throughput: ptr<function, vec3f>, nextDirect
     return pdf;
 }
 
-// Traces from `origin`; `firstBounce` counts interactions already shaded by the caller.
-fn path(originIn: vec3f, directionIn: vec3f, firstBounce: i32, firstPdf: f32) -> vec3f {
-    var previousPdf = firstPdf;
-    let recordFirstReflection = pu.u_Hybrid.z > 0.5 && firstBounce == 1 && scatteredSpecular && rrSpecularHitDistance == 0.0;
+struct GBufferHit {
+    valid: bool,
+    surface: Surface,
+    view: vec3f,
+}
+
+// A raster hit supplies bounce zero. Both camera modes share the lighting, scatter
+// and traversal call sites so inlining cannot duplicate the full ray loop.
+fn path(originIn: vec3f, directionIn: vec3f, first: GBufferHit) -> vec3f {
+    var previousPdf = 0.0;
+    var primaryLight = vec3f(0.0);
+    var firstThroughput = vec3f(1.0);
     var origin = originIn;
     var direction = directionIn;
     var throughput = vec3f(1.0);
     var radiance = vec3f(0.0);
-    for (var bounce = firstBounce; bounce < 8; bounce++) {
+    for (var bounce = 0; bounce < 8; bounce++) {
         if bounce >= i32(pu.u_Counts.w) {
             break;
         }
-        let hit = closestHit(origin, direction);
-        let distance = hit.distance;
-        if recordFirstReflection && bounce == firstBounce {
-            rrSpecularHitDistance = distance;
-        }
-        if bounce == 0 && pu.u_FogColor.w > 0.0 {
-            let camera = pu.u_InverseView[3].xyz;
-            let ray = origin + direction * distance - camera;
-            let skyRay = hit.triangle < 0;
-            let fogDirection = select(normalize(ray), direction, skyRay);
-            let fogDistance = select(length(ray), 1000.0, skyRay);
-            let opacity = heightFogOpacity(pu.u_FogColor.w, pu.u_FogShape, camera.y, fogDirection.y, fogDistance)
-                * select(1.0, pu.u_FogSky.x, skyRay);
-            let sun = pow(max(dot(fogDirection, pu.u_FogSun.xyz), 0.0), pu.u_FogRadiance.w);
-            radiance += opacity * (srgb(pu.u_FogColor.rgb) + pu.u_FogRadiance.rgb * (pu.u_FogSun.w * sun));
-            throughput *= 1.0 - opacity;
-        }
-        if hit.triangle < 0 {
-            radiance += throughput * sky(direction);
-            break;
-        }
-        let s = surfaceAt(hit.triangle, hit.barycentrics, origin, direction, distance);
-        var emission = s.emission;
-        if pu.u_Transport.x > 0.5 && any(emission > vec3f(0.0)) {
-            emission *= indirectEmissionWeight(hit, direction, previousPdf);
+        let raster = first.valid && bounce == 0;
+        var s: Surface;
+        var distance = 0.0;
+        var emission = vec3f(0.0);
+        if raster {
+            s = first.surface;
+            direction = -first.view;
+        } else {
+            let hit = closestHit(origin, direction);
+            distance = hit.distance;
+            if pu.u_Hybrid.z > 0.5 && first.valid && bounce == 1 && scatteredSpecular && rrSpecularHitDistance == 0.0 {
+                rrSpecularHitDistance = distance;
+            }
+            if bounce == 0 && pu.u_FogColor.w > 0.0 {
+                let camera = pu.u_InverseView[3].xyz;
+                let ray = origin + direction * distance - camera;
+                let skyRay = hit.triangle < 0;
+                let fogDirection = select(normalize(ray), direction, skyRay);
+                let fogDistance = select(length(ray), 1000.0, skyRay);
+                let opacity = heightFogOpacity(pu.u_FogColor.w, pu.u_FogShape, camera.y, fogDirection.y, fogDistance)
+                    * select(1.0, pu.u_FogSky.x, skyRay);
+                let sun = pow(max(dot(fogDirection, pu.u_FogSun.xyz), 0.0), pu.u_FogRadiance.w);
+                radiance += opacity * (srgb(pu.u_FogColor.rgb) + pu.u_FogRadiance.rgb * (pu.u_FogSun.w * sun));
+                throughput *= 1.0 - opacity;
+            }
+            if hit.triangle < 0 {
+                radiance += throughput * sky(direction);
+                break;
+            }
+            s = surfaceAt(hit.triangle, hit.barycentrics, origin, direction, distance);
+            emission = s.emission;
+            if pu.u_Transport.x > 0.5 && any(emission > vec3f(0.0)) {
+                emission *= indirectEmissionWeight(hit, direction, previousPdf);
+            }
         }
         var cachedDiffuse = false;
         @if(ADA_PATH_TRACING_CACHE) {
@@ -721,12 +745,23 @@ fn path(originIn: vec3f, directionIn: vec3f, firstBounce: i32, firstPdf: f32) ->
                 }
             }
         }
-        radiance += throughput * (emission + directLight(s, -direction, bounce, cachedDiffuse));
+        let direct = directLight(s, -direction, bounce, cachedDiffuse);
+        if raster {
+            primaryLight = direct;
+        } else {
+            radiance += throughput * (emission + direct);
+        }
         if bounce + 1 >= i32(pu.u_Counts.w) { break; }
         var nextDirection: vec3f;
         previousPdf = scatter(s, -direction, &throughput, &nextDirection, cachedDiffuse);
         if previousPdf <= 0.0 {
             break;
+        }
+        if raster {
+            // The original traced tail starts at unit throughput. Keep the raster
+            // factor outside it so Russian roulette uses the same probabilities.
+            firstThroughput = throughput;
+            throughput = vec3f(1.0);
         }
         if bounce >= 2 {
             let survive = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.05, 0.95);
@@ -738,13 +773,7 @@ fn path(originIn: vec3f, directionIn: vec3f, firstBounce: i32, firstPdf: f32) ->
         origin = s.position + s.geometric * pu.u_Trace.y * 2.0;
         direction = nextDirection;
     }
-    return radiance;
-}
-
-struct GBufferHit {
-    valid: bool,
-    surface: Surface,
-    view: vec3f,
+    return primaryLight + firstThroughput * radiance;
 }
 
 // The raster G-buffer's surface at `uv`: full model detail, independent of the traced LOD geometry.
@@ -1007,29 +1036,21 @@ fn path_fragment(input: PathVertex) -> @location(0) vec4f {
         if sampleIndex >= i32(pu.u_Counts.z) {
             break;
         }
-        if hybrid {
-            var throughput = vec3f(1.0);
-            var nextDirection: vec3f;
-            var lighting = directLight(first.surface, first.view, 0, false);
-            if i32(pu.u_Counts.w) > 1 {
-                let pdf = scatter(first.surface, first.view, &throughput, &nextDirection, false);
-                if pdf > 0.0 {
-                    lighting += throughput * path(first.surface.position + first.surface.geometric * pu.u_Trace.y * 2.0, nextDirection, 1, pdf);
-                }
-            }
-            // Clamp only the light: emission is added after, so demodulation removes it exactly.
-            color += clamp(lighting, vec3f(0.0), vec3f(pu.u_Trace.z)) + first.surface.emission;
-            continue;
+        var origin: vec3f;
+        var direction: vec3f;
+        if !hybrid {
+            let size = vec2f(textureDimensions(u_History, 0));
+            let uv = vUV + (vec2f(randomValue(), randomValue()) - vec2f(0.5)) / size;
+            let ndc = uv * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
+            let nearPoint = pu.u_InverseProjection * vec4f(ndc, 0.0, 1.0);
+            let farPoint = pu.u_InverseProjection * vec4f(ndc, 1.0, 1.0);
+            let viewOrigin = nearPoint.xyz / nearPoint.w;
+            direction = normalize(viewRotation() * (farPoint.xyz / farPoint.w - viewOrigin));
+            origin = (pu.u_InverseView * vec4f(viewOrigin, 1.0)).xyz;
         }
-        let size = vec2f(textureDimensions(u_History, 0));
-        let uv = vUV + (vec2f(randomValue(), randomValue()) - vec2f(0.5)) / size;
-        let ndc = uv * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
-        let nearPoint = pu.u_InverseProjection * vec4f(ndc, 0.0, 1.0);
-        let farPoint = pu.u_InverseProjection * vec4f(ndc, 1.0, 1.0);
-        let viewOrigin = nearPoint.xyz / nearPoint.w;
-        let direction = normalize(viewRotation() * (farPoint.xyz / farPoint.w - viewOrigin));
-        let origin = (pu.u_InverseView * vec4f(viewOrigin, 1.0)).xyz;
-        color += clamp(path(origin, direction, 0, 0.0), vec3f(0.0), vec3f(pu.u_Trace.z));
+        let lighting = path(origin, direction, first);
+        // Add raster emission after clamping so demodulation can remove it exactly.
+        color += clamp(lighting, vec3f(0.0), vec3f(pu.u_Trace.z)) + select(vec3f(0.0), first.surface.emission, hybrid);
     }
     color = color / pu.u_Counts.z;
     if pu.u_Denoise.z > 0.5 {

@@ -2,6 +2,7 @@
     @testable import AdaRender
     import AdaWGSLCompiler
     import Foundation
+    import SAGACompiler
     import Testing
 
     /// Links every built-in shader that has a WESL source and checks its stages and uniform block layout,
@@ -147,6 +148,27 @@
                     let layout = try #require(layouts.first { $0.group == 0 && $0.binding == binding }, "binding \(binding), features: \(features)")
                     #expect(layout.minimumByteSize == bytes, "binding \(binding), features: \(features)")
                 }
+            }
+        }
+
+        @Test func cameraModesShareOneTraversalLoop() throws {
+            let shader = try #require(Self.expectations.first { $0.entryPoints["path_fragment"] != nil })
+            for features in [[], ["ADA_PATH_TRACING_RAY_QUERY"], ["ADA_PATH_TRACING_RAY_QUERY", "ADA_PATH_TRACING_CACHE"]] {
+                let linked = try link(shader, features: features)
+                let module = try ShaderCompilerStack.run {
+                    try IndependentShaderCompiler().parseAndValidate(
+                        .wgsl(linked.wgsl), capabilities: .referenceDefault.union(.rayQuery)
+                    ).module
+                }
+                let entry = try #require(module.entryPoints.first { $0.name == "path_fragment" })
+                let fragment = try #require(module.functions[entry.function])
+                // Inlining two calls, even in mutually exclusive branches, can duplicate
+                // every bounce and material lookup in the native fragment program.
+                let traversals = fragment.statements.values.filter { statement in
+                    guard case .call(let callee, _, _) = statement.kind else { return false }
+                    return module.functions[callee]?.name == "path"
+                }
+                #expect(traversals.count == 1, "Camera modes must share a single traversal call for \(features)")
             }
         }
 
