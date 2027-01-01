@@ -1,9 +1,19 @@
 #if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
+#if os(iOS)
+@_spi(Internal) import AdaUI
+#endif
 import Foundation
+
+#if os(iOS)
+extension MobileEditorPlayScreen: OpaqueFullScreenCoverContent {}
+#endif
 
 struct MobileEditorPlayScreen: View {
     @Environment(\.theme) private var theme
+    #if os(iOS)
+    @Environment(\.userInterfaceIdiom) private var idiom
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displaySafeAreaInsets) private var displaySafeAreaInsets
     @Environment(\.safeAreaInsets) private var safeAreaInsets
@@ -17,8 +27,8 @@ struct MobileEditorPlayScreen: View {
     let capture: EditorProjectPreviewCapture?
     let message: String?
     let isAgentRunning: Bool
-    var guidedPlay: EditorAgentWorkflowRecord? = nil
-    var workflowPresentation: EditorAgentWorkflowPresentation? = nil
+    var guidedPlay: EditorAgentWorkflowRecord?
+    var workflowPresentation: EditorAgentWorkflowPresentation?
     let submitFeedback: (Image, EditorGameScreenshotMarkup, String) async throws -> Void
 
     var body: some View {
@@ -114,7 +124,11 @@ struct MobileEditorPlayScreen: View {
     @ViewBuilder
     private var game: some View {
         if let runtime = runtimeSession?.view {
+            #if os(iOS)
+            runtime.fullScreenPlayback(for: idiom).id(ObjectIdentifier(runtime.performanceSession))
+            #else
             runtime.id(ObjectIdentifier(runtime.performanceSession))
+            #endif
         } else {
             MobileEditorPlayEmptyScreen(message: message) { dismiss() }
         }

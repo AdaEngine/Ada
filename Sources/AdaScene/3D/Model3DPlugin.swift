@@ -201,6 +201,28 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
     private static var flatNormalTexture: Texture2D { .fallback(.flatNormal) }
     private static var neutralTerrainSurfaceTexture: Texture2D { .fallback(.neutralTerrain) }
 
+    static func permitsGeometryGrouping(
+        _ material: PBRMaterial,
+        hasNormalMap: Bool,
+        motion: Bool,
+        edges: Bool
+    ) -> Bool {
+        guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
+            return false
+        }
+        if hasNormalMap {
+            // A plain opaque surface only samples its normal map. Metal rebinds
+            // it per draw and still checks attachment aliases and storage usage.
+            return !motion && !edges && material.graphMaterial == nil && material.effectiveAlphaMode == .opaque
+        }
+        guard let graph = material.graphMaterial else {
+            return material.effectiveAlphaMode != .blend
+        }
+        // Graph time is a uniform. Each draw keeps its own bindings and pipeline
+        // (including alpha mask or blend), in the original transparent sort order.
+        return !edges && graph.program.textures.isEmpty
+    }
+
     public init() {}
 
     public func render(
@@ -449,18 +471,14 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 instanceCount: Int(batchRange.count)
             )
         }
-        let canGroupDraw = decals == nil && !isContact && normalTexture === Self.flatNormalTexture
-            && pbrMaterial.map { material in
-                guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
-                    return false
-                }
-                guard let graph = material.graphMaterial else {
-                    return material.effectiveAlphaMode != .blend
-                }
-                // Graph time is a uniform. Each draw keeps its own bindings and pipeline
-                // (including alpha mask or blend), in the original transparent sort order.
-                return !edges && graph.program.textures.isEmpty
-            } == true
+        let canGroupDraw = decals == nil && !isContact && pbrMaterial.map { material in
+            Self.permitsGeometryGrouping(
+                material,
+                hasNormalMap: normalTexture !== Self.flatNormalTexture,
+                motion: isMotion,
+                edges: edges
+            )
+        } == true
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(.geometry) }
         drawSurface()
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(nil) }

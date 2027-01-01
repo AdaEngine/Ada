@@ -215,8 +215,25 @@ private final class OffscreenViewportNode: ViewNode, ViewportTabTarget {
 
     // MARK: Tick
 
+    // Preview worlds can be covered in the active window. Keep their last
+    // image and use the same suspension path as an inactive window.
+    private var isPreviewVisible: Bool {
+        guard owner?.containerView?.window?.isActive != false else {
+            return false
+        }
+        var child: ViewNode = self
+        while let ancestor = child.parent {
+            if let cover = ancestor as? FullScreenCoverNode,
+               cover.contentNode === child, cover.occludesContent {
+                return false
+            }
+            child = ancestor
+        }
+        return true
+    }
+
     override func update(_ deltaTime: AdaUtils.TimeInterval) {
-        let enabled = updatesWhenWindowInactive || owner?.containerView?.window?.isActive != false
+        let enabled = updatesWhenWindowInactive || isPreviewVisible
         if enabled != isRenderingEnabled {
             isRenderingEnabled = enabled
             if !enabled { cancelActiveInput() }

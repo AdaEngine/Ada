@@ -67,6 +67,23 @@ struct WindowGroupFramePacingTests {
     }
 
     @Test
+    func nativeUIWindowLeavesTheProjectUpscalingModeAlone() throws {
+        func windowCamera(native: Bool) throws -> Camera {
+            let app = AppWorlds(main: World())
+            WindowGroupPlugin(content: EmptyView(), usesNativeWindowResolution: native).setup(in: app)
+            app.main.flush()
+            return try #require(app.main.getEntities().compactMap { $0.components[Camera.self] }.first)
+        }
+
+        let projectMode = RenderUpscalingMode.spatial(renderScale: 0.75)
+        let host = try windowCamera(native: true)
+        let regular = try windowCamera(native: false)
+        #expect(host.resolvedUpscaling(default: projectMode) == .disabled)
+        #expect(regular.resolvedUpscaling(default: projectMode) == projectMode)
+        #expect(Camera().resolvedUpscaling(default: projectMode) == projectMode)
+    }
+
+    @Test
     func windowGroupInstallsFramePacing() {
         let appWorlds = AppWorlds(main: World())
 

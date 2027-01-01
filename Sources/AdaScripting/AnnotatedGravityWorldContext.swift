@@ -9,8 +9,8 @@ final class AnnotatedGravityWorldContext: @unchecked Sendable, AdaScriptNonSenda
     private let navigator: SceneNavigator?
     private let reportDiagnostic: @Sendable (String) -> Void
     private let decals: Decal3DCommands?
-    private let dynamicAccess: AnnotatedGravityDynamicAccess?
-    private let exclusiveAccess: AnnotatedGravityExclusiveAccess?
+    private var dynamicAccess: AnnotatedGravityDynamicAccess?
+    private var exclusiveAccess: AnnotatedGravityExclusiveAccess?
     private var isActive = true
 
     @GSExportableIgnore
@@ -203,6 +203,10 @@ final class AnnotatedGravityWorldContext: @unchecked Sendable, AdaScriptNonSenda
 
     func invalidate() {
         isActive = false
+        // A script can retain the expired handle. Neither capability may
+        // keep the stopped world and its camera surfaces alive until VM GC.
+        dynamicAccess = nil
+        exclusiveAccess = nil
         commands.invalidate()
     }
 }
