@@ -107,6 +107,63 @@
             withExtendedLifetime(freshBuffer) {}
         }
 
+        @Test(.enabled(if: SAGAContext.isVulkanAvailable))
+        func largeUploadsPreserveQueuedBytesAndMappedStorage() async throws {
+            let context = try SAGAContext.vulkan()
+            let device = SAGARenderDevice(context: context)
+            let length = 128 * 1024
+            let source = try #require(device.createBuffer(label: "stream", length: length, options: .storageShared) as? SAGABuffer)
+            let copy = try #require(device.createBuffer(label: "copy", length: length, options: .storageShared) as? SAGABuffer)
+            let gate = AsyncStream<Void>.makeStream()
+            context.queue.enqueue { _ in
+                var iterator = gate.stream.makeAsyncIterator()
+                _ = await iterator.next()
+            }
+            var bytes = [UInt8](repeating: 1, count: length)
+            source.setElements(&bytes)
+            let sourceSlot = source.slot, copySlot = copy.slot
+            context.queue.enqueue { gpu in
+                _ = try await gpu.submitCommands([.copy(source: sourceSlot.get(), destination: copySlot.get())])
+            }
+            bytes[0] = 2
+            bytes[length - 1] = 3
+            source.setElements(&bytes)
+            gate.continuation.finish()
+            let original = try await copy.readData()
+            #expect(original.count == length && original.allSatisfy { $0 == 1 })
+            #expect(try await source.readData().elementsEqual(bytes))
+
+            bytes[1] = 4
+            source.setElements(&bytes)
+            // Exercise both the native write threshold and the small adjacent-write
+            // batch without exposing the CPU pointer.
+            for range in [4096..<(length - 8192), 128..<144] {
+                var patch = [UInt8](repeating: UInt8(range.count % 251), count: range.count)
+                unsafe try patch.withUnsafeMutableBytes { data in
+                    let start = try #require(data.baseAddress)
+                    unsafe source.setData(start, byteCount: data.count, offset: range.lowerBound)
+                }
+                bytes.replaceSubrange(range, with: patch)
+            }
+            #expect(try await source.readData().elementsEqual(bytes))
+            let pointer = unsafe source.contents()
+            #expect(unsafe pointer.load(as: UInt8.self) == 2)
+            #expect(unsafe pointer.load(fromByteOffset: 1, as: UInt8.self) == 4)
+            #expect(unsafe pointer.load(fromByteOffset: 128, as: UInt8.self) == bytes[128])
+            #expect(unsafe pointer.load(fromByteOffset: 4096, as: UInt8.self) == bytes[4096])
+            #expect(unsafe pointer.load(fromByteOffset: length - 1, as: UInt8.self) == 3)
+            bytes[0] = 5
+            source.setElements(&bytes)
+            #expect(unsafe source.contents() == pointer)
+            #expect(unsafe pointer.load(as: UInt8.self) == 5)
+            unsafe pointer.storeBytes(of: UInt8(6), toByteOffset: 3, as: UInt8.self)
+            source.unmap()
+            bytes[3] = 6
+            let final = try await source.readData()
+            #expect(final.elementsEqual(bytes))
+            #expect(context.errorLog.all.isEmpty)
+        }
+
         private static let triangleShader = """
             @vertex fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
                 var corners = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
