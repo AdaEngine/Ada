@@ -260,7 +260,7 @@ extension Render3DGPUTests {
             let scene = try await Self.scene()
             _ = Self.receiver(scene)
             let lamp = scene.app.main.spawn("Table lamp") { PointLightComponent(intensity:80,range:20); Transform(position:[0,1,-2]) }
-            _ = try await scene.render(.none, frames: 4)
+            let bright = try await scene.render(.none, frames: 4)
             let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
             let entry = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             let table = try #require(entry.lightTable)
@@ -269,12 +269,43 @@ extension Render3DGPUTests {
             let retained = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             #expect(retained.lightTableBuilds == 1)
             #expect(retained.lightTable === table)
-            // A changed light gets a fresh table, never an in-place rewrite of one a frame in flight may read.
+            // A changed light must never overwrite the table the preceding frame may still read.
             lamp.components[PointLightComponent.self] = PointLightComponent(intensity:40,range:20)
             _ = try await scene.render(.none, frames: 1)
             let changed = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             #expect(changed.lightTableBuilds == 2)
             #expect(changed.lightTable !== table)
+
+            // Further changes must upload new data even when the allocation can be recycled.
+            lamp.components[PointLightComponent.self] = PointLightComponent(intensity: 10, range: 20)
+            _ = try await scene.render(.none, frames: 2)
+            lamp.components[PointLightComponent.self] = PointLightComponent(intensity: 0.1, range: 20)
+            let dim = try await scene.render(.none, frames: 2)
+            let latest = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
+            #expect(latest.lightTable !== table)
+            #expect(Self.red(dim) < Self.red(bright))
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func changingLightsRecycleRetiredTables() async throws {
+            let scene = try await Self.scene()
+            defer { withExtendedLifetime(scene) {} }
+            let pool = PathTracing3DLightTablePool()
+            let held = PathTracing3DScene.dataTexture([], label: "Held table")
+            let current = PathTracing3DScene.dataTexture([], label: "Current table")
+            #expect(pool.exchange(held, rows: 1) == nil)
+
+            // Control ownership directly. GPU completion callbacks need not run by a particular frame.
+            weak var retired: Texture2D?
+            do {
+                let prior = PathTracing3DScene.dataTexture([], label: "Previous table")
+                retired = prior
+                #expect(pool.exchange(prior, rows: 1) == nil)
+            }
+            let recycled = try #require(pool.exchange(current, rows: 1))
+            #expect(recycled === retired, "An idle light table should be recycled")
+            #expect(recycled !== held && recycled !== current)
+            #expect(pool.exchange(recycled, rows: 2) == nil)
         }
 
         @Test(.enabled(if: GoldenFrame.activeBackend != nil))

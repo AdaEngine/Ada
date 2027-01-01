@@ -602,13 +602,20 @@ struct PathTracing3DScene: Sendable {
         }
     }
 
-    static func dataTexture(_ values: [Vector4], label: String) -> Texture2D {
+    static func dataTexture(
+        _ values: [Vector4], label: String, recycle: (_ rows: Int) -> Texture2D? = { _ in nil }
+    ) -> Texture2D {
         let rows = max(1, (values.count + dataWidth - 1) / dataWidth)
         var data = values
         data.append(contentsOf: repeatElement(.zero, count: dataWidth * rows - data.count))
-        let texture = Texture2D(
-            descriptor: .init(width: dataWidth, height: rows, pixelFormat: .rgba_32f, textureUsage: [.read], textureType: .texture2D, debugLabel: label)
-        )
+        let texture: Texture2D
+        if let candidate = recycle(rows), candidate.width == dataWidth, candidate.height == rows {
+            texture = candidate
+        } else {
+            texture = Texture2D(
+                descriptor: .init(width: dataWidth, height: rows, pixelFormat: .rgba_32f, textureUsage: [.read], textureType: .texture2D, debugLabel: label)
+            )
+        }
         unsafe data.withUnsafeBytes { bytes in
             if let base = bytes.baseAddress {
                 unsafe texture.replaceRegion(.init(x: 0, y: 0, width: dataWidth, height: rows), withBytes: base, bytesPerRow: dataWidth * 16)

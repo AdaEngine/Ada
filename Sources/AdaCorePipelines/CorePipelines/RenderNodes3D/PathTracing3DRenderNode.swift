@@ -101,6 +101,32 @@ struct PathTracing3DUniform: Sendable {
     var transport: Vector4
 }
 
+/// Keep one list per view across copies of the render resource. Copying an array of
+/// candidates with each snapshot would keep the same textures alive in older copies.
+final class PathTracing3DLightTablePool: Sendable {
+    private let candidates = Mutex<[Texture2D]>([])
+
+    func exchange(_ current: Texture2D, rows: Int) -> Texture2D? {
+        candidates.withLock { tables in
+            guard current.height == rows else {
+                tables.removeAll()
+                return nil
+            }
+            // Every submission holds a strong reference through GPU retirement. Never
+            // recycle the current table or one still owned by an earlier submission.
+            defer { tables.append(current) }
+            for index in tables.indices {
+                if isKnownUniquelyReferenced(&tables[index]) {
+                    return tables.remove(at: index)
+                }
+            }
+            // Bound idle storage even when the GPU falls behind.
+            if tables.count == 2 { tables.removeFirst() }
+            return nil
+        }
+    }
+}
+
 struct PathTracing3DViews: Resource {
     struct Entry: Sendable {
         /// Accumulated light of the previous and the current frame.
@@ -124,9 +150,9 @@ struct PathTracing3DViews: Resource {
         var sceneMotionDigest: UInt64?
         var status = PathTracing3DStatus()
         var active = false
-        /// Light table reused while the lights are unchanged. A changed table gets a new texture, because
-        /// frames still in flight may read the previous one.
+        /// Reuse the current table without uploading while lights are unchanged.
         var lightTable: Texture2D?
+        let lightTablePool = PathTracing3DLightTablePool()
         var lightTableDigest: UInt64?
         var lightTableBuilds = 0
         var radianceCache: PathTracing3DRadianceCache?
@@ -722,6 +748,9 @@ public struct PathTracing3DRenderNode: RenderNode {
             lightDigest.combine(UInt64(emitterCount))
             lightDigest.combine(scene.emitters.identityDigest.value)
         }
+        let command = renderContext.commandQueue.makeCommandBuffer()
+        command.label = "World-space path tracing"
+        let retention = command as? any CommandBufferWithDeferredRetention
         let lightTexture: Texture2D
         if let table = entry.lightTable, entry.lightTableDigest == lightDigest.value {
             lightTexture = table
@@ -729,11 +758,16 @@ public struct PathTracing3DRenderNode: RenderNode {
             let lightUpload = PerformanceStallProbe.begin()
             defer { PerformanceStallProbe.end("PathTracing.LightTable", since: lightUpload, count: emitterCount) }
             let words = emitterCount > 0 ? lights + scene.emitters.words : lights
-            lightTexture = PathTracing3DScene.dataTexture(words, label: "Path tracing emitters")
+            lightTexture = PathTracing3DScene.dataTexture(words, label: "Path tracing emitters") { rows in
+                guard retention != nil, let current = entry.lightTable else { return nil }
+                return entry.lightTablePool.exchange(current, rows: rows)
+            }
             entry.lightTable = lightTexture
             entry.lightTableDigest = lightDigest.value
             entry.lightTableBuilds += 1
         }
+        // Even a frame with no upload reads the table until its GPU work completes.
+        retention?.retainUntilRetired(lightTexture)
         // Full-detail first hit: base colour and emission written by the main pass for path-traced views.
         let hybridSurface =
             target.pathTracingSurfaceActive
@@ -789,8 +823,6 @@ public struct PathTracing3DRenderNode: RenderNode {
             previous: previous,
             current: current
         )
-        let command = renderContext.commandQueue.makeCommandBuffer()
-        command.label = "World-space path tracing"
         var topLevel: (any AccelerationStructure)?
         if hardware {
             let acceleration = PerformanceStallProbe.begin()
