@@ -171,7 +171,10 @@ fn blendHistory(
             }
             // The probes move with the screen and share their jitter, so the range is widened by a share of the light,
             // as the probes' own history range is (research.md R6).
-            let minimumMargin = select(0.0, SKY_HISTORY_MARGIN, isSky);
+            // A lone sky probe supplies both ends of a zero-width range. Allow for
+            // jitter in both samples while still clipping genuine lighting changes.
+            let skyMargin = select(2.0 * SKY_HISTORY_MARGIN, SKY_HISTORY_MARGIN, hasRange);
+            let minimumMargin = select(0.0, skyMargin, isSky);
             let margin = max(abs(current[channel]) * PIXEL_CLAMP_MARGIN, vec4f(minimumMargin));
             let previous = clamp(reprojected, low[channel] - margin, high[channel] + margin);
             var weight = PIXEL_FRAME_WEIGHT;

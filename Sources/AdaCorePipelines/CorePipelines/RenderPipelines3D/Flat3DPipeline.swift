@@ -67,7 +67,65 @@ public struct Opaque3DInstanceBuffers: Resource {
         var buffer: (any Buffer)?
         var instances: [Flat3DInstanceData] = []
         var count = 0
-        var dirty = false
+        private var firstChange = Int.max
+        private var endChange = 0
+
+        mutating func store(_ instance: Flat3DInstanceData, at index: Int) {
+            if index < instances.count {
+                guard instances[index] != instance else {
+                    return
+                }
+                instances[index] = instance
+            } else {
+                instances.append(instance)
+            }
+            firstChange = min(firstChange, index)
+            endChange = max(endChange, index + 1)
+        }
+
+        mutating func refresh(
+            from prior: [Flat3DInstanceData],
+            count: Int,
+            at matrices: (Int) -> (current: Transform3D, previous: Transform3D)
+        ) {
+            instances.reserveCapacity(count)
+            for index in 0..<count {
+                let data = prior[index], transform = matrices(index)
+                store(Flat3DInstanceData(
+                    modelMatrix: transform.current,
+                    color: data.color,
+                    material: data.material,
+                    textureFlags: data.textureFlags,
+                    shadowFlags: data.shadowFlags,
+                    previousModelMatrix: transform.previous
+                ), at: index)
+            }
+            self.count = count
+        }
+
+        mutating func upload(to device: RenderDevice, slot: Int) {
+            let stride = MemoryLayout<Flat3DInstanceData>.stride
+            let length = count * stride
+            if buffer?.length ?? 0 < length {
+                buffer = device.createBuffer(label: "Opaque 3D Instances \(slot)", length: length, options: .storageShared)
+                firstChange = 0
+                endChange = count
+            }
+            // Coalesce edits into one upload. A previously skipped write can still
+            // have pending changes outside this camera's current visible prefix.
+            let end = min(count, endChange)
+            guard let buffer, firstChange < end else {
+                return
+            }
+            let offset = firstChange * stride
+            unsafe instances.withUnsafeMutableBytes { bytes in
+                if let base = bytes.baseAddress {
+                    unsafe buffer.setData(base + offset, byteCount: end * stride - offset, offset: offset)
+                }
+            }
+            firstChange = end < endChange ? end : .max
+            if firstChange == .max { endChange = 0 }
+        }
     }
     private var frames: [Frame]
     private var defaultVertexData: BufferData<Flat3DDefaultVertexData>
@@ -103,21 +161,12 @@ public struct Opaque3DInstanceBuffers: Resource {
     public mutating func beginFrame() {
         currentIndex = (currentIndex + 1) % frames.count
         frames[currentIndex].count = 0
-        frames[currentIndex].dirty = false
     }
 
     public mutating func append(_ instance: Flat3DInstanceData) -> Int32 {
         let index = frames[currentIndex].count
-        if index < frames[currentIndex].instances.count {
-            if frames[currentIndex].instances[index] != instance {
-                frames[currentIndex].instances[index] = instance
-                frames[currentIndex].dirty = true
-            }
-        } else {
-            frames[currentIndex].instances.append(instance)
-            frames[currentIndex].dirty = true
-        }
-        frames[currentIndex].count += 1
+        frames[currentIndex].store(instance, at: index)
+        frames[currentIndex].count = index + 1
         return Int32(index)
     }
 
@@ -131,17 +180,7 @@ public struct Opaque3DInstanceBuffers: Resource {
         }
         let prior = frames[currentIndex].instances
         beginFrame()
-        for index in 0..<count {
-            let data = prior[index], transform = matrices(index)
-            _ = append(Flat3DInstanceData(
-                modelMatrix: transform.current,
-                color: data.color,
-                material: data.material,
-                textureFlags: data.textureFlags,
-                shadowFlags: data.shadowFlags,
-                previousModelMatrix: transform.previous
-            ))
-        }
+        frames[currentIndex].refresh(from: prior, count: count, at: matrices)
         return true
     }
 
@@ -161,22 +200,7 @@ public struct Opaque3DInstanceBuffers: Resource {
             defaultVertexData.write(to: renderDevice)
         }
 
-        let requiredLength = frames[currentIndex].instances.count * MemoryLayout<Flat3DInstanceData>.stride
-        if frames[currentIndex].buffer?.length ?? 0 < requiredLength {
-            frames[currentIndex].buffer = renderDevice.createBuffer(
-                label: "Opaque 3D Instances \(currentIndex)",
-                length: requiredLength,
-                options: .storageShared
-            )
-            frames[currentIndex].dirty = true
-        }
-        // Each in-flight buffer owns its CPU snapshot. Static main/shadow lists
-        // reuse the existing GPU contents; edits, reordering and growth upload again.
-        if frames[currentIndex].dirty {
-            let buffer = frames[currentIndex].buffer
-            buffer?.setElements(&frames[currentIndex].instances)
-            frames[currentIndex].dirty = false
-        }
+        frames[currentIndex].upload(to: renderDevice, slot: currentIndex)
     }
 }
 

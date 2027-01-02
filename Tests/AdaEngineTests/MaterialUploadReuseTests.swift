@@ -99,6 +99,71 @@ struct MaterialUploadReuseTests {
         }
     }
 
+    @Test("Motion refresh uploads the edited span and leaves unused capacity untouched")
+    func motionUploadsStayInsideTheEditedInstanceRange() async throws {
+        let device = HeadlessRenderBackend().renderDevice
+        let slots = max(1, unsafe RenderEngine.configurations.maxFramesInFlight)
+        let stride = MemoryLayout<Flat3DInstanceData>.stride
+        let marker = Data(repeating: 0xa5, count: stride)
+        let current = Transform3D(translation: [3, 0, 0])
+        let previous = Transform3D(translation: [2, 0, 0])
+        let base = Flat3DInstanceData(modelMatrix: .identity, color: [1, 0, 0, 1], material: .one)
+        let moved = Flat3DInstanceData(
+            modelMatrix: current, color: base.color, material: base.material, previousModelMatrix: previous
+        )
+        var frames = Opaque3DInstanceBuffers()
+        for _ in 0..<slots {
+            frames.beginFrame()
+            for _ in 0..<3 { _ = frames.append(base) }
+            frames.write(to: device)
+            let buffer = try #require(frames.currentBuffer?.buffer)
+            // Mark the uploaded copy. The independent CPU snapshot still holds the originals.
+            unsafe buffer.contents().initializeMemory(as: UInt8.self, repeating: 0xa5, count: 3 * stride)
+        }
+        for _ in 0..<slots {
+            let updated = frames.updateTransforms(count: 3) { index in
+                index == 1 ? (current, previous) : (.identity, .identity)
+            }
+            #expect(updated)
+            frames.write(to: device)
+            let buffer = try #require(frames.currentBuffer?.buffer)
+            let data = try await buffer.readData()
+            #expect(data.prefix(stride) == marker, "Unchanged leading instance was uploaded")
+            #expect(data.suffix(stride) == marker, "Unchanged trailing instance was uploaded")
+            let middle = unsafe buffer.contents().load(fromByteOffset: stride, as: Flat3DInstanceData.self)
+            #expect(middle == moved)
+        }
+
+        // A camera may prepare a list and skip the upload. A shorter view
+        // should upload the new prefix and leave the tail pending.
+        for _ in 0..<slots {
+            frames.beginFrame()
+            for _ in 0..<3 { _ = frames.append(moved) }
+        }
+        for _ in 0..<slots {
+            frames.beginFrame()
+            _ = frames.append(moved)
+            frames.write(to: device)
+            let buffer = try #require(frames.currentBuffer?.buffer)
+            let data = try await buffer.readData()
+            #expect(data.suffix(stride) == marker, "Inactive instance capacity was uploaded")
+            let first = unsafe buffer.contents().load(as: Flat3DInstanceData.self)
+            #expect(first == moved)
+        }
+        // The last instance already matches the CPU copy. Only a pending
+        // upload can replace the marker in the GPU buffer.
+        for _ in 0..<slots {
+            frames.beginFrame()
+            for item in [base, base, moved] { _ = frames.append(item) }
+            frames.write(to: device)
+            let buffer = try #require(frames.currentBuffer?.buffer)
+            for (index, expected) in [base, base, moved].enumerated() {
+                let actual = unsafe buffer.contents().load(fromByteOffset: index * stride, as: Flat3DInstanceData.self)
+                #expect(actual == expected)
+            }
+        }
+    }
+
     @Test
     func staticInstancesReuseEachInFlightUploadAndRefreshAfterEditsAndGrowth() async throws {
         let device = HeadlessRenderBackend().renderDevice

@@ -141,6 +141,124 @@ extension Render3DGPUTests {
             }
             return s
         }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func stationaryRayQueryBatchChecksMaterialAndViewChanges() async throws {
+            let device = try await Self.scene().device
+            let material = PBRMaterial()
+            material.emissiveFactor = [1, 0, 0]
+            material.emissiveStrength = 2
+            let mesh = Mesh.generateCube(renderDevice: device)
+            var source = Mesh3DRenderSource(
+                entity: 17, drawPass: Model3DDrawPass(), mesh: mesh, materials: [material], transform: .identity, bounds: mesh.bounds
+            )
+            source.instances = [Mesh3DInstance(id: 5), Mesh3DInstance(id: 7, transform: Transform3D(translation: [2, 0, 0]))]
+            var inputs = ExtractedMesh3DSources()
+            inputs.meshes = [source]
+            inputs.transformChanges = []
+            inputs.batchRevision = RID()
+            let batch = try #require(PathTracing3DScene.Batch(inputs))
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            let first = scene.generation
+            #expect(scene.placements.count == 2 && scene.emitters.count == 24)
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.generation == first && scene.preparedPartVisitCount == 0)
+
+            material.emissiveStrength = 0
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.generation > first && scene.emitters.identities.isEmpty)
+            material.emissiveStrength = 3
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, prepareEmitters: true, batch: batch)
+            #expect(scene.emitters.count == 24)
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            #expect(scene.emitters.identities.isEmpty)
+            try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true, batch: batch)
+            #expect(scene.tileSize == 256)
+
+            inputs.pathTracingProxies = [source]
+            #expect(PathTracing3DScene.Batch(inputs) == nil)
+            inputs.pathTracingProxies = []
+            inputs.meshes[0].instances = []
+            #expect(PathTracing3DScene.Batch(inputs) == nil)
+            try await scene.prepare(inputs.pathTracedMeshes, skinning: nil, device: device, hardwareOrder: true)
+            #expect(scene.placements.isEmpty)
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func rayQueryBatchRestoresAChangedOverlay() async throws {
+            let device = try await Self.scene().device
+            let overlay = PBRMaterial()
+            let graph = ShaderGraph(target: .pbrSurface, output: "output", nodes: [
+                .init(id: "color", operation: .constant, type: .color, value: [0, 0, 0, 1]),
+                .init(id: "output", operation: .output, inputs: ["baseColor": .init("color")])
+            ])
+            let cube = Mesh.generateCube(renderDevice: device)
+            var models = cube.models
+            var card = try #require(models.first?.parts.first)
+            card.materialIndex = 1
+            models[0].parts.append(card)
+            let mesh = Mesh(models: models)
+            let source = Mesh3DRenderSource(
+                entity: 18,
+                drawPass: Model3DDrawPass(),
+                mesh: mesh,
+                materials: [PBRMaterial(), overlay],
+                transform: .identity,
+                bounds: mesh.bounds,
+                castShadows: false
+            )
+            var inputs = ExtractedMesh3DSources()
+            inputs.meshes = [source]
+            inputs.transformChanges = []
+            inputs.batchRevision = RID()
+            let batch = try #require(PathTracing3DScene.Batch(inputs))
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            let digest = scene.digest
+            try #require(scene.placements.count == 2)
+
+            // Live materials can change between cameras after the same extraction.
+            overlay.graphMaterial = try ShaderGraphMaterial(source: .init(graph: graph))
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            try #require(scene.placements.count == 1)
+            overlay.graphMaterial = nil
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true, batch: batch)
+            #expect(scene.placements.count == 2, "A removed raster overlay stayed hidden in the ray-query batch")
+            #expect(scene.digest == digest)
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func failedRayQueryAtlasReadKeepsThePreviousTileSize() async throws {
+            let device = try await Self.scene().device
+            let unsupported = Texture2D(descriptor: .init(width: 4, height: 4, pixelFormat: .rgba_16f, textureUsage: [.read], textureType: .texture2D))
+            // SAGA image readback supports eight-bit color. A backend with half-float readback cannot trigger this failure.
+            guard try await device.readImage(from: unsupported) == nil else {
+                return
+            }
+            let material = PBRMaterial()
+            let mesh = Mesh.generateCube(renderDevice: device)
+            let source = Mesh3DRenderSource(
+                entity: 19, drawPass: Model3DDrawPass(), mesh: mesh, materials: [material], transform: .identity, bounds: mesh.bounds
+            )
+            var scene = PathTracing3DScene()
+            try await scene.prepare([source], skinning: nil, device: device, hardwareOrder: true)
+            let atlas = try #require(scene.atlas)
+            try #require(scene.tileSize == 128 && atlas.height == 128)
+            material.baseColorTexture = unsupported
+            do {
+                try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true)
+                Issue.record("Expected unsupported texture readback to fail")
+            } catch PathTracing3DError.unsupported(let reason) {
+                #expect(reason.contains("Cannot read a material texture"))
+            }
+            #expect(scene.digest == nil)
+            #expect(scene.tileSize == 128 && scene.atlas === atlas, "Failed texture read published a new tile size")
+            material.baseColorTexture = nil
+            try await scene.prepare([source], skinning: nil, device: device, textureTileSize: 256, hardwareOrder: true)
+            #expect(scene.tileSize == 256 && scene.atlas?.height == 256)
+        }
+
         static func receiver(_ s: DebugViews.Scene, metal: Float = 0) -> PBRMaterial {
             let pbr = PBRMaterial(); pbr.baseColorFactor = .one; pbr.metallicFactor = metal; pbr.roughnessFactor = metal > 0 ? 0.04 : 1
             s.app.main.spawn("Receiver") { Mesh3DComponent(mesh:BakedLighting.quad(device:s.device),materials:[pbr]); Transform() }
@@ -260,7 +378,7 @@ extension Render3DGPUTests {
             let scene = try await Self.scene()
             _ = Self.receiver(scene)
             let lamp = scene.app.main.spawn("Table lamp") { PointLightComponent(intensity:80,range:20); Transform(position:[0,1,-2]) }
-            _ = try await scene.render(.none, frames: 4)
+            let bright = try await scene.render(.none, frames: 4)
             let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
             let entry = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             let table = try #require(entry.lightTable)
@@ -269,12 +387,43 @@ extension Render3DGPUTests {
             let retained = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             #expect(retained.lightTableBuilds == 1)
             #expect(retained.lightTable === table)
-            // A changed light gets a fresh table, never an in-place rewrite of one a frame in flight may read.
+            // A changed light must never overwrite the table the preceding frame may still read.
             lamp.components[PointLightComponent.self] = PointLightComponent(intensity:40,range:20)
             _ = try await scene.render(.none, frames: 1)
             let changed = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
             #expect(changed.lightTableBuilds == 2)
             #expect(changed.lightTable !== table)
+
+            // Further changes must upload new data even when the allocation can be recycled.
+            lamp.components[PointLightComponent.self] = PointLightComponent(intensity: 10, range: 20)
+            _ = try await scene.render(.none, frames: 2)
+            lamp.components[PointLightComponent.self] = PointLightComponent(intensity: 0.1, range: 20)
+            let dim = try await scene.render(.none, frames: 2)
+            let latest = try #require(world.getResource(PathTracing3DViews.self)?.entries[scene.camera.id])
+            #expect(latest.lightTable !== table)
+            #expect(Self.red(dim) < Self.red(bright))
+        }
+
+        @Test(.enabled(if: GoldenFrame.activeBackend != nil))
+        func changingLightsRecycleRetiredTables() async throws {
+            let scene = try await Self.scene()
+            defer { withExtendedLifetime(scene) {} }
+            let pool = PathTracing3DLightTablePool()
+            let held = PathTracing3DScene.dataTexture([], label: "Held table")
+            let current = PathTracing3DScene.dataTexture([], label: "Current table")
+            #expect(pool.exchange(held, rows: 1) == nil)
+
+            // Control ownership directly. GPU completion callbacks need not run by a particular frame.
+            weak var retired: Texture2D?
+            do {
+                let prior = PathTracing3DScene.dataTexture([], label: "Previous table")
+                retired = prior
+                #expect(pool.exchange(prior, rows: 1) == nil)
+            }
+            let recycled = try #require(pool.exchange(current, rows: 1))
+            #expect(recycled === retired, "An idle light table should be recycled")
+            #expect(recycled !== held && recycled !== current)
+            #expect(pool.exchange(recycled, rows: 2) == nil)
         }
 
         @Test(.enabled(if: GoldenFrame.activeBackend != nil))

@@ -3,6 +3,13 @@ import AdaECS
 import AdaUtils
 import Math
 
+/// Only the standard flat shader decodes per-instance emission in place of unused texture flags.
+package protocol Flat3DGeometryPass: AnyObject, MeshletGeometryDrawPass {
+    func renderGeometry(
+        with encoder: RenderCommandEncoder, world: World, view: Entity, items: [Opaque3DRenderItem]
+    ) throws
+}
+
 /// The camera's compact draw buffers. DrawPass reads these only while the main 3D node encodes that view.
 public struct Active3DInstanceBuffers: Resource {
     public var instances: BufferData<Flat3DInstanceData>?
@@ -86,6 +93,7 @@ public struct VisibleMesh3DLists: Resource {
     private struct Entry {
         var mainInputs: MainInputs?
         var materialRevisions: [UInt64] = []
+        var mergedMaterials: [(material: PBRMaterial, revision: UInt64)] = []
         var buffers = Opaque3DInstanceBuffers()
         var items: [Opaque3DRenderItem] = []
         var candidates: [GPUVisibilityCandidate] = []
@@ -101,7 +109,7 @@ public struct VisibleMesh3DLists: Resource {
             guard mainInputs == inputs, materialRevisions.count == items.count else {
                 return false
             }
-            return items.indices.allSatisfy {
+            return mergedMaterials.allSatisfy { $0.material.stateRevision == $0.revision } && items.indices.allSatisfy {
                 (items[$0].material as? PBRMaterial)?.stateRevision == materialRevisions[$0]
             }
         }
@@ -211,6 +219,7 @@ public struct VisibleMesh3DLists: Resource {
 
     private enum MaterialKey: Hashable {
         case identity(RID)
+        case instanceEmission
         // Shadow shaders consume the shared parameter buffer and base texture;
         // separate material objects with identical bindings can share a draw.
         case shadow(ObjectIdentifier, ObjectIdentifier?)
@@ -228,6 +237,65 @@ public struct VisibleMesh3DLists: Resource {
         var rank: Int
         /// Hash of the batch key, which names the mesh part, material parameters and skin of every instance in it.
         var batchHash: UInt64 = 0
+        var joinsPrevious = false
+
+        mutating func encodeEmission(_ factor: Vector3) {
+            // W = -1/-2 preserves the original tangent bit. All three texture bits are unused.
+            if textureFlags.w >= 0 { textureFlags = Vector4(factor, -1 - textureFlags.w) }
+        }
+    }
+
+    private struct Emitter {
+        let template: Int
+        let geometry: BatchKey
+        let material: PBRMaterial
+    }
+
+    private static func canInstanceEmission(_ material: PBRMaterial) -> Bool {
+        material.emissiveStrength > 0 && type(of: material) == PBRMaterial.self
+            && material.effectiveAlphaMode == .opaque && material.graphMaterial == nil
+            && material.baseColorTexture == nil && material.metallicRoughnessTexture == nil
+            && material.normalTexture == nil && material.emissiveTexture == nil
+            && material.occlusionTexture == nil && material.heightTexture == nil
+            && material.shaderFeatures.isEmpty
+    }
+
+    /// Delay uniform allocation until the draw boundaries are known. The main pass groups
+    /// by material, so a material shared with another part must keep its own draw order.
+    private static func prepareEmitters(
+        _ emitters: [Emitter],
+        batches: [BatchKey: Int32],
+        descriptors: [VertexDescriptor],
+        templates: inout [BatchTemplate],
+        entry: inout Entry,
+        materials: inout PBR3DUniforms,
+        device: RenderDevice
+    ) {
+        guard !emitters.isEmpty else {
+            return
+        }
+        var seen = Set<RID>()
+        var repeated = Set<RID>()
+        for key in batches.keys {
+            if case .identity(let id) = key.material, !seen.insert(id).inserted { repeated.insert(id) }
+        }
+        var previous: (emitter: Emitter, words: [SIMD4<UInt32>])?
+        for emitter in emitters {
+            let descriptor = descriptors[Int(emitter.geometry.descriptor)]
+            let material = emitter.material
+            let words = PBR3DUniform(material: material, descriptor: descriptor).bitPatterns(instanceEmission: true)
+            if let previous, previous.emitter.template + 1 == emitter.template,
+               previous.emitter.geometry == emitter.geometry, previous.words == words,
+               !repeated.contains(material.rid), !repeated.contains(previous.emitter.material.rid) {
+                templates[previous.emitter.template].encodeEmission(previous.emitter.material.emissiveFactor)
+                templates[emitter.template].encodeEmission(material.emissiveFactor)
+                templates[emitter.template].joinsPrevious = true
+                entry.mergedMaterials.append((material, material.stateRevision))
+            } else {
+                materials.write(material: material, descriptor: descriptor, device: device)
+            }
+            previous = (emitter, words)
+        }
     }
 
     /// Identical rigid meshes or meshes sharing one skinning page can share immutable draw metadata.
@@ -358,6 +426,7 @@ public struct VisibleMesh3DLists: Resource {
         var entry = entries.removeValue(forKey: key) ?? Entry()
         entry.mainInputs = nil
         entry.materialRevisions.removeAll(keepingCapacity: true)
+        entry.mergedMaterials.removeAll(keepingCapacity: true)
         entry.items.removeAll(keepingCapacity: true)
         entry.buffers.beginFrame()
         entry.records.removeAll(keepingCapacity: true)
@@ -371,6 +440,8 @@ public struct VisibleMesh3DLists: Resource {
         let isShadowPass = pass >= 0
         var templateIndex: [BatchKey: Int32] = [:]
         var templates: [BatchTemplate] = []
+        var emitters: [Emitter] = []
+        let allowEmitters = !isShadowPass && !settings.gpuOcclusion && settings.meshlets == .disabled
         var rankCount = 0
         var adjacent: (source: Int, parts: PreparedParts)?
         var descriptors: [VertexDescriptor] = []
@@ -508,8 +579,6 @@ public struct VisibleMesh3DLists: Resource {
                         if let existing = templateIndex[batchKey] {
                             template = existing
                         } else {
-                            // Written once per batch: the uniform depends only on the material and vertex layout.
-                            if !isShadowPass { materials.write(material: material, descriptor: descriptor, device: device) }
                             template = Int32(templates.count)
                             templateIndex[batchKey] = template
                             let templateHash = UInt64(bitPattern: Int64(batchKey.hashValue))
@@ -523,6 +592,18 @@ public struct VisibleMesh3DLists: Resource {
                                 )
                             )
                             templates[Int(template)].batchHash = templateHash
+                            // Keep the material-specific templates and their original order. Only
+                            // adjacent compatible templates can extend the same indexed draw.
+                            if allowEmitters, let pbr, Self.canInstanceEmission(pbr),
+                               sources[sourceIndex].drawPass is any Flat3DGeometryPass,
+                               parts[partIndex].meshlets == nil, parts[partIndex].meshletLOD == nil,
+                               batchKey.skin == nil, batchKey.morph == nil, batchKey.decalReceiver == nil {
+                                var geometry = batchKey
+                                geometry.material = .instanceEmission
+                                emitters.append(Emitter(template: Int(template), geometry: geometry, material: pbr))
+                            } else if !isShadowPass {
+                                materials.write(material: material, descriptor: descriptor, device: device)
+                            }
                         }
                         if templates[Int(template)].rank < 0 {
                             templates[Int(template)].rank = rankCount
@@ -557,6 +638,15 @@ public struct VisibleMesh3DLists: Resource {
                 }
             }
         }
+        Self.prepareEmitters(
+            emitters,
+            batches: templateIndex,
+            descriptors: descriptors,
+            templates: &templates,
+            entry: &entry,
+            materials: &materials,
+            device: device
+        )
         // Keep opaque buckets adjacent before packing: opaque batches first, each in the order it was first seen and
         // each keeping its records in submission order. BLEND remains one draw per instance and is depth-sorted by
         // Main3DRenderNode, preserving transparent compositing semantics. A counting placement does this in linear time.
@@ -626,7 +716,8 @@ public struct VisibleMesh3DLists: Resource {
                     )
                 )
             )
-            if !template.blended, previousTemplate == record.template, let last = entry.items.indices.last {
+            if !template.blended, previousTemplate == record.template || template.joinsPrevious,
+               let last = entry.items.indices.last {
                 let lower = entry.items[last].batchRange?.lowerBound ?? instanceIndex
                 entry.items[last].batchRange = lower..<(instanceIndex + 1)
             } else {

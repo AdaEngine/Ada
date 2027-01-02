@@ -141,12 +141,14 @@ public struct PBR3DUniform: Sendable, Equatable {
     }
 
     /// A bit-exact view of every field, so equal material values share one buffer even for -0 and NaN.
-    var bitPatterns: [SIMD4<UInt32>] {
+    var bitPatterns: [SIMD4<UInt32>] { bitPatterns(instanceEmission: false) }
+
+    func bitPatterns(instanceEmission: Bool) -> [SIMD4<UInt32>] {
         func bits(_ vector: Vector4) -> SIMD4<UInt32> {
             SIMD4(vector.x.bitPattern, vector.y.bitPattern, vector.z.bitPattern, vector.w.bitPattern)
         }
         return [
-            bits(emissiveFactor), bits(properties), bits(flags), bits(coordinates), bits(emission), bits(parallax),
+            instanceEmission ? .zero : bits(emissiveFactor), bits(properties), bits(flags), bits(coordinates), bits(emission), bits(parallax),
             bits(transform0.matrix), bits(transform0.offset), bits(transform1.matrix), bits(transform1.offset),
             bits(transform2.matrix), bits(transform2.offset), bits(transform3.matrix), bits(transform3.offset),
             bits(transform4.matrix), bits(transform4.offset), bits(dielectric), bits(coat), bits(sheen), bits(anisotropy), bits(layerSets0), bits(layerSets1),

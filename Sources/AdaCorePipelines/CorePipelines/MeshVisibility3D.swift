@@ -142,8 +142,9 @@ public struct ExtractedMesh3DSources: Resource {
     /// Stable indices changed since the preceding extraction. Nil requires consumers
     /// to reconcile the whole source list, including its membership and material state.
     package var transformChanges: [Int]?
-    /// Consecutive plain snapshots share a token while geometry, materials and
-    /// motion state stay fixed. A nonempty change list still requires new matrices.
+    /// Consecutive snapshots share a token while geometry, materials and motion state stay fixed.
+    /// Explicit placements share it only while stationary. With a nonempty change list,
+    /// a token identifies rigid meshes whose matrices can be refreshed per source.
     package var batchRevision: RID?
     public init() {}
 

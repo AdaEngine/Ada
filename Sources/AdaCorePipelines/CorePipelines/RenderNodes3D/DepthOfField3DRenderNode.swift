@@ -86,8 +86,9 @@ public struct DepthOfField3DRenderNode: RenderNode {
             }
             encode(mode: 0, source: output, destination: scratch, viewport: Rect(x: 0, y: 0, width: Float(scratch.size.width), height: Float(scratch.size.height)))
             encode(mode: 1, source: scratch, destination: output, viewport: camera.viewport.rect)
-            if notifiesCompletion, !overlays.hasOverlay, !environment.cameraEffectsWriteOutput, let drawable = target.outputTexture, drawable === output {
-                command.addCompletedHandler { [drawable] in drawable.notifyRenderCompleted() }
+            if notifiesCompletion, !overlays.hasOverlay, !environment.cameraEffectsWriteOutput,
+               environment.globalIlluminationDebugView == GlobalIlluminationDebugView3D.none {
+                target.scheduleColorOutputCompletion(for: output, on: command)
             }
             if let metrics {
                 command.addCompletedTimingHandler { metrics.record(pass: "depthOfField", seconds: $0) }

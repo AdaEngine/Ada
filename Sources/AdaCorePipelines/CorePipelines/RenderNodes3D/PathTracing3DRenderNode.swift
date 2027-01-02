@@ -77,7 +77,8 @@ public final class Render3DPathTracingStatistics: Resource, Sendable {
 struct PathTracing3DUniform: Sendable {
     var inverseProjection: Transform3D
     var inverseView: Transform3D
-    /// x: software BVH node count or hardware opaque-candidate flag, y: lights, z: samples, w: bounces.
+    /// x: software node count or hardware mode (0 filtered, 1 opaque, 2 opaque with back-face culling).
+    /// y: lights, z: samples, w: bounces.
     var counts: Vector4
     var trace: Vector4
     var frame: Vector4
@@ -99,6 +100,32 @@ struct PathTracing3DUniform: Sendable {
     var fogSky: Vector4
     /// x: interactive light selection, y: emissive count, z: cache update state, w: record diagnostics.
     var transport: Vector4
+}
+
+/// Keep one list per view across copies of the render resource. Copying an array of
+/// candidates with each snapshot would keep the same textures alive in older copies.
+final class PathTracing3DLightTablePool: Sendable {
+    private let candidates = Mutex<[Texture2D]>([])
+
+    func exchange(_ current: Texture2D, rows: Int) -> Texture2D? {
+        candidates.withLock { tables in
+            guard current.height == rows else {
+                tables.removeAll()
+                return nil
+            }
+            // Every submission holds a strong reference through GPU retirement. Never
+            // recycle the current table or one still owned by an earlier submission.
+            defer { tables.append(current) }
+            for index in tables.indices {
+                if isKnownUniquelyReferenced(&tables[index]) {
+                    return tables.remove(at: index)
+                }
+            }
+            // Bound idle storage even when the GPU falls behind.
+            if tables.count == 2 { tables.removeFirst() }
+            return nil
+        }
+    }
 }
 
 struct PathTracing3DViews: Resource {
@@ -124,9 +151,9 @@ struct PathTracing3DViews: Resource {
         var sceneMotionDigest: UInt64?
         var status = PathTracing3DStatus()
         var active = false
-        /// Light table reused while the lights are unchanged. A changed table gets a new texture, because
-        /// frames still in flight may read the previous one.
+        /// Reuse the current table without uploading while lights are unchanged.
         var lightTable: Texture2D?
+        let lightTablePool = PathTracing3DLightTablePool()
         var lightTableDigest: UInt64?
         var lightTableBuilds = 0
         var radianceCache: PathTracing3DRadianceCache?
@@ -144,6 +171,8 @@ struct PathTracing3DViews: Resource {
     /// The ray-query variant of the trace pipeline, and the structures it traces.
     var hardwarePipeline: (any RenderPipeline)?
     private var radianceCachePipelines: PathTracing3DCachePipelines?
+    private var opaqueCacheTrace: (any RenderPipeline)?
+    private var opaqueCacheTraceUnavailable = false
     var radianceCacheFailure: String?
     var structures = PathTracing3DAccelerationStructures()
     /// The scene generation the top-level structure was built for.
@@ -230,7 +259,7 @@ struct PathTracing3DViews: Resource {
         }
     }
 
-    mutating func readyCachePipelines(_ device: RenderDevice) -> PathTracing3DCachePipelines? {
+    mutating func readyCachePipelines(_ device: RenderDevice, opaque: Bool) -> PathTracing3DCachePipelines? {
         if radianceCachePipelines == nil && radianceCacheFailure == nil {
             do {
                 radianceCachePipelines = try PathTracing3DCachePipelines.make(device: device)
@@ -250,7 +279,21 @@ struct PathTracing3DViews: Resource {
             FileHandle.standardError.write(Data("AdaEngine path tracing radiance cache unavailable: \(failure)\n".utf8))
             return nil
         }
-        return pipelines.update.isReady && pipelines.trace.isReady ? pipelines : nil
+        guard pipelines.update.isReady && pipelines.trace.isReady else {
+            return nil
+        }
+        // A missing or still-compiling optimization must never turn off the cache.
+        guard opaque, !opaqueCacheTraceUnavailable else {
+            return pipelines
+        }
+        if opaqueCacheTrace == nil {
+            opaqueCacheTrace = try? PathTracing3DCachePipelines.makeTrace(device: device, opaque: true)
+        }
+        guard let trace = opaqueCacheTrace, trace.creationFailure == nil else {
+            opaqueCacheTraceUnavailable = true
+            return pipelines
+        }
+        return trace.isReady ? .init(trace: trace, update: pipelines.update) : pipelines
     }
 
     // The full ray-query fragment needs enough registers for traversal and
@@ -488,7 +531,8 @@ public struct PathTracing3DRenderNode: RenderNode {
         }
         resources.traceOwners.insert(id)
         // Raster-only detail is seen through the G-buffer first hit; the tracer intersects its proxies instead.
-        let sources = context.world.getResource(ExtractedMesh3DSources.self)?.pathTracedMeshes ?? []
+        let extracted = context.world.getResource(ExtractedMesh3DSources.self)
+        let sources = extracted?.pathTracedMeshes ?? []
         var scene = resources.scene
         let interactive = settings.transport == .interactive
         // Shared geometry preparation must be consistent when tracing cameras use different estimators.
@@ -522,7 +566,8 @@ public struct PathTracing3DRenderNode: RenderNode {
                 textureTileSize: settings.textureTileSize,
                 hardwareOrder: hardware,
                 hardwareTriangleStep: 65_536,
-                prepareEmitters: prepareEmitters
+                prepareEmitters: prepareEmitters,
+                batch: extracted.flatMap(PathTracing3DScene.Batch.init)
             )
             if hardware, scene.placements.isEmpty {
                 // Nothing to trace is not a hardware failure: use the shader BVH for this scene, and retry hardware when it changes.
@@ -704,6 +749,12 @@ public struct PathTracing3DRenderNode: RenderNode {
         let current = entry.index
         let softwarePipeline = resources.getPipeline(device.renderDevice)
         let traversalPipeline = hardware ? resources.hardwarePipeline ?? softwarePipeline : softwarePipeline
+        let queryMode: Float
+        switch scene.candidateMode {
+        case .filtered: queryMode = 0
+        case .opaque: queryMode = 1
+        case .cullBackFaces: queryMode = device.renderDevice.usesSAGAMetal ? 0 : 2
+        }
         guard let nearest = resources.nearest, let linear = resources.linear else {
             return []
         }
@@ -722,6 +773,9 @@ public struct PathTracing3DRenderNode: RenderNode {
             lightDigest.combine(UInt64(emitterCount))
             lightDigest.combine(scene.emitters.identityDigest.value)
         }
+        let command = renderContext.commandQueue.makeCommandBuffer()
+        command.label = "World-space path tracing"
+        let retention = command as? any CommandBufferWithDeferredRetention
         let lightTexture: Texture2D
         if let table = entry.lightTable, entry.lightTableDigest == lightDigest.value {
             lightTexture = table
@@ -729,11 +783,16 @@ public struct PathTracing3DRenderNode: RenderNode {
             let lightUpload = PerformanceStallProbe.begin()
             defer { PerformanceStallProbe.end("PathTracing.LightTable", since: lightUpload, count: emitterCount) }
             let words = emitterCount > 0 ? lights + scene.emitters.words : lights
-            lightTexture = PathTracing3DScene.dataTexture(words, label: "Path tracing emitters")
+            lightTexture = PathTracing3DScene.dataTexture(words, label: "Path tracing emitters") { rows in
+                guard retention != nil, let current = entry.lightTable else { return nil }
+                return entry.lightTablePool.exchange(current, rows: rows)
+            }
             entry.lightTable = lightTexture
             entry.lightTableDigest = lightDigest.value
             entry.lightTableBuilds += 1
         }
+        // Even a frame with no upload reads the table until its GPU work completes.
+        retention?.retainUntilRetired(lightTexture)
         // Full-detail first hit: base colour and emission written by the main pass for path-traced views.
         let hybridSurface =
             target.pathTracingSurfaceActive
@@ -748,7 +807,7 @@ public struct PathTracing3DRenderNode: RenderNode {
             inverseProjection: jittered.projectionMatrix.inverse,
             inverseView: uniform.viewMatrix.inverse,
             counts: Vector4(
-                hardware ? (scene.opaqueRayCandidates ? 1 : 0) : Float(scene.nodeCount),
+                hardware ? queryMode : Float(scene.nodeCount),
                 Float(lights.count / 4),
                 Float(settings.samplesPerPixel),
                 Float(settings.maximumBounces)
@@ -789,8 +848,6 @@ public struct PathTracing3DRenderNode: RenderNode {
             previous: previous,
             current: current
         )
-        let command = renderContext.commandQueue.makeCommandBuffer()
-        command.label = "World-space path tracing"
         var topLevel: (any AccelerationStructure)?
         if hardware {
             let acceleration = PerformanceStallProbe.begin()

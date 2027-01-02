@@ -219,6 +219,49 @@ extension Render3DGPUTests {
         }
 
         @Test(.enabled(if: Render3DDebugViewGPUTests.enabled))
+        func adjacentEmittersKeepTheirIndividualColorsInOneDraw() async throws {
+            let scene = try await Render3DDebugViewGPUTests.makeScene()
+            let render = try #require(scene.app.getSubworldBuilder(by: .renderWorld)?.main)
+            let mesh = Mesh.generateSphere(radius: 0.5, renderDevice: scene.device)
+            let colors: [Vector3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0.6, 0.2]]
+            var materials: [PBRMaterial] = []
+            for (index, entity) in scene.sphereEntities.enumerated() {
+                let material = PBRMaterial()
+                material.emissiveFactor = colors[index]
+                material.emissiveStrength = 1 + Float(index)
+                material.baseColorFactor = [0.2, 0.2, 0.2, 1]
+                material.emissiveTexture = .whiteTexture
+                entity.components[Mesh3DComponent.self] = Mesh3DComponent(mesh: mesh, materials: [material])
+                materials.append(material)
+            }
+            func draws() throws -> [Opaque3DRenderItem] {
+                let lists = try #require(render.getResource(VisibleMesh3DLists.self))
+                return lists.items(view: scene.camera.id, pass: -1).filter { item in
+                    scene.sphereEntities.contains { $0.id == item.entity }
+                }
+            }
+            let separate = try await scene.render(.none)
+            #expect(try draws().count == 4)
+            for material in materials { material.emissiveTexture = nil }
+            let instanced = try await scene.render(.none)
+            let combined = try draws()
+            #expect(combined.count == 1, "Identical emitter geometry still submits one draw per color")
+            #expect(combined.first?.batchRange?.count == 4)
+            #expect(Self.matches(instanced, separate))
+
+            // Edits to a non-leading material must invalidate the previous snapshot.
+            materials[2].emissiveFactor = [0, 1, 1]
+            let edited = try await scene.render(.none)
+            #expect(!Self.matches(edited, instanced))
+            materials[2].ior = 2.4
+            _ = try await scene.render(.none)
+            #expect(try draws().count > 1)
+            for material in materials { material.alphaMode = .blend }
+            _ = try await scene.render(.none)
+            #expect(try draws().count == 4)
+        }
+
+        @Test(.enabled(if: Render3DDebugViewGPUTests.enabled))
         func textureTransformsMoveScaleAndRotateTheTexture() async throws {
             let (scene, material) = try await Self.makeScene { $0.baseColorTexture = Self.checker() }
             let plain = try await scene.render(.none)
@@ -416,7 +459,10 @@ extension Render3DGPUTests {
             let blurred = Self.largestGain(try await scene.render(.none), over: baseline)
             material.layerTextures[.clearcoatRoughness] = PBRTextureBinding(texture: Self.solid(0, 0.05))
             let textured = Self.largestGain(try await scene.render(.none), over: baseline)
-            #expect(textured > blurred * 1.5 && abs(textured - glossy) < glossy * 0.3, "A green texel of 0.05 must act like a roughness of 0.05 (\(textured) vs \(glossy), rough \(blurred)).")
+            #expect(
+                textured > blurred * 1.5 && abs(textured - glossy) < glossy * 0.3,
+                "A green texel of 0.05 must act like a roughness of 0.05 (\(textured) vs \(glossy), rough \(blurred))."
+            )
         }
 
         @Test(.enabled(if: Render3DDebugViewGPUTests.enabled))
@@ -442,7 +488,10 @@ extension Render3DGPUTests {
             #expect(Self.matches(baseline, try await scene.render(.none)), "A black sheen color texture must remove the sheen.")
             material.layerTextures[.sheenColor] = PBRTextureBinding(texture: Self.solid(1, 0, 0))
             let red = try await scene.render(.none)
-            #expect(Self.largestGain(red, over: baseline) > 0.05 && Self.largestGain(red, over: baseline) < plain, "A red sheen color adds less light than white (\(Self.largestGain(red, over: baseline)) vs \(plain)).")
+            #expect(
+                Self.largestGain(red, over: baseline) > 0.05 && Self.largestGain(red, over: baseline) < plain,
+                "A red sheen color adds less light than white (\(Self.largestGain(red, over: baseline)) vs \(plain))."
+            )
             material.layerTextures[.sheenColor] = nil
             material.layerTextures[.sheenRoughness] = PBRTextureBinding(texture: Self.solid(0, 0, 0, 0.1))
             let tightened = try await scene.render(.none)
@@ -523,10 +572,13 @@ extension Render3DGPUTests {
                 )
             )
             let result = GLTFImportResult(
-                nodes: [], meshes: [], materials: [source],
+                nodes: [],
+                meshes: [],
+                materials: [source],
                 textures: [.init(source: 0, sampler: nil)],
                 images: [.init(uri: nil, data: png, mimeType: "image/png")],
-                scenes: [], defaultScene: nil
+                scenes: [],
+                defaultScene: nil
             )
             let material = try #require(ModelAsset3D.makeMaterials(result).first as? PBRMaterial)
             #expect(Set(material.layerTextures.keys) == [.clearcoat, .clearcoatNormal, .specularColor])

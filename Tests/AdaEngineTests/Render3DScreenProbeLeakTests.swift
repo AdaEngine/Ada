@@ -101,6 +101,9 @@ extension Render3DGPUTests.ScreenProbes {
                 Transform(position: [x, 1.6, 5.4])
             }
         }
+        // Build the 15 hall meshes and 13 slats together so field completion
+        // cannot change the probe sequence during this fixed-camera test.
+        try room.synchronizeMeshFields(extraMeshes: 15 + 13)
         try room.scene.setSunIntensity(0)
         let target = RenderTexture(size: SizeInt(width: 1280, height: 720), scaleFactor: 1, format: .bgra8)
         var camera = try #require(room.scene.camera.components[Camera.self])
@@ -115,25 +118,28 @@ extension Render3DGPUTests.ScreenProbes {
         }
         try #require(room.snapshot?.active == .dynamic)
 
-        var frames: [Image] = []
-        for _ in 0..<20 {
-            try await room.scene.app.update()
-            frames.append(try #require(try await room.scene.device.readImage(from: target)))
-        }
-        let strip = (600..<680).map { frames[0].getPixel(x: $0, y: 360).green }
-        try #require((strip.max() ?? 0) - (strip.min() ?? 0) > 0.1, "The central slat must be visible")
-
+        // Intermittent coverage can look stable over a short sequence. Track each
+        // pixel's extrema across later placements without retaining all the images.
+        let columns = 80..<1200, rows = 60..<660
+        var darkest = [Float](repeating: 1, count: columns.count * rows.count)
+        var brightest = [Float](repeating: 0, count: darkest.count)
         var largest: Float = 0
-        for y in 60..<660 {
-            for x in 80..<1200 {
-                var darkest: Float = 1
-                var brightest: Float = 0
-                for frame in frames {
+        for frameIndex in 0..<100 {
+            try await room.scene.app.update()
+            let frame = try #require(try await room.scene.device.readImage(from: target))
+            if frameIndex == 0 {
+                let strip = (600..<680).map { frame.getPixel(x: $0, y: 360).green }
+                try #require((strip.max() ?? 0) - (strip.min() ?? 0) > 0.1, "The central slat must be visible")
+            }
+            var index = 0
+            for y in rows {
+                for x in columns {
                     let light = frame.getPixel(x: x, y: y).green
-                    darkest = min(darkest, light)
-                    brightest = max(brightest, light)
+                    darkest[index] = min(darkest[index], light)
+                    brightest[index] = max(brightest[index], light)
+                    largest = max(largest, 255 * (brightest[index] - darkest[index]))
+                    index += 1
                 }
-                largest = max(largest, 255 * (brightest - darkest))
             }
         }
         #expect(largest <= 20, "Thin slat flicker reached \(largest) levels at a fixed camera")

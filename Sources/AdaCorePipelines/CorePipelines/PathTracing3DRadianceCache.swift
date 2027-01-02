@@ -13,18 +13,27 @@ struct PathTracing3DCachePipelines: Sendable {
     let trace: any RenderPipeline
     let update: any ComputePipelineState
 
+    private static let path = "Shaders/path_tracing_3d.wesl"
+    private static let features = ["ADA_PATH_TRACING_RAY_QUERY", "ADA_PATH_TRACING_CACHE"]
+
     static func make(device: RenderDevice) throws -> Self? {
-        let path = "Shaders/path_tracing_3d.wesl"
-        let features = ["ADA_PATH_TRACING_RAY_QUERY", "ADA_PATH_TRACING_CACHE"]
         let compute = try ShaderModule.createBuiltinVariant(at: path, from: .adaModule, defines: features + ["ADA_PATH_TRACING_CACHE_UPDATE"])
         guard let shader = compute.getShader(for: .compute),
               let update = device.createComputePipeline(from: .init(shader: shader, debugName: "Path tracing radiance cache update"))
         else { return nil }
-        let module = try ShaderModule.createBuiltinVariant(at: path, from: .adaModule, defines: features)
+        guard let trace = try makeTrace(device: device, opaque: false) else {
+            return nil
+        }
+        return Self(trace: trace, update: update)
+    }
+
+    static func makeTrace(device: RenderDevice, opaque: Bool) throws -> (any RenderPipeline)? {
+        let defines = opaque ? features + ["ADA_PATH_TRACING_OPAQUE"] : features
+        let module = try ShaderModule.createBuiltinVariant(at: path, from: .adaModule, defines: defines)
         guard let vertex = module.getShader(for: .vertex), let fragment = module.getShader(for: .fragment) else {
             return nil
         }
-        let trace = device.createRenderPipeline(
+        return device.createRenderPipeline(
             from: .init(
                 vertex: vertex,
                 fragment: fragment,
@@ -34,7 +43,6 @@ struct PathTracing3DCachePipelines: Sendable {
                 colorAttachments: [.init(format: .rgba_16f)]
             )
         )
-        return Self(trace: trace, update: update)
     }
 }
 
@@ -149,7 +157,7 @@ extension PathTracing3DViews {
             entry.status.radianceCacheFallback = "The radiance cache needs Vulkan ray queries, a G-buffer first hit, and at least three surface interactions"
             return nil
         }
-        guard let pipelines = readyCachePipelines(device),
+        guard let pipelines = readyCachePipelines(device, opaque: constants.counts.x > 0 && !device.usesSAGAMetal),
               let pass = command.beginComputePass(.init(label: "Path tracing radiance cache"))
         else {
             entry.radianceCache = nil

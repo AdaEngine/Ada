@@ -100,8 +100,8 @@ public struct GlobalIlluminationDebug3DRenderNode: RenderNode {
                 output: output,
                 command: command
             )
-            if notifiesCompletion, !overlays.hasOverlay, let drawable = target.outputTexture, drawable === output {
-                command.addCompletedHandler { [drawable] in drawable.notifyRenderCompleted() }
+            if notifiesCompletion, !overlays.hasOverlay {
+                target.scheduleColorOutputCompletion(for: output, on: command)
             }
             submitted = command
         }

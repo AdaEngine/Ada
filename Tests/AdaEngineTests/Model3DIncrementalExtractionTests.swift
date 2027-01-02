@@ -80,6 +80,67 @@ struct Model3DIncrementalExtractionTests {
         #expect(lists.preparedPassCount == warm + 1)
     }
 
+    @Test("Static placements reuse the visible batch until a placement or parent moves")
+    func staticPlacements() async throws {
+        let (app, render) = try await makeApp()
+        let mesh = cube(), material = PBRMaterial()
+        let first = Mesh3DInstance(id: 1, transform: Transform3D(translation: [-1, 0, 0]))
+        let second = Mesh3DInstance(id: 2, transform: Transform3D(translation: [1, 0, 0]))
+        let parent = app.main.spawn {
+            Mesh3DInstancesComponent(mesh: mesh, materials: [material], instances: [first, second])
+            GlobalTransform(matrix: Transform3D(translation: [0, 0, 5]))
+        }
+        let ordinary = app.main.spawn {
+            Mesh3DComponent(mesh: mesh, materials: [material])
+            GlobalTransform(matrix: Transform3D(translation: [0, 2, 5]))
+        }
+        let device = unsafe RenderEngine.shared.renderDevice
+        let view = app.main.spawn().id
+        let projection = Transform3D.orthographic(left: -10, right: 10, top: 10, bottom: -10, zNear: 0.1, zFar: 100)
+        var lists = VisibleMesh3DLists(), materials = PBR3DUniforms()
+        func frame() async throws -> Int {
+            await render.runScheduler(.extract)
+            materials.beginFrame()
+            lists.prepareMain(
+                sources: try #require(render.getResource(ExtractedMesh3DSources.self)),
+                view: view,
+                viewMatrix: .identity,
+                projection: projection,
+                cullingProjection: projection,
+                settings: MeshVisibilitySettings3D(),
+                device: device,
+                materials: &materials
+            )
+            return lists.count(view: view, pass: -1).visibleMeshes
+        }
+
+        _ = try await frame()
+        let visible = try await frame()
+        #expect(visible == 3)
+        let warm = lists.preparedPassCount
+        let buffer = try #require(lists.buffers(view: view, pass: -1).instances?.buffer)
+        _ = try await frame()
+        #expect(lists.preparedPassCount == warm, "Static placements rebuilt their draw list")
+        #expect(lists.buffers(view: view, pass: -1).instances?.buffer === buffer)
+
+        // The camera skips both the edit and the frame that settles the previous placements.
+        let moved = Mesh3DInstance(id: 2, transform: Transform3D(translation: [50, 0, 0]))
+        parent.components[Mesh3DInstancesComponent.self] = Mesh3DInstancesComponent(
+            mesh: mesh, materials: [material], instances: [first, moved]
+        )
+        await render.runScheduler(.extract)
+        await render.runScheduler(.extract)
+        let afterEdit = try await frame()
+        #expect(afterEdit == 2)
+        #expect(lists.preparedPassCount > warm)
+        ordinary.components[GlobalTransform.self] = GlobalTransform(matrix: Transform3D(translation: [40, 0, 5]))
+        let afterMotion = try await frame()
+        #expect(afterMotion == 1)
+        parent.components[GlobalTransform.self] = GlobalTransform(matrix: Transform3D(translation: [30, 0, 5]))
+        let afterParent = try await frame()
+        #expect(afterParent == 0)
+    }
+
     @Test("An unchanged main pass reuses batches, including after skipping a camera frame")
     func stableVisibility() async throws {
         let (app, render) = try await makeApp()
