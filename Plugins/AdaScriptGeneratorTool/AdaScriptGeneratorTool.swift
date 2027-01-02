@@ -138,7 +138,9 @@ struct AdaScriptGeneratorTool {
         let requiresPlatform = selection.requiresTargetPlatform
         guard hasDestination || !requiresPlatform else { throw GeneratorError.missingDestination }
         try AdaScriptModuleGraph(selection: selection).validateImports()
-        let compilerSources = selection.sources
+        let compilerSources = try AdaScriptContractReport.prepare(
+            selection.sources, mode: project?.build.adaScriptContracts ?? .auto, context: context
+        )
         let contracts = try librariesRoot.map { try AdaScriptSwiftProtocol.contracts(at: $0) } ?? [.noise2D]
         let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: compilerSources, contracts: contracts)
         guard interfaces.diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: interfaces.diagnostics) }

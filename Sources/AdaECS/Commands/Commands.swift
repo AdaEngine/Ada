@@ -100,7 +100,11 @@ extension Commands: SystemParameter {
 
 extension Commands {
     public func append(_ commands: Commands) {
-        self.queue.commands.append(contentsOf: commands.queue.commands)
+        // The source is a finished, private batch. Other systems may still
+        // submit commands to the shared destination.
+        queue.lock.withLock {
+            queue.commands.append(contentsOf: commands.queue.commands)
+        }
     }
 
     @discardableResult

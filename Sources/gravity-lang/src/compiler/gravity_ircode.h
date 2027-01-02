@@ -51,6 +51,7 @@ typedef struct {
         int64_t     n;  //    tag is INT_TAG
     };
     uint32_t    lineno;     //  debug info
+    const char *site;       // borrowed from the postfix AST until bytecode emission
 } inst_t;
 
 typedef struct ircode_t ircode_t;

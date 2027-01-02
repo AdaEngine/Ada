@@ -20,6 +20,7 @@ final class AnnotatedGravitySystemContext: @unchecked Sendable, AdaScriptNonSend
 
 final class AnnotatedGravityRuntimeDelegate: GravityVirtualMachineDelegate, @unchecked Sendable {
     private(set) var errors: [String] = []
+    var lifetimeContext: String?
     private let pathsByFileID: [UInt32: String]
     private let sourcesByPath: [String: ResolvedGravityScriptModule.Source]
 
@@ -53,6 +54,7 @@ final class AnnotatedGravityRuntimeDelegate: GravityVirtualMachineDelegate, @unc
         errorType _: error_type_t,
         errorDescription: error_desc_t
     ) {
+        let message = lifetimeContext.map { "\($0): \(message)" } ?? message
         if let path = pathsByFileID[errorDescription.fileid] {
             append("\(path):\(errorDescription.lineno):\(errorDescription.colno): \(message)")
         } else {

@@ -18,15 +18,33 @@ static inline void *gravity_aot_allocate(gravity_aot_context *c, size_t size) {
     if (!p) gravity_aot_error(c, GRAVITY_AOT_MEMORY);
     return p;
 }
+/* Swift interface adapters represent Vector2 and Vector3 as numeric lists.
+ * The typed compiler emits a parameter check even on an interface method. */
+static inline int gravity_aot_vector_matches(const gravity_aot_list *list, const char *type) {
+    uint32_t width=!gravity_aot_text_compare(type,"Vector2")?2u:!gravity_aot_text_compare(type,"Vector3")?3u:0u;
+    if (!width || !list || list->count!=width || !list->items) return 0;
+    for (uint32_t i=0;i<width;++i) {
+        uint32_t kind=list->items[i].kind;
+        if (kind!=GRAVITY_AOT_INT && kind!=GRAVITY_AOT_FLOAT) return 0;
+    }
+    return 1;
+}
 static inline int gravity_aot_matches(gravity_aot_context *c, gravity_aot_value v, const char *type) {
     if (!gravity_aot_valid(c,v)) return 0;
+    if (v.kind==GRAVITY_AOT_REGION) {
+        gl_node *node=gravity_aot_resolve(c,v);
+        if (node && gl_name_equal(node->layout?node->layout:"List",type)) return 1;
+        gravity_aot_error(c,GRAVITY_AOT_TYPE);
+        return 0;
+    }
     int match=!gravity_aot_text_compare(type,"Int")?v.kind==GRAVITY_AOT_INT:!gravity_aot_text_compare(type,"Bool")?v.kind==GRAVITY_AOT_BOOL:
         !gravity_aot_text_compare(type,"Float")?v.kind==GRAVITY_AOT_FLOAT:!gravity_aot_text_compare(type,"String")?v.kind==GRAVITY_AOT_STRING:
         !gravity_aot_text_compare(type,"List")?v.kind==GRAVITY_AOT_LIST:
+        v.kind==GRAVITY_AOT_LIST?gravity_aot_vector_matches(v.list,type):
         v.kind==GRAVITY_AOT_HOST || (v.kind==GRAVITY_AOT_OBJECT && v.object && !gravity_aot_text_compare(type,v.object->type->declaration->name));
     if (!match) gravity_aot_error(c,GRAVITY_AOT_TYPE); return match;
 }
-static inline gravity_aot_value gravity_aot_copy(gravity_aot_context *c, gravity_aot_value v);
+GRAVITY_AOT_INLINE gravity_aot_value gravity_aot_copy(gravity_aot_context *c, gravity_aot_value v);
 static inline gravity_aot_value gravity_aot_new(gravity_aot_context *c, const gravity_aot_class *type) {
     gravity_aot_value v = gravity_aot_null();
     if (!type || !gravity_aot_tick(c)) return v;
@@ -47,7 +65,7 @@ static inline gravity_aot_value gravity_aot_new(gravity_aot_context *c, const gr
     }
     return v;
 }
-static inline gravity_aot_value gravity_aot_copy(gravity_aot_context *c, gravity_aot_value v) {
+static inline gravity_aot_value gravity_aot_copy_reference(gravity_aot_context *c, gravity_aot_value v) {
     if (!gravity_aot_valid(c, v)) return gravity_aot_null();
     if (v.kind == GRAVITY_AOT_OBJECT && v.object && v.object->type->is_struct) {
         const gravity_aot_class *type=v.object->type;
@@ -65,6 +83,10 @@ static inline gravity_aot_value gravity_aot_copy(gravity_aot_context *c, gravity
     }
     return v;
 }
+GRAVITY_AOT_INLINE gravity_aot_value gravity_aot_copy(gravity_aot_context *c,gravity_aot_value v) {
+    if (v.kind<=GRAVITY_AOT_STRING) return c->error?gravity_aot_null():v;
+    return gravity_aot_copy_reference(c,v);
+}
 /* Compiled self-field accesses use a resolved slot, avoiding name lookup. */
 static inline gravity_aot_value gravity_aot_field_get(gravity_aot_context *c, gravity_aot_value receiver, uint32_t slot) {
     if (!gravity_aot_valid(c,receiver)) return gravity_aot_null();
@@ -74,7 +96,7 @@ static inline gravity_aot_value gravity_aot_field_get(gravity_aot_context *c, gr
     return receiver.object->fields[slot];
 }
 static inline int gravity_aot_field_set(gravity_aot_context *c, gravity_aot_value receiver, uint32_t slot, gravity_aot_value value) {
-    if (!gravity_aot_valid(c,receiver) || !gravity_aot_valid(c,value)) return 0;
+    if (!gravity_aot_valid(c,receiver) || !gravity_aot_storable(c,value)) return 0;
     if (receiver.kind!=GRAVITY_AOT_OBJECT || !receiver.object || slot>=receiver.object->type->field_count || receiver.object->type->fields[slot].readonly) {
         gravity_aot_error(c,GRAVITY_AOT_FIELD); return 0;
     }
@@ -82,6 +104,7 @@ static inline int gravity_aot_field_set(gravity_aot_context *c, gravity_aot_valu
 }
 static inline gravity_aot_value gravity_aot_get(gravity_aot_context *c, gravity_aot_value receiver, const char *name) {
     gravity_aot_value result = gravity_aot_null();
+    if (receiver.kind==GRAVITY_AOT_REGION) return gravity_aot_lifetime_read(c,receiver,name,0);
     if (!gravity_aot_valid(c, receiver)) return result;
     if (receiver.kind == GRAVITY_AOT_OBJECT && receiver.object) {
         const gravity_aot_class *t = receiver.object->type;
@@ -98,7 +121,8 @@ static inline gravity_aot_value gravity_aot_get(gravity_aot_context *c, gravity_
     return result;
 }
 static inline int gravity_aot_set(gravity_aot_context *c, gravity_aot_value receiver, const char *name, gravity_aot_value value) {
-    if (!gravity_aot_valid(c,receiver) || !gravity_aot_valid(c,value)) return 0;
+    if (receiver.kind==GRAVITY_AOT_REGION) return gravity_aot_lifetime_write(c,receiver,name,0,value);
+    if (!gravity_aot_valid(c,receiver) || !gravity_aot_storable(c,value)) return 0;
     if (receiver.kind == GRAVITY_AOT_OBJECT && receiver.object) {
         const gravity_aot_class *t = receiver.object->type;
         for (uint32_t i=0; i<t->field_count; ++i) if (!gravity_aot_text_compare(name,t->fields[i].declaration->name)) {
@@ -111,13 +135,48 @@ static inline int gravity_aot_set(gravity_aot_context *c, gravity_aot_value rece
     } else gravity_aot_error(c, GRAVITY_AOT_FIELD);
     return !c->error;
 }
+/* The descriptor stays in the ordinary module heap so all local aliases
+ * observe a successful grow. Regional lists use their original region. */
+static inline gravity_aot_value gravity_aot_list_method(gravity_aot_context *c, gravity_aot_list *list,
+                                                        const char *name, const gravity_aot_value *args, uint32_t count) {
+    if (count==1 && !gravity_aot_text_compare(name,"push")) {
+        gravity_aot_value item=gravity_aot_copy(c,args[0]);
+        if (c->error) return gravity_aot_null();
+        if (list->count==list->capacity) {
+            uint32_t capacity=list->capacity ? list->capacity*2u : 4u;
+            if (capacity<=list->capacity || (size_t)capacity>SIZE_MAX/sizeof(gravity_aot_value)) {
+                gravity_aot_error(c,GRAVITY_AOT_MEMORY);
+                return gravity_aot_null();
+            }
+            gravity_aot_value *items=(gravity_aot_value *)gravity_aot_allocate(c,(size_t)capacity*sizeof(*items));
+            if (!items) return gravity_aot_null();
+            for (uint32_t i=0;i<list->count;++i) items[i]=list->items[i];
+            list->items=items;
+            list->capacity=capacity;
+        }
+        list->items[list->count++]=item;
+        return gravity_aot_int(list->count);
+    }
+    if (!count && !gravity_aot_text_compare(name,"pop")) {
+        if (list->count) return list->items[--list->count];
+        gravity_aot_error(c,GRAVITY_AOT_FIELD);
+    } else gravity_aot_error(c,GRAVITY_AOT_METHOD);
+    return gravity_aot_null();
+}
 static inline gravity_aot_value gravity_aot_call(gravity_aot_context *c, gravity_aot_value receiver,
                                                 const char *name, const gravity_aot_value *args, uint32_t count) {
     gravity_aot_value result = gravity_aot_null();
     if (!gravity_aot_valid(c,receiver)) return result;
     if (count && !args) { gravity_aot_error(c,GRAVITY_AOT_ARITY); return result; }
-    for (uint32_t i=0; i<count; ++i) if (!gravity_aot_valid(c,args[i])) return result;
+    if (receiver.kind==GRAVITY_AOT_REGION) return gravity_aot_lifetime_method(c,receiver,name,args,count);
+    for (uint32_t i=0; i<count; ++i) {
+        if (receiver.kind!=GRAVITY_AOT_OBJECT && !gravity_aot_storable(c,args[i])) return result;
+        if (args[i].kind == GRAVITY_AOT_CALLBACK && receiver.kind == GRAVITY_AOT_OBJECT) {
+            if (!gravity_aot_find_callback(c, args[i])) return result;
+        } else if (!gravity_aot_valid(c,args[i])) return result;
+    }
     if (receiver.kind == GRAVITY_AOT_TASK) return gravity_aot_task_call(c,receiver,name,args,count);
+    if (receiver.kind == GRAVITY_AOT_LIST && receiver.list) return gravity_aot_list_method(c,receiver.list,name,args,count);
     if (receiver.kind == GRAVITY_AOT_OBJECT && receiver.object) {
         const gravity_aot_class *t = receiver.object->type;
         for (uint32_t i=0; i<t->method_count; ++i) if (!gravity_aot_text_compare(name,t->methods[i].name))
@@ -144,9 +203,10 @@ static inline gravity_aot_value gravity_aot_list_new(gravity_aot_context *c, con
     if ((size_t)count > (SIZE_MAX-sizeof(gravity_aot_list))/sizeof(gravity_aot_value)) {
         gravity_aot_error(c, GRAVITY_AOT_MEMORY); return v;
     }
+    for (uint32_t i=0; i<count; ++i) if (!gravity_aot_storable(c,items[i])) return v;
     gravity_aot_list *list = (gravity_aot_list *)gravity_aot_allocate(c,sizeof(*list)+count*sizeof(gravity_aot_value));
     if (!list) return v;
-    list->count=count; list->items=(gravity_aot_value *)(list+1);
+    list->capacity=list->count=count; list->items=(gravity_aot_value *)(list+1);
     for (uint32_t i=0; i<count; ++i) list->items[i]=gravity_aot_copy(c,items[i]);
     v.kind=GRAVITY_AOT_LIST; v.list=list; return v;
 }
@@ -182,6 +242,13 @@ static inline int gravity_aot_try_query(gravity_aot_context *c, gravity_aot_valu
 
 static inline int gravity_aot_next(gravity_aot_context *c, gravity_aot_value iterable, uint64_t *state, gravity_aot_value *value) {
     if (!gravity_aot_valid(c,iterable)) return -1;
+    if (iterable.kind==GRAVITY_AOT_REGION) {
+        gl_node *node=gravity_aot_resolve(c,iterable);
+        if (!node || node->layout) { gravity_aot_error(c,GRAVITY_AOT_TYPE); return -1; }
+        if (*state>=node->count) return 0;
+        *value=gravity_aot_unpack(node->items[(*state)++]);
+        return 1;
+    }
     if (iterable.kind == GRAVITY_AOT_LIST) {
         if (*state >= iterable.list->count) return 0;
         *value=iterable.list->items[(*state)++]; return 1;
@@ -202,13 +269,17 @@ static inline int gravity_aot_next(gravity_aot_context *c, gravity_aot_value ite
     gravity_aot_error(c,GRAVITY_AOT_TYPE); return -1;
 }
 static inline gravity_aot_value gravity_aot_index_get(gravity_aot_context *c, gravity_aot_value v, gravity_aot_value index) {
+    if (v.kind==GRAVITY_AOT_REGION && index.kind==GRAVITY_AOT_INT)
+        return gravity_aot_lifetime_read(c,v,NULL,index.integer);
     if (!gravity_aot_valid(c,v)) return gravity_aot_null();
     if (v.kind==GRAVITY_AOT_LIST && index.kind==GRAVITY_AOT_INT && index.integer>=0 &&
         (uint64_t)index.integer<v.list->count) return v.list->items[index.integer];
     gravity_aot_error(c,GRAVITY_AOT_FIELD); return gravity_aot_null();
 }
 static inline int gravity_aot_index_set(gravity_aot_context *c, gravity_aot_value v, gravity_aot_value index, gravity_aot_value value) {
-    if (!gravity_aot_valid(c,v)) return 0;
+    if (v.kind==GRAVITY_AOT_REGION && index.kind==GRAVITY_AOT_INT)
+        return gravity_aot_lifetime_write(c,v,NULL,index.integer,value);
+    if (!gravity_aot_valid(c,v) || !gravity_aot_storable(c,value)) return 0;
     if (v.kind==GRAVITY_AOT_LIST && index.kind==GRAVITY_AOT_INT && index.integer>=0 &&
         (uint64_t)index.integer<v.list->count) {
         v.list->items[index.integer]=gravity_aot_copy(c,value); return !c->error;

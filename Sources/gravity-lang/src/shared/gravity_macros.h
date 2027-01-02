@@ -76,6 +76,7 @@
 #define VALUE_ISA_CLOSURE(v)                (v.isa == gravity_class_closure)
 #define VALUE_ISA_FIBER(v)                  (v.isa == gravity_class_fiber)
 #define VALUE_ISA_CLASS(v)                  (v.isa == gravity_class_class)
+#define VALUE_ISA_LIFETIME(v)               ((v).isa == gravity_class_lifetime)
 #define VALUE_ISA_STRING(v)                 (v.isa == gravity_class_string)
 #define VALUE_ISA_INT(v)                    (v.isa == gravity_class_int)
 #define VALUE_ISA_FLOAT(v)                  (v.isa == gravity_class_float)

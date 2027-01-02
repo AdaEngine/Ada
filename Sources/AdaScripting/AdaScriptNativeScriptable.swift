@@ -5,7 +5,7 @@ import AdaInput
 import AdaScriptCompilerCore
 import AdaUtils
 import Foundation
-import GravityAOT
+@_spi(Scripting) import GravityAOT
 
 private enum NativeObjectBinding: Sendable {
     case component(String, ComponentId, [String: ReflectedComponentField], Bool)
@@ -212,6 +212,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
     private let lock = NSRecursiveLock()
     private var payload: [String: ReflectedFieldValue]
     private var instance: NativeInstance?
+    private var quarantined = false
     private let asyncRuntime: NativeAsyncRuntime?
     required init() {
         definition = nil
@@ -242,7 +243,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
     @MainActor
     override func writeExportedField(_ name: String, value: ReflectedFieldValue) -> Bool {
         lock.withLock {
-            guard let current = payload[name], nativeFieldCompatible(current, value) else {
+            guard !quarantined, let current = payload[name], nativeFieldCompatible(current, value) else {
                 return false
             }
             do {
@@ -258,7 +259,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
     @MainActor
     override func uiActionArity(_ method: String) -> Int? {
         lock.withLock {
-            guard instance != nil, let definition,
+            guard !quarantined, instance != nil, let definition,
                 let handler = definition.type.methods.first(where: { $0.name == method && $0.attribute("uiAction") != nil }),
                 NativeUIActionSignature.isValid(handler) else { return nil }
             return handler.parameters.count
@@ -269,6 +270,7 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
     override func invokeUIAction(_ method: String, arguments: [String: ReflectedFieldValue], context: ScriptableObjectContext) throws {
         try lock.withLock {
             guard let instance, let definition, definition.recorder.isActive,
+                definition.recorder.lifetimes == nil || context.isCurrentInstallation,
                 let arity = uiActionArity(method) else { throw ScriptableObjectUIActionError.unavailable(method) }
             guard arguments.isEmpty == (arity == 0) else { throw ScriptableObjectUIActionError.invalidArguments(method) }
             let scope = NativeCallbackScope()
@@ -276,9 +278,12 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
             let values: [NativeValue] = arguments.isEmpty ? [] : [ReflectedFieldValue.object(arguments).nativeValue]
             let bindings = try definition.bind(context: context, scope: scope)
             do {
-                try definition.module.invoke(instance, method: method, arguments: values, bindings: bindings, globals: asyncRuntime?.globals ?? NativeConditions.game.globals)
+                try definition.recorder.lifetimes.withLifetime(in: context.scriptingWorld, phase: method) {
+                    _ = try definition.module.invoke(instance, method: method, arguments: values, bindings: bindings, globals: asyncRuntime?.globals ?? NativeConditions.game.globals)
+                }
                 refresh()
             } catch {
+                quarantineIfScoped(definition)
                 let line = definition.type.methods.first(where: { $0.name == method })?.line ?? 0
                 throw AdaScriptError.compilation(["Line \(line): '\(definition.type.name).\(method)': \(error)"])
             }
@@ -299,12 +304,16 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
         uiGeneration &+= 1
         call("destroy", context: context)
         asyncRuntime?.cancelAll()
-        lock.withLock { instance = nil }
+        lock.withLock {
+            if let instance { definition?.recorder.lifetimes?.drop(instance: instance.lifetimeSlotKey) }
+            instance = nil
+        }
     }
     @MainActor
     private func call(_ method: String, context: ScriptableObjectContext, events: [NativeValue]? = nil) {
         lock.withLock {
-            guard let definition, definition.recorder.isActive || method == "destroy" else {
+            guard !quarantined, let definition, definition.recorder.isActive || method == "destroy",
+                definition.recorder.lifetimes == nil || (definition.recorder.isActive && context.isCurrentInstallation) else {
                 return
             }
             let scope = NativeCallbackScope()
@@ -335,25 +344,39 @@ private final class NativeScriptableObject: ScriptableObject, @unchecked Sendabl
                     "__adaAssets": .host(assets),
                     "__adaComponentFactory": .host(NativeComponentFactory(scope: scope, components: definition.components))
                 ]) { _, host in host }
-                if method == "update" {
-                    asyncRuntime?.advance(deltaTime: Double(context.deltaTime))
-                    asyncRuntime?.resume(receiver: instance, bindings: bindings, globals: globals, recorder: definition.recorder)
+                try definition.recorder.lifetimes.withLifetime(in: world, phase: method) {
+                    try asyncRuntime?.bind(to: world.simulationLifetime)
+                    if method == "update" {
+                        asyncRuntime?.advance(deltaTime: Double(context.deltaTime))
+                        asyncRuntime?.resume(receiver: instance, bindings: bindings, globals: globals, recorder: definition.recorder)
+                    }
+                    guard definition.type.methods.contains(where: { $0.name == method }) else {
+                        refresh()
+                        return
+                    }
+                    let value = try definition.module.invoke(
+                        instance,
+                        method: method,
+                        arguments: args,
+                        bindings: bindings,
+                        globals: globals
+                    )
+                    try asyncRuntime?.adopt(value)
+                    worldHost.commit()
                 }
-                guard definition.type.methods.contains(where: { $0.name == method }) else {
-                    refresh()
-                    return
-                }
-                let value = try definition.module.invoke(
-                    instance,
-                    method: method,
-                    arguments: args,
-                    bindings: bindings,
-                    globals: globals
-                )
-                try asyncRuntime?.adopt(value)
                 refresh()
-            } catch { definition.recorder.append("Native scriptable '\(definition.identifier)' \(method) failed: \(error)") }
+            } catch {
+                quarantineIfScoped(definition)
+                let detail = definition.recorder.message(for: error)
+                definition.recorder.append("Native scriptable '\(definition.identifier)' \(method) in \(context.scriptingWorld.name ?? "world") failed: \(detail)")
+            }
         }
+    }
+    @MainActor
+    private func quarantineIfScoped(_ definition: NativeObjectDefinition) {
+        guard definition.recorder.lifetimes != nil else { return }
+        quarantined = true
+        asyncRuntime?.cancelAll()
     }
     private func refresh() {
         guard let instance, let definition else {

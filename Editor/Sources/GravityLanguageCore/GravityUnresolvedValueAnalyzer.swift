@@ -131,10 +131,9 @@ enum GravityUnresolvedValueAnalyzer {
         braceEnds: [Int: Int],
         into scoped: inout [ScopedName]
     ) {
-        guard functionIndex + 2 < tokens.count, tokens[functionIndex + 2].text == "(" else {
-            return
-        }
-        let open = functionIndex + 2
+        guard functionIndex + 1 < tokens.count else { return }
+        let open = functionIndex + (tokens[functionIndex + 1].text == "(" ? 1 : 2)
+        guard open < tokens.count, tokens[open].text == "(" else { return }
         var depth = 1
         var expectsName = true
         var names: [String] = []

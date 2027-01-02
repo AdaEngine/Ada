@@ -12,6 +12,25 @@ public struct ScriptableObjectContext: Sendable {
     private let entity: Entity
     private let world: World
 
+    /// A delayed detach still belongs to the installation in which its
+    /// attachment was last observed, even if a replacement is already live.
+    package struct Owner: Sendable {
+        let session: WorldLifetime
+        let scene: SceneNavigator.Installation?
+
+        init(world: World) {
+            session = world.simulationLifetime
+            scene = world.getResource(SceneNavigator.self)?.currentInstallation
+        }
+    }
+
+    package let owner: Owner
+    package var isCurrentInstallation: Bool {
+        owner.session === world.simulationLifetime && owner.session.isActive &&
+            owner.scene === world.getResource(SceneNavigator.self)?.currentInstallation &&
+            owner.scene?.isActive != false
+    }
+
     @_spi(Scripting)
     public var scriptingCommands: Commands { commands }
 
@@ -26,8 +45,10 @@ public struct ScriptableObjectContext: Sendable {
         world: World,
         commands: Commands,
         input: Input,
-        deltaTime: AdaUtils.TimeInterval
+        deltaTime: AdaUtils.TimeInterval,
+        owner: Owner? = nil
     ) {
+        self.owner = owner ?? Owner(world: world)
         self.commands = commands
         self.deltaTime = deltaTime
         self.entity = entity

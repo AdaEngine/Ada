@@ -235,6 +235,7 @@ extern gravity_class_t *gravity_class_list;
 extern gravity_class_t *gravity_class_map;
 extern gravity_class_t *gravity_class_module;
 extern gravity_class_t *gravity_class_range;
+extern gravity_class_t *gravity_class_lifetime;
 extern gravity_class_t *gravity_class_upvalue;
 
 typedef marray_t(gravity_value_t)        gravity_value_r;   // array of values
@@ -272,6 +273,13 @@ typedef struct gravity_gc_s {
     gravity_object_t        *next;          // to track next object in the linked list
 } gravity_gc_t;
 
+// Sparse source notes survive release builds without changing instruction dispatch.
+typedef struct gravity_lifetime_site_s {
+    struct gravity_lifetime_site_s *next;
+    uint32_t instruction;
+    char *text;
+} gravity_lifetime_site_t;
+
 typedef struct {
     gravity_class_t         *isa;           // to be an object
     gravity_gc_t            gc;             // to be collectable by the garbage collector
@@ -292,6 +300,7 @@ typedef struct {
             uint32_t        ninsts;         // number of instructions in the bytecode
             uint32_t        *bytecode;      // bytecode as array of 32bit values
             uint32_t        *lineno;        // debug: line number <-> current instruction relation
+            gravity_lifetime_site_t *sites;  // original source spans for checked operations
             float           purity;         // experimental value
             bool            useargs;        // flag set by the compiler to optimize the creation of the arguments array only if needed
         };
@@ -310,7 +319,7 @@ typedef struct {
 typedef struct upvalue_s {
     gravity_class_t         *isa;           // to be an object
     gravity_gc_t            gc;             // to be collectable by the garbage collector
-    
+
     gravity_value_t         *value;         // ptr to open value on the stack or to closed value on this struct
     gravity_value_t         closed;         // copy of the value once has been closed
     struct upvalue_s        *next;          // ptr to the next open upvalue
@@ -359,7 +368,7 @@ typedef enum {
     FIBER_RUNNING = 3,
     FIBER_TRYING = 4
 } gravity_fiber_status;
-    
+
 // Fiber is the core executable model
 typedef struct fiber_s {
     gravity_class_t         *isa;           // to be an object
@@ -379,7 +388,7 @@ typedef struct fiber_s {
     bool                    trying;         // set when the try flag is set by the user
     struct fiber_s          *caller;        // optional caller fiber
     gravity_value_t         result;         // end result of the fiber
-    
+
     gravity_fiber_status    status;         // Fiber status (see enum)
     nanotime_t              lasttime;       // last time Fiber has been called
     gravity_float_t         timewait;       // used in yieldTime

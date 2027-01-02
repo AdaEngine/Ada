@@ -32,6 +32,13 @@ static inline gravity_aot_value gravity_aot_task_new(gravity_aot_context *c,
  * values nested in ordinary objects/lists. Ancestor identity breaks cycles. */
 static inline int gravity_aot_suspend_value(gravity_aot_context *c,gravity_aot_value value,void **path,uint32_t depth) {
     if (!gravity_aot_tick(c)) return 0;
+    /* A resumption can leave dead host temporaries in its register array.
+     * Walking the graph is not a host access. Validate their generation on
+     * use, while forbidding borrowed callbacks and regions at any depth. */
+    if (value.kind==GRAVITY_AOT_REGION || value.kind==GRAVITY_AOT_CALLBACK) {
+        gravity_aot_error(c,GRAVITY_AOT_TYPE);
+        return 0;
+    }
     if (value.kind!=GRAVITY_AOT_OBJECT && value.kind!=GRAVITY_AOT_LIST) return 1;
     if (depth>=64) { gravity_aot_error(c,GRAVITY_AOT_LIMIT); return 0; }
     for (uint32_t i=0;i<depth;++i) if (path[i]==value.handle) return 1;
@@ -47,6 +54,16 @@ static inline int gravity_aot_suspend_value(gravity_aot_context *c,gravity_aot_v
         for (uint32_t i=0;i<value.list->count;++i) if (!gravity_aot_suspend_value(c,value.list->items[i],path,depth+1)) return 0;
     }
     return 1;
+}
+/* The compiler rejects live loans at suspension. Temporaries used by already
+ * completed calls can still occupy coroutine registers. Retire those tokens
+ * before detaching the stack, preserving ordinary scalar locals and results. */
+static inline void gravity_aot_task_end_call(gravity_aot_task *task) {
+    for (uint32_t i=0;i<task->value_count;++i) {
+        uint32_t kind=task->values[i].kind;
+        if (kind==GRAVITY_AOT_CALLBACK || kind==GRAVITY_AOT_REGION)
+            task->values[i]=gravity_aot_null();
+    }
 }
 static inline int gravity_aot_task_suspend(gravity_aot_context *c,gravity_aot_task *task) {
     void *path[64];
@@ -104,6 +121,7 @@ static inline gravity_aot_value gravity_aot_task_call(gravity_aot_context *c, gr
     gravity_aot_task *task=value.task;
     if (!task) { gravity_aot_error(c,GRAVITY_AOT_TYPE); return gravity_aot_null(); }
     if (!gravity_aot_text_compare(name,"complete") && count==1 && !task->resume) {
+        if (!gravity_aot_storable(c,args[0])) return gravity_aot_null();
         if (task->state<GA_TASK_COMPLETE) { task->result=gravity_aot_copy(c,args[0]); task->state=GA_TASK_COMPLETE; }
         return gravity_aot_null();
     }

@@ -43,6 +43,7 @@ public struct AdaScriptDraftPresentation: Sendable {
                 || schema.fields.contains { $0.name == symbol || schema.name + "." + $0.name == symbol }
         }
         let functions = facts.functions.filter { $0.name == symbol && $0.visibility == .public }.map { function in
+            if let signature = function.lifetimeSignature { return signature }
             let parameters = function.parameters.map { $0.name + ": " + ($0.declaredType?.displayName ?? "unknown") }
             return function.name + "(" + parameters.joined(separator: ", ") + ") -> " + (function.returnType?.displayName ?? "unknown")
         }

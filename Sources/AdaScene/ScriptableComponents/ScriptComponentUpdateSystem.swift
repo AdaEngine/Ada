@@ -61,7 +61,8 @@ public struct ScriptComponentUpdateSystem {
                     world: context.world,
                     commands: commands,
                     input: input,
-                    deltaTime: 0
+                    deltaTime: 0,
+                    owner: active.owner
                 )
             )
         }
@@ -84,9 +85,8 @@ public struct ScriptComponentUpdateSystem {
             return
         }
         seen.insert(identity)
-        activeScripts[identity] = ActiveScript(object: script, entity: entity)
-
         let updateContext = makeContext(entity: entity, world: world, deltaTime: time.deltaTime)
+        activeScripts[identity] = ActiveScript(object: script, entity: entity, owner: updateContext.owner)
         script.runReadyIfNeeded(context: updateContext)
         if !input.eventsPool.isEmpty {
             script.event(input.eventsPool, context: updateContext)
@@ -121,4 +121,5 @@ public struct ScriptComponentUpdateSystem {
 private struct ActiveScript: @unchecked Sendable {
     let object: ScriptableObject
     let entity: Entity
+    let owner: ScriptableObjectContext.Owner
 }

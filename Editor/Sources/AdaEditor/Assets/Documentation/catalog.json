@@ -2124,7 +2124,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• Borrow data and reuse storage across a frame or scene\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -2150,6 +2150,10 @@
           {
             "title": "AdaScript Annotation Reference",
             "destination": "AdaScriptAnnotations"
+          },
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
           },
           {
             "title": "AdaScript Libraries",
@@ -2503,13 +2507,13 @@
       },
       {
         "kind": "text",
-        "text": "In Project Settings, open Type Checking and choose **AdaScript contracts**. You can also set\n`build.adaScriptContracts` in `.ada/project.json`. This setting is independent of strict typing.",
+        "text": "For preconditions, postconditions, purity and allocation checks, open Type Checking in Project Settings\nand choose **AdaScript contracts**. You can also set\n`build.adaScriptContracts` in `.ada/project.json`. This setting is independent of strict typing.",
         "level": 0,
         "links": []
       },
       {
         "kind": "text",
-        "text": "| Setting | Which files are checked | What the agent writes |\n| --- | --- | --- |\n| Auto (`auto`, the default) | Files starting with `@contracts`, optionally alongside `@strict` | Adds the marker to new rule files and their new callers |\n| Whole project (`project`) | Every project source | Writes conditions without a redundant marker |\n| Off (`off`) | None, even with a file marker | Preserves prior annotations and adds none |",
+        "text": "| Setting | Which files are checked | What the agent writes |\n| --- | --- | --- |\n| Auto (`auto`, the default) | Files starting with `@contracts`, optionally alongside `@strict` | Adds the marker to new rule files and their new callers |\n| Whole project (`project`) | Every project source | Writes conditions without a redundant marker |\n| Off (`off`) | No optional checks, even with a file marker | Preserves prior annotations and adds none |",
         "level": 0,
         "links": []
       },
@@ -2539,6 +2543,23 @@
           {
             "title": "AdaScript Annotation Reference",
             "destination": "AdaScriptAnnotations"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Lifetime contracts",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `data: @borrow DamageBuffer` to read a buffer or `read: @noescape () -> Int` to\ncall a calculation synchronously. A class or variable marked `@frame` or `@scene` selects\nthe storage lifetime of fresh data. These rules apply in every project mode, including Off.\nSee Borrow data and reuse storage across a frame or scene for a damage counter shared across physics steps.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
           }
         ]
       },
@@ -3248,9 +3269,14 @@
       },
       {
         "kind": "text",
-        "text": "A query row and its component views are borrowed. Do not retain them after the\nloop or system update returns. Structural changes must use deferred commands.",
+        "text": "A query row and its component views expire on the next advance or exit from that\niteration. Copy scalar fields before queuing work. A helper can take a component\nas a read-only `@borrow` parameter. A frame ends after the outer simulation run,\nincluding all fixed steps. Its longer lifetime cannot extend a row. See\nBorrow data and reuse storage across a frame or scene. Structural changes must use deferred commands.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -3493,6 +3519,17 @@
         "text": "Performance model",
         "level": 2,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Borrow data and reuse storage across a frame or scene explains scoped storage, limit failures and\nhow to separate allocation cost from time spent in the garbage collector.\nCount region resets in the frame that performed the work. Compare the same\nvisits, results and tick sequence on each backend.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -15940,7 +15977,7 @@
       },
       {
         "kind": "text",
-        "text": "• `@requires(health >= 0)` describes a caller obligation. Use parameter names.\n• `@ensures(result <= health)` describes each normal return. Only postconditions can refer to `result`.\n• `@pure` rejects known external state changes and effects. Keep entity updates in the owning system.\n• `@noAlloc` checks script heap construction, including temporary lists in called helpers. It does not measure VM internals or garbage collection.",
+        "text": "• `@requires(health >= 0)` describes a caller obligation. Use parameter names.\n• `@ensures(result <= health)` describes each normal return. Only postconditions can refer to `result`.\n• `@pure` rejects known external state changes and effects. Keep entity updates in the owning system.\n• `@noAlloc` checks construction in ordinary and scoped storage, possible list growth and first access to a scoped slot. It follows calls to helpers. It does not measure VM internals or garbage collection.",
         "level": 0,
         "links": []
       },
@@ -15949,6 +15986,29 @@
         "text": "Repeat conditions to require all of them. Use integer and Boolean values, comparisons, Boolean operators\nand safe addition or subtraction. Calls inside a condition are unsupported. Unknown values, overflow and\nopaque helper effects can prevent verification. Read unverified warnings before relying on a rule.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Lifetime contracts",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Placement | Effect |\n| --- | --- |\n| `values: @borrow [Int]` | Read-only access for the current call. A reference reached through the list inherits the loan. |\n| `scale: @noescape (Int) -> Int` | Invoke a function synchronously without retaining it. |\n| `@frame class Hit` or `@frame var pair = [2, 3]` | Allocate fresh data for this world frame. |\n| `@scene class Score` or `@scene var totals = [0]` | Allocate data for the current scene installation. |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "These annotations take no arguments. Off keeps lifetime checking enabled.\nSee Borrow data and reuse storage across a frame or scene for placement rules and examples.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -17030,6 +17090,293 @@
     ]
   },
   {
+    "id": "AdaScriptLifetimeContracts",
+    "title": "Borrow data and reuse storage across a frame or scene",
+    "section": "AdaScript",
+    "source": "Sources/AdaScripting/AdaScripting.docc/AdaScriptLifetimeContracts.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Keep a hit buffer alive through every physics step, give a helper read-only access and carry just the total into the next scene update.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a lifetime",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use these contracts in AdaScript files compiled for the embedded Gravity VM or native AOT. Start with a world running the normal simulation schedules. Install a scene through `SceneNavigator` before accessing scene data. The standard schedulers open and close frames automatically.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| What you need | What to write | When access ends |\n| --- | --- | --- |\n| Read an existing buffer without retaining it | `data: @borrow DamageBuffer` | When the function returns, or earlier if the original access ends |\n| Run a calculation immediately | `read: @noescape () -> Int` | When the receiving function returns |\n| Share temporary data across fixed steps | `@frame var tickDamage = [0]` | At the end of one simulation frame in this world |\n| Keep a counter for the installed level | `@scene var level = LevelScore()` | When the host replaces or retires this installation |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The parameter attributes go **after the colon and before the type**. The storage attributes go before a class or a single initialized `var`. No project switch or file marker is required. Dynamic and strict projects enforce these rules even with **AdaScript contracts** set to **Off**. That setting still disables `@requires`, `@ensures`, `@pure` and `@noAlloc`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Ordinary script objects keep their existing storage policy. On the VM the garbage collector still runs. No explicit release call is necessary.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Lend a buffer to a calculation",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Call `score()` during a system update. The class marker places every new `DamageBuffer` and its nested list in the current frame. The local `hits` inherits that lifetime.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@contracts\n\n@frame\nclass DamageBuffer {\n    var values = [0, 0];\n}\n\nfunc total(data: @borrow DamageBuffer) -> Int {\n    return data.values[0] + data.values[1];\n}\n\nfunc twice(read: @noescape () -> Int) -> Int {\n    return read() + read();\n}\n\nfunc adjusted(data: @borrow DamageBuffer, scale: @noescape (Int) -> Int) -> Int {\n    return scale(total(data));\n}\n\nfunc score() -> Int {\n    var hits = DamageBuffer();\n    hits.values[0] = 2;\n    hits.values[1] = 3;\n    return twice(func() { return total(hits); });\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Each read adds 2 and 3. The callback runs twice, so `score()` returns **10**. With the same buffer, `adjusted(hits, func(n) { return n * 3; })` returns **15**. The parameter contracts apply only to the call. The owner can still update the original buffer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• A loan can refer to a class instance, a typed list such as `values: @borrow [Int]` or a component view. A local alias inherits read-only access, including fields and elements. You can forward it to another checked reader.\n• A callback can be a named synchronous free function, an inline `func` or a forwarded `@noescape` parameter. The receiver can call it zero or more times. Arguments are `Int`, `Float` or `Bool`. The result is one of those types or `Void`. A callback can update a captured local number or read a borrowed buffer. Storing or scheduling the callback is an error.\n• Use explicit types for every parameter and the result of a function or directly resolved method that declares either attribute. Keep the call synchronous.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Share fixed-step damage",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put these declarations in one gameplay module. Run `fixedUpdate` for each physics step and `postUpdate` once after those steps. The module variable `tickDamage` is shared within the frame. The local `pair` is fresh on each visit.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@frame var tickDamage = [0];\n\n@scene\nclass LevelScore {\n    var points = 0;\n}\n\n@scene var level = LevelScore();\n\n@system(scheduler: \"fixedUpdate\")\nclass CountHits {\n    func update(context) {\n        @frame var pair = [2, 3];\n        tickDamage[0] = tickDamage[0] + pair[0] + pair[1];\n    }\n}\n\n@system(scheduler: \"postUpdate\")\nclass ApplyHits {\n    func update(context) {\n        level.points = level.points + tickDamage[0];\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Read the two counters in `postUpdate` after `ApplyHits` runs. A frame with no physics still gets a new zeroed counter on first access.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| World frame | Fixed steps | Frame damage | Scene points |\n| --- | ---: | ---: | ---: |\n| 1 | 2 | 10 | 10 |\n| 2 | 0 | 0 | 10 |\n| 3 | 1 | 5 | 15 |\n| 4, load failed | 1 | 5 | 20 |\n| 5, replacement committed | 1 | 5 | 5 |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A top-level manual scheduler run counts as its own frame. Nested schedules in an outer run share one frame, including startup and all fixed steps. A paused world without a step opens none. Each world has its own counters.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A successful installation starts a new scene, even for the same path or a scene created by a factory. A pending, failed or superseded request leaves the current scene intact. A replacement during an open frame preserves frame data until that frame ends.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Place a slot or make a fresh value",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A marked module variable is a **slot**. Its initializer runs on the first read or write for that world, module generation and frame or scene. A stored slot on an `@system` or attached `@scriptable` also belongs to one instance. Removing the instance drops its slots. A successful script reload starts fresh slots. A rejected reload preserves the originals.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A local `@scene var` allocates a new value *each time execution reaches the declaration*. For a cache reused across updates, use a module or instance slot. Moving a marker onto an alias cannot change the lifetime of an existing value.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start with a fresh plain data class or list literal. Use stored fields, numbers, booleans, `null` and nested data of the same lifetime. Lists support `count`, iteration, indexing, `push` and `pop`. A push returns the new count. A pop returns the removed element. Check the count before popping, keep indexes in range and finish iterating before changing a list's size.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Keep managed objects, strings, maps, native handles, inheritance and finalizers out of regional data. References cannot cross between frame, scene and ordinary storage. Copy individual numbers or booleans instead. Neither scoped slots nor borrowed references are save fields or network payloads.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Repair an escaping component view",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A query row expires on the next advance or when its iteration ends. The frame may continue for many more systems. Use `@access` to declare the query's normal access, even if a helper only reads.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Suppose the module declares this component.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@component(id: \"lifetime.report\")\nstruct LifetimeReport {\n    @export var damage = 0;\n    @export var points = 0;\n    @export var calls = 0;\n    @export var score = 0;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "This helper fails with `lifetime.escape` because its result retains access to a component.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func keep(data: @borrow LifetimeReport) -> LifetimeReport {\n    return data;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Return a detached score instead.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func readScore(data: @borrow LifetimeReport) -> Int {\n    return data.score;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Inside the query loop, `var points = readScore(row.lifetimeReport);` copies the integer. Pass that number to a command, task or event. Look up fresh data on a later update. A suspended task cannot carry the row, the buffer or the callback across `await`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Diagnose cost and failure",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Access outside a live frame or installed scene reports `lifetime.unavailable`. Fetch a fresh value after `lifetime.expired`. For `lifetime.budget`, compare requested and remaining bytes and reduce the working set. Retired pages may stay reserved for reuse. The runtime cannot silently spill scoped data onto the ordinary heap.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When a scoped system fails, the host discards pending structural commands from that call. Writes already made to components stay visible. A failed system or attached instance stays isolated until reload or an explicit development retry where available.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An enabled `@noAlloc` check counts construction, list growth and first access to a potentially uninitialized slot. Reading an already prepared loan is allowed. A callback alone gives no allocation guarantee.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "What the measurements show",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose `@frame` for short-lived data when steady memory use matters. In a Windows release test with 120 actors, 1,120 updates used 28,776 bytes of native arena capacity with frame storage versus 10,752,032 bytes with ordinary fresh allocations. The VM collected once instead of 60 times. A combined workload completed 10,000 updates with 100 scene replacements under a 64 MiB native budget. The older build reached that limit on update 6,990.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The median AOT update fell from 0.217 to 0.209 ms. The VM update rose from 0.576 to 0.591 ms. Both differences were below the benchmark's repeatability threshold. These figures cover the ECS scheduler and scripted gameplay, with simulated fixed-step work and no rendering.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Small caches can cost more. The four-element scene cache used 4,152 bytes in AOT versus 128 bytes for the ordinary version. In the VM scenario with regular scene changes, update time rose 16% from 0.510 to 0.592 ms. Measure frame cleanup and scene installation separately on your target device. Use `@borrow` and `@noescape` for their access guarantees. They do not promise a faster frame.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Native exports need a matching compiler, runtime and regenerated module. Rebuild stale modules after the ABI change. The supported native callback form is the checked synchronous call above. General escaping closures remain outside the native subset.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "See Also",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript ECS\n• AdaScript Diagnostics and Performance\n• Native AdaScript (experimental)",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Language",
+            "destination": "AdaScriptLanguage"
+          },
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          },
+          {
+            "title": "AdaScript ECS",
+            "destination": "AdaScriptECS"
+          },
+          {
+            "title": "AdaScript Diagnostics and Performance",
+            "destination": "AdaScriptDiagnosticsAndPerformance"
+          },
+          {
+            "title": "Native AdaScript (experimental)",
+            "destination": "NativeAOT"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "AdaScriptSwiftProtocols",
     "title": "Implement Swift protocols in AdaScript",
     "section": "AdaScript",
@@ -17341,6 +17688,17 @@
       },
       {
         "kind": "text",
+        "text": "The VM and native compiler share the mandatory `@borrow`, `@noescape`,\n`@frame` and `@scene` checks in Borrow data and reuse storage across a frame or scene. A call to an\nimmediate callback can use a directly resolved function or an inline literal.\nNative code keeps the call's captured locals on the active call stack.\nRebuild exported modules with ABI 4 and lifetime contract version 1. A header,\nruntime or metadata mismatch requires a compatible rebuild.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Borrow data and reuse storage across a frame or scene",
+            "destination": "AdaScriptLifetimeContracts"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "• `@component` and `@replicated_component` structs register world-local native\n  schemas. Queries reuse the existing dynamic cursor and resolve with/without\n  filters; component writes update normal ECS change ticks.\n• `@resource` declarations use `AdaScriptNativeResources`. `autoInsert: true`\n  supplies missing defaults. Registered Swift resources use reflected access;\n  `@resource(Input)` supplies the existing input-action snapshot.\n• `@system` installs native callbacks in the declared scheduler. Before/after\n  dependencies and an explicit startup system are validated. Structural commands\n  declare deferred world access; source-defined resources use one conservative\n  write-access carrier.\n• `context.world` supports spawn, insert, remove, despawn, changeScene and\n  reloadScene. Structural mutations use `Commands`, and scene-spawned entities\n  are tracked by `SceneNavigator` for replacement/reload.\n• Native component constructors use registered engine constructor descriptors.\n  Editor preparation resolves named arguments and defaults to those descriptors.\n• `Assets.load`, typed loads/preloads and saves use AdaAssets handles and its\n  scoped cache. Web player assets preload asynchronously during plugin setup;\n  callbacks can then resolve cached references synchronously. Uncached Web loads\n  and Web filesystem saves report errors. `Assets.loadAsync` and typed async loads\n  run through the same cache without blocking callbacks. Native async saves use\n  AdaAssets on supported filesystems and report a detached failure result on Web.\n• Typed commands and replicated schemas register in the existing multiplayer\n  registry. Native systems send through its outgoing queue, bind received\n  commands, and dispatch RPC handlers with the authenticated source. Editor\n  preparation retains declarations while adapting RPC parameter metadata.\n  Networking requires source schema metadata through the plugin's `sources`\n  initializer argument and `MultiplayerPlugin` installed first.\n• `async`/`await` execute compiled coroutines. `Tasks.start`, `Tasks.promise`,\n  `Tasks.nextFrame`, `Time.sleep` (game time) and `Time.sleepRealTime` work in\n  native systems and scriptable objects. Locals, expression temporaries and loop\n  cursors survive suspension. Each owner resumes inside its declared scheduler\n  or lifecycle access. Removing an owner, replacing a scene or stopping the plugin\n  cancels pending tasks and operations; task count, resume count and execution fuel\n  are bounded.\n• `@scriptable` supplies native ready/update/fixedUpdate/event/destroy callbacks,\n  required components, exported state and the existing Codable registry envelope.",
         "level": 0,
         "links": []
@@ -17377,7 +17735,7 @@
       },
       {
         "kind": "text",
-        "text": "`Movement.ada` validates native ECS/lifecycle integration.\n`HostAdapters.ada` goes through the native source preparation step and validates\nworld commands, Input, constructor capabilities and multiplayer round trips.\n`Async.ada` validates coroutine state, native promises, clocks, cancellation,\nborrowed capability expiry and scriptable lifecycle. Gravity executes the same\nasync C host proof under sanitizers and in freestanding WASM with no VM imports.",
+        "text": "`Movement.ada` validates native ECS/lifecycle integration.\n`Lifetime.ada` exercises the same typed helpers, fixed-step counters, scene\nslots and attachment retirement on the VM and in generated native code.\n`HostAdapters.ada` goes through the native source preparation step and validates\nworld commands, Input, constructor capabilities and multiplayer round trips.\n`Async.ada` validates coroutine state, native promises, clocks, cancellation,\nborrowed capability expiry and scriptable lifecycle. Gravity executes the same\nasync C host proof under sanitizers and in freestanding WASM with no VM imports.",
         "level": 0,
         "links": []
       },

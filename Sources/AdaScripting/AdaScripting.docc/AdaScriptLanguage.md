@@ -64,14 +64,15 @@ Ada Script runtime behavior.
 
 ## Compile-time contracts
 
-In Project Settings, open Type Checking and choose **AdaScript contracts**. You can also set
+For preconditions, postconditions, purity and allocation checks, open Type Checking in Project Settings
+and choose **AdaScript contracts**. You can also set
 `build.adaScriptContracts` in `.ada/project.json`. This setting is independent of strict typing.
 
 | Setting | Which files are checked | What the agent writes |
 | --- | --- | --- |
 | Auto (`auto`, the default) | Files starting with `@contracts`, optionally alongside `@strict` | Adds the marker to new rule files and their new callers |
 | Whole project (`project`) | Every project source | Writes conditions without a redundant marker |
-| Off (`off`) | None, even with a file marker | Preserves prior annotations and adds none |
+| Off (`off`) | No optional checks, even with a file marker | Preserves prior annotations and adds none |
 
 Changing the setting leaves the code intact. A function can state what callers must supply and what each normal return promises.
 
@@ -96,6 +97,13 @@ the call supplies the missing fact. Make sure that returning zero is appropriate
 Checks run during source analysis and compilation. They add no runtime assertions. Exercise the
 behavior separately. For example, `damage(5, -1)` should return 5 and `damage(5, 7)` should return 0.
 See <doc:AdaScriptAnnotations> for the scope of each check.
+
+## Lifetime contracts
+
+Use `data: @borrow DamageBuffer` to read a buffer or `read: @noescape () -> Int` to
+call a calculation synchronously. A class or variable marked `@frame` or `@scene` selects
+the storage lifetime of fresh data. These rules apply in every project mode, including Off.
+See <doc:AdaScriptLifetimeContracts> for a damage counter shared across physics steps.
 
 ## Imports
 

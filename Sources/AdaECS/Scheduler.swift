@@ -348,8 +348,10 @@ public struct Scheduler: Sendable {
         world.insertResource(DeltaTime(deltaTime: deltaTime))
         world.insertResource(ElapsedTime(elapsedTime: elapsedTime))
 
-        await Self.$executingGraph.withValue(graph) {
-            await executor.execute(graph, world: world, scheduler: name)
+        await world.withSimulationFrame {
+            await Self.$executingGraph.withValue(graph) {
+                await executor.execute(graph, world: world, scheduler: name)
+            }
         }
         self.graphExecutor = executor
     }

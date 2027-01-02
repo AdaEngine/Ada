@@ -35,8 +35,15 @@ struct GravityDocumentAnalyzer {
         let sharedAnalysis = AdaScriptAnalyzer.analyze(source: text)
         let syntax = sharedAnalysis.syntax
         let sharedInferredTypes = sharedAnalysis.inferredTypes.mapValues(\.displayName)
-        let typeRegions = syntax.outline.types.map { typeRegion(for: $0, inferredTypes: sharedInferredTypes) }
-        let symbols = globalSymbols(syntax.outline, typeRegions: typeRegions)
+        var typeRegions = syntax.outline.types.map { typeRegion(for: $0, inferredTypes: sharedInferredTypes) }
+        for index in typeRegions.indices {
+            let name = typeRegions[index].symbol.name
+            if let type = syntax.types.first(where: { $0.name == name }) {
+                describe(&typeRegions[index].symbol.members, using: type.functions)
+            }
+        }
+        var symbols = globalSymbols(syntax.outline, typeRegions: typeRegions)
+        describe(&symbols, using: syntax.functions)
         let parsedImports = (diagnostics: syntax.importDiagnostics.map { GravityDiagnostic(message: $0.message, range: $0.range.gravityRange) }, imports: syntax.imports.map(\.gravityImport))
         let systemPlugin = typeRegions.contains { $0.annotationSyntaxes.contains(where: \.isDesktopTool) }
         let typeDiagnostics = sharedAnalysis.typeIssues
@@ -155,6 +162,14 @@ struct GravityDocumentAnalyzer {
             staticMembers: Set(type.symbol.members.filter(\.isStatic).map { $0.selectionRange.gravityRange }),
             symbol: gravitySymbol(type.symbol)
         )
+    }
+
+    private static func describe(_ symbols: inout [GravitySymbol], using functions: [AdaScriptFunctionSyntax]) {
+        for index in symbols.indices where symbols[index].kind == .function || symbols[index].kind == .method {
+            if let signature = functions.first(where: { $0.name == symbols[index].name })?.lifetimeSignature {
+                symbols[index].detail = signature
+            }
+        }
     }
 
     private static func globalSymbols(_ outline: AdaScriptOutline, typeRegions: [GravityTypeRegion]) -> [GravitySymbol] {

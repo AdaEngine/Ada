@@ -241,25 +241,38 @@ public final class GravityWorkspace {
     }
 
     private func contractDiagnostics(for uri: String) -> [GravityDiagnostic] {
+        guard let document = openDocuments[uri] ?? diskDocuments[uri], document.included else { return [] }
         guard let url = Self.fileURL(from: uri), let root = moduleRoot(containing: url) else {
-            return []
+            return GravityLanguageService.lifetimeDiagnostics([.init(path: "Editor.ada", source: document.text)], context: document.context)
         }
-        var documents = diskDocuments
-        documents.merge(openDocuments) { _, open in open }
-        let inputs = documents.compactMap { key, doc -> AdaScriptCompilerSource? in
-            guard let file = Self.fileURL(from: key), self.moduleRoot(containing: file) == root else {
-                return nil
-            }
-            return .init(path: Self.referencePath(file, relativeTo: root), source: doc.text)
-        }
+        let inputs = moduleSources(for: uri, root: root, context: document.context)
         let path = Self.referencePath(url, relativeTo: root)
         let policy = projectRoot(for: uri).flatMap { projects[$0]?.build.adaScriptContracts } ?? .auto
-        return AdaScriptContractReport.analyze(sources: inputs, mode: policy).findings.compactMap { issue in
+        return AdaScriptContractReport.analyze(sources: inputs, mode: policy, context: document.context).findings.compactMap { issue in
             guard issue.path == path, let range = issue.range else {
                 return nil
             }
             return GravityDiagnostic(message: issue.message, range: range.gravityRange, severity: issue.blocking ? .error : .warning, code: issue.category)
         }
+    }
+
+    /// Contracts and type checking must see the same destination, unsaved
+    /// edits, included source files and restored library paths.
+    private func moduleSources(for uri: String, root: URL?, context: AdaScriptBuildContext) -> [AdaScriptCompilerSource] {
+        let documents = diskDocuments.merging(openDocuments) { _, open in open }
+        var sources = documents.compactMap { key, item -> AdaScriptCompilerSource? in
+            guard item.included, item.context == context else { return nil }
+            guard let root else { return .init(path: key, source: item.text) }
+            guard let url = Self.fileURL(from: key), self.moduleRoot(containing: url) == root else { return nil }
+            let relative = Self.referencePath(url, relativeTo: root)
+            guard !relative.hasPrefix(".ada/libraries/") else { return nil }
+            return .init(path: relative, source: item.text)
+        }
+        if let project = projectRoot(for: uri), context.target.host == .game,
+           let libraries = try? AdaScriptLibraryLock.load(at: project).loadSources(at: project) {
+            sources.append(contentsOf: libraries)
+        }
+        return sources.sorted { $0.path < $1.path }
     }
 
     private func moduleTypeDiagnostics(for uri: String) -> [GravityDiagnostic] {
@@ -283,16 +296,7 @@ public final class GravityWorkspace {
         if let cache = moduleAnalysisCache, cache.root == root, cache.context == document.context {
             module = cache.analysis
         } else {
-            let documents = diskDocuments.merging(openDocuments) { _, open in open }
-            var sources = documents.compactMap { key, item -> AdaScriptCompilerSource? in
-                guard item.included, item.context == document.context, let relative = modulePath(key),
-                      !relative.hasPrefix(".ada/libraries/") else { return nil }
-                return .init(path: relative, source: item.text)
-            }
-            if let project = projectRoot(for: uri), document.context.target.host == .game,
-               let libraries = try? AdaScriptLibraryLock.load(at: project).loadSources(at: project) {
-                sources.append(contentsOf: libraries)
-            }
+            var sources = moduleSources(for: uri, root: root, context: document.context)
             let existingPaths = Set(sources.map(\.path))
             sources += nativeModules.compactMap { path, module in
                 existingPaths.contains(path) ? nil : .init(path: path, source: module.text)
@@ -507,14 +511,15 @@ public final class GravityWorkspace {
         else {
             return nil
         }
-        return GravityHover(contents: "\(symbol.detail) \(symbol.name)", range: token.range)
+        let detail = symbol.detail.hasPrefix(symbol.name + "(") ? symbol.detail : "\(symbol.detail) \(symbol.name)"
+        return GravityHover(contents: detail, range: token.range)
     }
 
     public func signatureHelp(uri: String, position: GravitySourcePosition) -> GravitySignatureHelp? {
         guard let text = selectedText(for: uri) else {
             return nil
         }
-        return languageService.signatureHelp(text: text, position: position)
+        return languageService.signatureHelp(text: text, position: position, workspaceSymbols: locatedImportedSymbols(for: uri).map(\.symbol))
     }
 
     public func definition(uri: String, position: GravitySourcePosition) -> GravityDefinition? {

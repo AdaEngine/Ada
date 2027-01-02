@@ -195,14 +195,26 @@ public struct AdaScriptBindingSyntax: Equatable, Hashable, Sendable {
 }
 
 public struct AdaScriptParameterSyntax: Equatable, Hashable, Sendable {
+    /// A restriction on this parameter during a single synchronous call.
+    public enum Lifetime: String, Sendable { case borrow, noescape }
+
     public var declaredType: AdaScriptType?
     public var hasDefaultValue: Bool
+    public var lifetime: Lifetime?
+    public var lifetimeRange: AdaScriptSourceRange?
+    public var typeRange: AdaScriptSourceRange?
     public var name: String
     public var range: AdaScriptSourceRange
 
-    public init(declaredType: AdaScriptType? = nil, hasDefaultValue: Bool = false, name: String, range: AdaScriptSourceRange) {
+    public init(
+        declaredType: AdaScriptType? = nil, hasDefaultValue: Bool = false, name: String, range: AdaScriptSourceRange,
+        lifetime: Lifetime? = nil, lifetimeRange: AdaScriptSourceRange? = nil, typeRange: AdaScriptSourceRange? = nil
+    ) {
         self.declaredType = declaredType
         self.hasDefaultValue = hasDefaultValue
+        self.lifetime = lifetime
+        self.lifetimeRange = lifetimeRange
+        self.typeRange = typeRange
         self.name = name
         self.range = range
     }
@@ -236,6 +248,23 @@ public struct AdaScriptFunctionSyntax: Equatable, Hashable, Sendable {
         self.range = range
         self.returnType = returnType
         self.visibility = visibility
+    }
+}
+
+extension AdaScriptFunctionSyntax {
+    /// Render source qualifiers before their whole type, preserving list and
+    /// callback syntax when the declaration is displayed through an import.
+    public var lifetimeSignature: String? {
+        guard parameters.contains(where: { $0.lifetime != nil }) else { return nil }
+        func spelling(_ type: AdaScriptType) -> String {
+            if case let .list(item) = type { return "[" + spelling(item) + "]" }
+            return type.displayName
+        }
+        let inputs = parameters.map { parameter in
+            let qualifier = parameter.lifetime.map { "@" + $0.rawValue + " " } ?? ""
+            return parameter.name + ": " + qualifier + (parameter.declaredType.map(spelling) ?? "unknown")
+        }
+        return name + "(" + inputs.joined(separator: ", ") + ") -> " + (returnType.map(spelling) ?? "unknown")
     }
 }
 

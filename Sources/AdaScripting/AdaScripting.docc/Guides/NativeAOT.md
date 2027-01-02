@@ -51,6 +51,13 @@ website, sign an app, create an XCFramework or deploy to an iOS device.
 
 ## Runtime capabilities
 
+The VM and native compiler share the mandatory `@borrow`, `@noescape`,
+`@frame` and `@scene` checks in <doc:AdaScriptLifetimeContracts>. A call to an
+immediate callback can use a directly resolved function or an inline literal.
+Native code keeps the call's captured locals on the active call stack.
+Rebuild exported modules with ABI 4 and lifetime contract version 1. A header,
+runtime or metadata mismatch requires a compatible rebuild.
+
 - `@component` and `@replicated_component` structs register world-local native
   schemas. Queries reuse the existing dynamic cursor and resolve with/without
   filters; component writes update normal ECS change ticks.
@@ -117,6 +124,8 @@ AdaScript views/tools remain unavailable and fail explicitly.
 No unsupported construct silently switches to interpreted execution.
 
 `Movement.ada` validates native ECS/lifecycle integration.
+`Lifetime.ada` exercises the same typed helpers, fixed-step counters, scene
+slots and attachment retirement on the VM and in generated native code.
 `HostAdapters.ada` goes through the native source preparation step and validates
 world commands, Input, constructor capabilities and multiplayer round trips.
 `Async.ada` validates coroutine state, native promises, clocks, cancellation,

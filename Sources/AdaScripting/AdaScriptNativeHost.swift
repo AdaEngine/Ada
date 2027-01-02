@@ -7,8 +7,21 @@ import GravityAOT
 /// A scope belongs to one synchronous callback; pointers are never retained after it ends.
 final class NativeCallbackScope {
     var isActive = true
+    private let parent: NativeCallbackScope?
+    private let entry: UInt64
+    private var generation: UInt64 = 0
+
+    init(parent: NativeCallbackScope? = nil) {
+        self.parent = parent
+        entry = parent?.generation ?? 0
+    }
+
+    func endEntry() { generation += 1 }
+
     func check() throws {
-        guard isActive else { throw AdaScriptError.invalidManifest("Native ECS capability is no longer valid") }
+        guard isActive, parent?.isActive != false, (parent?.generation ?? 0) == entry else {
+            throw AdaScriptError.invalidManifest("Native ECS capability is no longer valid")
+        }
     }
 }
 
@@ -49,23 +62,33 @@ final class NativeSystemContext: NativeHostObject {
     }
 }
 
-/// Query, row and component capabilities are allocated once per query/callback,
-/// then reused as the cursor advances. No Swift proxy is allocated per entity.
+/// One cursor per traversal, with no row or component allocation per entity.
+/// The opaque iterator state is a traversal ID, independent of the row index.
 final class NativeQueryHost: NativeHostObject {
+    private struct Iteration {
+        let id: UInt64
+        let cursor: DynamicQueryCursor
+        let scope: NativeCallbackScope
+        let row: NativeQueryRow
+    }
+
     private let cursor: DynamicQueryCursor
     private let scope: NativeCallbackScope
-    private let row: NativeQueryRow
     private let slots: AdaScriptQuerySlots
+    private let accesses: [AnnotatedComponentAccess]
+    private var iterations: [Iteration] = []
+    private var lastID: UInt64 = 0
+
     init(query: PreparedAnnotatedQuery, scope: NativeCallbackScope) {
         cursor = query.query.wrappedValue.makeCursor()
         self.scope = scope
         slots = query.slots
-        row = NativeQueryRow(cursor: cursor, accesses: query.componentAccesses, scope: scope)
+        accesses = query.componentAccesses
     }
     // See gravity_aot_try_query. Only a decline before traversal may fall back.
     func call(_ method: String, arguments: [NativeValue]) throws -> NativeValue? {
         try scope.check()
-        guard method == "\u{1}query", arguments.count == 2,
+        guard iterations.isEmpty, method == "\u{1}query", arguments.count == 2,
               case let .string(descriptor) = arguments[0],
               case let .integer(fuel) = arguments[1], fuel > 0, fuel < Int64.max,
               let plan = slots.bind(descriptor) else { return nil }
@@ -79,12 +102,29 @@ final class NativeQueryHost: NativeHostObject {
 
     func next(state: inout UInt64) throws -> NativeValue? {
         try scope.check()
-        if state == 0 { cursor.reset() }
-        guard cursor.advance() else {
+        if state == 0 {
+            let current = iterations.isEmpty ? cursor : cursor.makeIndependentCursor()
+            current.reset()
+            guard current.advance() else { return nil }
+            lastID += 1
+            state = lastID
+            let lease = NativeCallbackScope(parent: scope)
+            let row = NativeQueryRow(cursor: current, accesses: accesses, scope: lease)
+            iterations.append(Iteration(id: state, cursor: current, scope: lease, row: row))
+            return .host(row)
+        }
+        while let last = iterations.last, last.id > state {
+            iterations.removeLast().scope.isActive = false
+        }
+        guard let current = iterations.last, current.id == state else {
+            throw AdaScriptError.invalidManifest("lifetime.expired: start a new query iteration.")
+        }
+        try current.scope.check()
+        guard current.cursor.advance() else {
+            iterations.removeLast().scope.isActive = false
             return nil
         }
-        state &+= 1
-        return .host(row)
+        return .host(current.row)
     }
 }
 

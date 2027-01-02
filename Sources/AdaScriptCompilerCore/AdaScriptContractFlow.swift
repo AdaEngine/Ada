@@ -180,6 +180,9 @@ extension ContractProgram {
             let prev = index > 0 ? tokens[index - 1].text : ""
             let next = index + 1 < tokens.count ? tokens[index + 1].text : ""
             if ["var", "let", "const"].contains(prev) { locals.insert(name) }
+            if !pure, regionalAllocations[path]?.contains(token.startOffset) == true {
+                report(path, token.range, "Regional allocation or lazy initialization violates \(description).")
+            }
             if !pure, (name == "[" && ["=", "return", "(", ",", ":"].contains(prev)) || ["new", "func"].contains(name) {
                 report(path, token.range, "Heap construction violates \(description).")
             }

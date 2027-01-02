@@ -1580,7 +1580,7 @@ package.targets.append(.target(
     name: "AdaScriptAOTFixture",
     dependencies: [gravityTarget("CGravity")],
     path: "Tests/AdaScriptAOTFixture",
-    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada", "QuerySlots.ada"],
+    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada", "QuerySlots.ada", "Lifetime.ada"],
     publicHeadersPath: "include"
 ))
 

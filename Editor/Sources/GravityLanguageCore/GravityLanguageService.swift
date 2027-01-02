@@ -20,6 +20,7 @@ public struct GravityLanguageService: Sendable {
         do {
             let selection = try AdaScriptConditionalCompilation(sources: [.init(path: "Editor.ada", source: text)], context: context)
             var analysis = analyzeSelected(text: selection.sources[0].source, workspaceSymbols: workspaceSymbols)
+            analysis.diagnostics += Self.lifetimeDiagnostics(selection.sources, context: context)
             let issues = selection.warnings + AdaScriptAvailability.diagnostics(for: selection.sources, target: context.target)
             analysis.diagnostics += issues.map(GravityDiagnostic.init)
             return analysis
@@ -92,6 +93,13 @@ public struct GravityLanguageService: Sendable {
         }
     }
 
+    static func lifetimeDiagnostics(_ inputs: [AdaScriptCompilerSource], context: AdaScriptBuildContext) -> [GravityDiagnostic] {
+        AdaScriptContractReport.analyze(sources: inputs, mode: .off, context: context).findings.compactMap { issue in
+            guard let range = issue.range, issue.category.hasPrefix("lifetime.") else { return nil }
+            return GravityDiagnostic(message: issue.message, range: range.gravityRange, severity: .error, code: issue.category)
+        }
+    }
+
     public func semanticTokens(text: String) -> [GravitySemanticToken] {
         GravitySemanticAnalyzer.tokens(in: text)
     }
@@ -123,7 +131,7 @@ public struct GravityLanguageService: Sendable {
         return GravityHover(contents: symbol.detail, range: token.range)
     }
 
-    public func signatureHelp(text: String, position: GravitySourcePosition) -> GravitySignatureHelp? {
+    public func signatureHelp(text: String, position: GravitySourcePosition, workspaceSymbols: [GravitySymbol] = []) -> GravitySignatureHelp? {
         let parsed = GravityDocumentAnalyzer.parse(text)
         let tokens = parsed.tokens.filter { $0.kind != .comment && $0.range.start < position }
         var openParentheses: [Int] = []
@@ -153,6 +161,18 @@ public struct GravityLanguageService: Sendable {
             let receiverType = resolvedType(receiverPath: receiverPath, position: position, parsed: parsed),
             let member = GravityAPICatalog.member(named: tokens[openIndex - 1].text, in: receiverType) {
             return GravitySignatureHelp(activeParameter: activeParameter, label: member.detail)
+        }
+        let name = tokens[openIndex - 1].text
+        let symbols = parsed.analysis.symbols + workspaceSymbols
+        let candidates: [GravitySymbol]
+        if let receiver = Self.receiverPath(beforeMemberAt: openIndex - 1, tokens: tokens) {
+            let type = resolvedType(receiverPath: receiver, position: position, parsed: parsed) ?? receiver.last
+            candidates = symbols.first { $0.name == type }?.members ?? []
+        } else {
+            candidates = (GravityDocumentAnalyzer.typeContaining(position, in: parsed.typeRegions)?.members ?? []) + symbols
+        }
+        if let symbol = candidates.first(where: { $0.name == name && $0.detail.hasPrefix(name + "(") }) {
+            return GravitySignatureHelp(activeParameter: activeParameter, label: symbol.detail)
         }
         guard let constructor = hostConstructors.first(where: { $0.name == tokens[openIndex - 1].text }) else {
             return nil

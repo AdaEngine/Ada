@@ -182,12 +182,16 @@ enum GravityScriptModuleResolver {
         let declaredNames = sortedPaths.reduce(into: Set<String>()) { $0.formUnion(graph.modules[$1]?.tree.declaredNames ?? []) }
         var testLeaks: [String] = []
         var loweredSources: [String: String] = [:]
+        let scoped = try AdaScriptLifetimeLowerer.storage(in: sources, emitSourceNotes: true)
+        let checkedByPath = try Dictionary(uniqueKeysWithValues: scoped.map { (try canonicalSourcePath($0.path), $0.source) })
         for path in sortedPaths {
             guard let source = sourceByPath[path], let tree = graph.modules[path]?.tree else {
                 continue
             }
             // Imports are resolved above; Gravity sees one flat, include-ordered module.
-            var importFreeSource = AdaScriptImportLowering.lower(source: source.source, tree: tree, stripTests: !includeTests)
+            let rewritten = checkedByPath[path] ?? source.source
+            let syntax = rewritten == source.source ? tree : AdaScriptSyntax.parse(source: rewritten, path: path)
+            var importFreeSource = AdaScriptImportLowering.lower(source: rewritten, tree: syntax, stripTests: !includeTests)
             if includeTests {
                 importFreeSource = AdaScriptTestLowerer.lower(source: importFreeSource, path: path, declared: declaredNames.subtracting(testNames))
             } else {

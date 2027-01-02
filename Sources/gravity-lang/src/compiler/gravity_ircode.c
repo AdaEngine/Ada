@@ -44,7 +44,10 @@ ircode_t *ircode_create (uint16_t nlocals) {
     if (!code) return NULL;
     code->label_counter = 0;
     code->nlocals = nlocals;
-    code->ntemps = 0;
+    // The module initializer has no implicit receiver, but register zero
+    // is still reserved below. Count that slot so GC sees the first
+    // temporary between CLOSURE and STOREG, even on a two-allocation budget.
+    code->ntemps = nlocals ? 0 : 1;
     code->maxtemp = 0;
     code->error = false;
 

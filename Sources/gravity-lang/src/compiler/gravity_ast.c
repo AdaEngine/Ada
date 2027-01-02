@@ -155,7 +155,7 @@ gupvalue_t *gnode_function_add_upvalue(gnode_function_decl_t *f, gnode_var_t *sy
 
 gnode_t *gnode2class (gnode_t *node, bool *isextern) {
     if (isextern) *isextern = false;
-    
+
     if (NODE_ISA_CLASS(node)) {
         gnode_class_decl_t *c = (gnode_class_decl_t *)node;
         if (isextern) *isextern = (c->storage == TOK_KEY_EXTERN);
@@ -165,7 +165,7 @@ gnode_t *gnode2class (gnode_t *node, bool *isextern) {
         gnode_var_t *var = (gnode_var_t *)node;
         const char *class_manifest_type = gravity_class_class->identifier;
         if ((var->annotation_type) && (string_cmp(var->annotation_type, class_manifest_type) == 0) && (NODE_ISA_CLASS(var->expr))) return var->expr;
-        
+
         gnode_variable_decl_t *vdecl = var->vdecl;
         if (vdecl && isextern && (vdecl->storage == TOK_KEY_EXTERN)) {
             *isextern = true;
@@ -576,11 +576,11 @@ const char *gnode_identifier (gnode_t *node) {
     if (NODE_ISA(node, NODE_VARIABLE)) return ((gnode_var_t *)node)->identifier;
     if (NODE_ISA(node, NODE_CLASS_DECL)) return ((gnode_class_decl_t *)node)->identifier;
     if (NODE_ISA(node, NODE_IDENTIFIER_EXPR)) return ((gnode_identifier_expr_t *)node)->value;
-    
+
     if (NODE_ISA(node, NODE_FUNCTION_DECL)) return ((gnode_function_decl_t *)node)->identifier;
     if (NODE_ISA(node, NODE_ENUM_DECL)) return ((gnode_enum_decl_t *)node)->identifier;
     if (NODE_ISA(node, NODE_MODULE_DECL)) return ((gnode_module_decl_t *)node)->identifier;
-    
+
     return NULL;
 }
 
@@ -729,6 +729,7 @@ static void free_unary_expr (gvisitor_t *self, gnode_unary_expr_t *node) {
 
 static void free_postfix_subexpr (gvisitor_t *self, gnode_postfix_subexpr_t *subnode) {
     CHECK_REFCOUNT(subnode);
+    if (subnode->site) mem_free(subnode->site);
 
     gnode_n tag = subnode->base.tag;
     if (tag == NODE_CALL_EXPR) {

@@ -208,6 +208,15 @@ static void finalize_function (gravity_function_t *f, bool add_debug) {
 
         // add debug information
         if (add_debug) lineno[j] = inst->lineno;
+        if (inst->site) {
+            gravity_lifetime_site_t *site = mem_alloc(NULL, sizeof(*site));
+            if (site) {
+                site->text = string_dup(inst->site);
+                site->instruction = j;
+                site->next = f->sites;
+                f->sites = site;
+            }
+        }
 
         // store encoded instruction
         bytecode[j++] = op;

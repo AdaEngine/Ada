@@ -19,6 +19,16 @@ struct EditorCLIDiagnostic: Codable, Equatable, Sendable {
     var line: Int?
     var column: Int?
 
+    static func contract(
+        _ finding: AdaScriptDraftAnalysis.Finding, file: String?, severity: String = "error"
+    ) -> Self {
+        .init(
+            code: finding.category, severity: severity, message: finding.message, file: file,
+            line: finding.range.map { $0.start.line + 1 },
+            column: finding.range.map { $0.start.utf16Column + 1 }
+        )
+    }
+
     var text: String {
         guard let file else {
             return "\(code): \(message)"
@@ -238,14 +248,8 @@ enum EditorCLI {
                     try preflightTypes(project, at: root, context: context)
                     let validation = try EditorAdaScriptProjectBuilder().build(project: project, at: root, context: context)
                     report.diagnostics += validation.contractWarnings.map { issue in
-                        .init(
-                            code: issue.category,
-                            severity: "warning",
-                            message: issue.message,
-                            file: issue.category == "condition" ? issue.path.map { sourcePath($0, project: project, root: root) } : issue.path,
-                            line: issue.range.map { $0.start.line + 1 },
-                            column: issue.range.map { $0.start.utf16Column + 1 }
-                        )
+                        let file = issue.category == "condition" ? issue.path.map { sourcePath($0, project: project, root: root) } : issue.path
+                        return .contract(issue, file: file, severity: "warning")
                     }
                     report.details["entry"] = validation.entryDescription
                     report.details["sourceCount"] = String(validation.sourceCount)
@@ -527,6 +531,9 @@ enum EditorCLI {
         if error is CancellationError {
             report.exitCode = 130
             report.diagnostics = [.init(code: "cancelled", message: "Command cancelled.")]
+        } else if let failure = error as? AdaScriptContractReport.Failure,
+                  failure.findings.contains(where: { $0.category.hasPrefix("lifetime.") }) {
+            report.diagnostics = failure.findings.map { .contract($0, file: $0.path) }
         } else if let interfaceError = error as? AdaScriptSwiftProtocolValidationError {
             report.diagnostics = interfaceError.diagnostics.map { issue in
                 .init(

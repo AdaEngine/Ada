@@ -69,11 +69,23 @@ Place `@contracts` at file start under Auto. Use the independent project setting
 - `@requires(health >= 0)` describes a caller obligation. Use parameter names.
 - `@ensures(result <= health)` describes each normal return. Only postconditions can refer to `result`.
 - `@pure` rejects known external state changes and effects. Keep entity updates in the owning system.
-- `@noAlloc` checks script heap construction, including temporary lists in called helpers. It does not measure VM internals or garbage collection.
+- `@noAlloc` checks construction in ordinary and scoped storage, possible list growth and first access to a scoped slot. It follows calls to helpers. It does not measure VM internals or garbage collection.
 
 Repeat conditions to require all of them. Use integer and Boolean values, comparisons, Boolean operators
 and safe addition or subtraction. Calls inside a condition are unsupported. Unknown values, overflow and
 opaque helper effects can prevent verification. Read unverified warnings before relying on a rule.
+
+## Lifetime contracts
+
+| Placement | Effect |
+| --- | --- |
+| `values: @borrow [Int]` | Read-only access for the current call. A reference reached through the list inherits the loan. |
+| `scale: @noescape (Int) -> Int` | Invoke a function synchronously without retaining it. |
+| `@frame class Hit` or `@frame var pair = [2, 3]` | Allocate fresh data for this world frame. |
+| `@scene class Score` or `@scene var totals = [0]` | Allocate data for the current scene installation. |
+
+These annotations take no arguments. Off keeps lifetime checking enabled.
+See <doc:AdaScriptLifetimeContracts> for placement rules and examples.
 
 ## Suspension policy
 

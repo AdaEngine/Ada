@@ -26,7 +26,9 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", args.module):
         parser.error("module must be an ASCII identifier starting with a letter")
-    if args.module in ["gravity_aot_runtime", "gravity_aot_objects", "gravity_aot_tasks"]:
+    runtime_headers = ("gravity_aot_runtime", "gravity_aot_objects", "gravity_aot_tasks",
+                       "gravity_lifetime", "gravity_aot_lifetime")
+    if args.module.lower() in runtime_headers:
         parser.error("module name conflicts with the standalone runtime header")
     sources = [path.resolve(strict=True) for path in args.source]
     output = args.output.resolve()
@@ -40,14 +42,11 @@ def main():
         stage = Path(staging)
         c_file = stage / f"{args.module}.c"
         header = stage / f"{args.module}.h"
-        runtime = stage / "gravity_aot_runtime.h"
         obj = stage / f"{args.module}.o"
         archive = stage / output.name
-        objects = stage / "gravity_aot_objects.h"
-        shutil.copyfile(root / "src/shared/gravity_aot_runtime.h", runtime)
-        shutil.copyfile(root / "src/shared/gravity_aot_objects.h", objects)
-        tasks = stage / "gravity_aot_tasks.h"
-        shutil.copyfile(root / "src/shared/gravity_aot_tasks.h", tasks)
+        headers = [stage / f"{name}.h" for name in runtime_headers]
+        for path in headers:
+            shutil.copyfile(root / "src/shared" / path.name, path)
         source = sources[0]
         source_map = []
         if len(sources) > 1:
@@ -94,7 +93,7 @@ const gravity_aot_module *{args.module}_get_module(void);
 #endif
 #endif
 ''')
-        artifacts = [c_file, header, runtime, objects, tasks, manifest]
+        artifacts = [c_file, header, *headers, manifest]
         if output.suffix != ".c":
             artifacts.append(archive)
         for artifact in artifacts:

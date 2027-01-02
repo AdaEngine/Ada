@@ -29,6 +29,17 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         AdaScriptRuntimeCoordinator.lock.withLock { runtime.diagnostics }
     }
 
+    @_spi(Scripting)
+    public var lifetimeStatistics: [String: Int] {
+        AdaScriptRuntimeCoordinator.lock.withLock { runtime.lifetimes?.statistics ?? [:] }
+    }
+
+    /// Explicit development retry after correcting a failed lifetime precondition.
+    @_spi(Scripting)
+    public func retryLifetimeSystem(_ identifier: String, in world: World) {
+        AdaScriptRuntimeCoordinator.lock.withLock { runtime.lifetimes?.retrySystem(identifier, in: world) }
+    }
+
     /// Number of suspended or ready AdaScript tasks owned by this module.
     public var activeAsyncTaskCount: Int {
         AdaScriptRuntimeCoordinator.lock.withLock { runtime.activeAsyncTaskCount }
@@ -360,6 +371,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             buildContext = candidate.buildContext
             AdaScriptRuntimeCoordinator.lock.withLock {
                 runtime.retireInterfaces()
+                runtime.lifetimes?.stop()
                 runtime = candidate.runtime
             }
             let startupSystems = prepared.filter { $0.0.scheduler == .startup }
@@ -461,11 +473,11 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             }
         }
         let worldID = "world:\(ObjectIdentifier(app.main).hashValue)"
-        app.main.getResource(SceneNavigator.self)?.onSceneWillReplace { [weak self] in
-            guard let self else {
+        app.main.getResource(SceneNavigator.self)?.onSceneWillReplace { [weak self, weak world = app.main] in
+            guard let self, let world else {
                 return
             }
-            self.runtime.resetForSceneChange(plans: self.plans, worldID: worldID)
+            self.runtime.resetForSceneChange(plans: self.plans, worldID: worldID, world: world)
         }
     }
 
@@ -559,6 +571,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     public func destroy(for app: borrowing AppWorlds) {
         runtime.cancelTasks(forWorld: "world:\(ObjectIdentifier(app.main).hashValue)")
         runtime.retireInterfaces()
+        runtime.lifetimes?.stop()
         interfaceRegistry = nil
     }
 
@@ -1104,16 +1117,21 @@ struct AnnotatedComponentAccess: Sendable {
 
 // All callbacks below share AdaScriptRuntimeCoordinator.lock. Declare that
 // serialization to the ECS planner instead of blocking competing worker tasks.
-private struct AdaScriptVMExecution: Resource {}
+struct AdaScriptVMExecution: Resource {}
 
 private struct AdaScriptTaskPumpSystem: System {
     private let deltaTime = Res<DeltaTime?>()
     private let vmAccess = ResMut<AdaScriptVMExecution?>()
     private let pluginIdentifier: String
     private let runtime: AnnotatedGravityRuntime?
+    private let navigator = Res<SceneNavigator?>()
 
     var systemIdentifier: String { Self.makeIdentifier(plugin: pluginIdentifier) }
-    var queries: SystemQueries { SystemQueries(queries: [deltaTime, vmAccess]) }
+    var queries: SystemQueries {
+        var inputs: [any SystemParameter] = [deltaTime, vmAccess]
+        if runtime?.lifetimes != nil { inputs.append(navigator) }
+        return SystemQueries(queries: inputs)
+    }
 
     init(world _: World) {
         pluginIdentifier = "Unconfigured"
@@ -1129,6 +1147,7 @@ private struct AdaScriptTaskPumpSystem: System {
 
     func update(context: UpdateContext) async {
         runtime?.pumpTasks(
+            world: context.world,
             deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0),
             worldID: "world:\(ObjectIdentifier(context.world).hashValue)"
         )
@@ -1136,6 +1155,7 @@ private struct AdaScriptTaskPumpSystem: System {
 }
 
 private struct AnnotatedGravityScriptSystem: System {
+    private let navigator = Res<SceneNavigator?>()
     private let deltaTime = Res<DeltaTime?>()
     private let vmAccess = ResMut<AdaScriptVMExecution?>()
     private let pluginIdentifier: String
@@ -1189,6 +1209,7 @@ private struct AnnotatedGravityScriptSystem: System {
             parameters += nativeSystem.queries.queries
         } else {
             parameters.append(vmAccess)
+            if runtime?.lifetimes != nil { parameters.append(navigator) }
         }
         return SystemQueries(queries: parameters)
     }
@@ -1256,6 +1277,7 @@ private struct AnnotatedGravityScriptSystem: System {
             iterators: queries
         )
         runtime.update(
+            simulation: context.world,
             className: preparedSystem.className,
             systemIdentifier: preparedSystem.identifier,
             deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0),
@@ -1291,6 +1313,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     private let reportDiagnostic: @Sendable (String) -> Void
     private let runtimeComponents: [RuntimeComponentDescriptor]
     private let virtualMachine: GravityVirtualMachine
+    let lifetimes: AdaScriptLifetimeHost?
     private let taskRuntime: AdaScriptTaskRuntime
     private let asyncHost: AdaScriptAsyncHost
     private let nativeExtensions: AdaScriptNativeExtensionSession?
@@ -1299,7 +1322,15 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     /// Present only when the module was loaded with tests; the plugin supplies its `build` closure.
     let testWorldFactory: AdaScriptTestWorldFactory?
     private let globalVariableNames: [String]
-    private var instances: [String: GSValue] = [:]
+    private final class Systems: @unchecked Sendable {
+        var instances: [String: GSValue] = [:]
+        var roots: [String: String] = [:]
+        var prefix: String { "__ada_live_system_\(UInt(bitPattern: ObjectIdentifier(self)))_" }
+    }
+
+    private var preparedSystems: Systems? = Systems()
+    private var systemsByWorld: [ObjectIdentifier: Systems] = [:]
+    private var systemPlans: [AnnotatedSystemPlan] = []
     private var interfaceInstances: Set<String> = []
     let interfaceGeneration = AdaScriptInterfaceGeneration()
 
@@ -1346,6 +1377,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             ? try AdaScriptNativeExtensionBridge.bind(to: virtualMachine, session: nativeExtensions, report: delegate.append)
             : ""
         self.virtualMachine = virtualMachine
+        lifetimes = AdaScriptLifetimeHost.make(vm: virtualMachine, module: module, delegate: delegate)
         if let communityPolicy {
             self.communityBudget = try AdaScriptCommunityBudget.install(in: virtualMachine, policy: communityPolicy)
         } else if let testTimeout {
@@ -1533,6 +1565,39 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     func instantiateSystems(_ plans: [AnnotatedSystemPlan]) throws {
         AdaScriptRuntimeCoordinator.lock.lock()
         defer { AdaScriptRuntimeCoordinator.lock.unlock() }
+        systemPlans = plans
+        if let preparedSystems { try populate(preparedSystems, plans: plans) }
+    }
+
+    /// One module may be scheduled in several live worlds. Adopt the eagerly
+    /// validated instances once, then root separate receivers for each host.
+    private func systems(in world: World) throws -> Systems {
+        if lifetimes == nil, let preparedSystems { return preparedSystems }
+        let session = world.simulationLifetime
+        let key = ObjectIdentifier(session)
+        if let systems = systemsByWorld[key] { return systems }
+        let systems = preparedSystems ?? Systems()
+        let worldID = "world:\(ObjectIdentifier(world).hashValue)"
+        guard session.onEnd(for: systems, { [weak self, weak systems] in
+            guard let self, let systems else { return }
+            AdaScriptRuntimeCoordinator.lock.withLock {
+                guard self.systemsByWorld[key] === systems else { return }
+                self.cancelTasks(forWorld: worldID)
+                self.systemsByWorld[key] = nil
+                for root in systems.roots.values {
+                    self.virtualMachine.setValue(GSValue(nullIn: self.virtualMachine), forKey: root)
+                }
+            }
+        }) else {
+            throw AdaScriptError.invalidManifest("lifetime.expired: cannot attach systems to a retired world.")
+        }
+        if preparedSystems == nil { try populate(systems, plans: systemPlans) }
+        preparedSystems = nil
+        systemsByWorld[key] = systems
+        return systems
+    }
+
+    private func populate(_ systems: Systems, plans: [AnnotatedSystemPlan]) throws {
         communityBudget?.reset()
         for plan in plans {
             let systemClass = virtualMachine.getValue(forKey: plan.className)
@@ -1548,15 +1613,18 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             // The VM's collector cannot see Swift's GSValue dictionary. Publish a
             // private VM global so the system instance remains a live GC root for
             // the complete plugin lifetime, matching scriptable-object instances.
-            virtualMachine.setValue(
-                instance,
-                forKey: "__ada_live_system_" + plan.identifier
-            )
-            instances[plan.className] = instance
+            if let old = systems.instances[plan.className] {
+                unsafe lifetimes?.drop(instance: UInt(bitPattern: old.value.p))
+            }
+            let root = systems.prefix + plan.identifier
+            virtualMachine.setValue(instance, forKey: root)
+            systems.roots[plan.className] = root
+            systems.instances[plan.className] = instance
         }
     }
 
     func update(
+        simulation: World,
         className: String,
         systemIdentifier: String,
         deltaTime: Double,
@@ -1587,7 +1655,12 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             return
         }
 
-        guard let instance = instances[className] else {
+        let instance: GSValue
+        do {
+            guard let receiver = try systems(in: simulation).instances[className] else { return }
+            instance = receiver
+        } catch {
+            delegate.append(String(describing: error))
             return
         }
 
@@ -1631,19 +1704,35 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             }
         }
         let context = AnnotatedGravitySystemContext.make(deltaTime: deltaTime, world: world)
-        for rpc in rpcCalls {
-            for payload in rpc.payloads {
-                let arguments: [GSValue] = [GSValue(string: payload.source, in: virtualMachine)] + rpc.fieldNames.compactMap { name in
-                    payload.values[name].map { AnnotatedGravityValueBridge.makeGravityValue($0, virtualMachine: virtualMachine) }
+        do {
+            try lifetimes.withLifetimeSystem(in: simulation, phase: systemIdentifier) {
+                if lifetimes != nil { world.commands.isolate() }
+                let start = delegate.errors.count
+                for rpc in rpcCalls {
+                    for payload in rpc.payloads {
+                        let arguments: [GSValue] = [GSValue(string: payload.source, in: virtualMachine)] + rpc.fieldNames.compactMap { name in
+                            payload.values[name].map { AnnotatedGravityValueBridge.makeGravityValue($0, virtualMachine: virtualMachine) }
+                        }
+                        guard arguments.count == rpc.fieldNames.count + 1 else {
+                            delegate.append("Missing @rpc field in '\(rpc.commandName)' for system '\(systemIdentifier)'")
+                            continue
+                        }
+                        _ = instance.callMethod(named: "__ada_rpc_handler_\(rpc.commandName)", with: arguments)
+                        for (_, query) in queries { query.endEntry() }
+                        if lifetimes != nil {
+                            guard delegate.errors.count == start else { return false }
+                            world.commands.commit()
+                        }
+                    }
                 }
-                guard arguments.count == rpc.fieldNames.count + 1 else {
-                    delegate.append("Missing @rpc field in '\(rpc.commandName)' for system '\(systemIdentifier)'")
-                    continue
-                }
-                _ = instance.callMethod(named: "__ada_rpc_handler_\(rpc.commandName)", with: arguments)
+                _ = instance.callMethod(named: "update", with: [context])
+                guard delegate.errors.count == start else { return false }
+                world.commands.commit()
+                return true
             }
+        } catch {
+            delegate.append(String(describing: error))
         }
-        _ = instance.callMethod(named: "update", with: [context])
     }
 
     /// Scalar module-level variables before a test. Strings are kept as Swift values because the VM's collector
@@ -1797,12 +1886,18 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
     }
 
-    func pumpTasks(deltaTime: Double, worldID: String) {
+    func pumpTasks(world: World, deltaTime: Double, worldID: String) {
         nativeExtensions?.tick()
         AdaScriptRuntimeCoordinator.lock.withLock {
             communityBudget?.reset()
             asyncHost.advanceGameTime(by: deltaTime, forWorld: worldID)
-            taskRuntime.pump(onlyWorld: worldID)
+            do {
+                try lifetimes.withLifetime(in: world, phase: "task pump") {
+                    taskRuntime.pump(onlyWorld: worldID)
+                }
+            } catch {
+                delegate.append(String(describing: error))
+            }
         }
     }
 
@@ -1813,10 +1908,13 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
     }
 
-    func resetForSceneChange(plans: [AnnotatedSystemPlan], worldID: String) {
+    func resetForSceneChange(plans: [AnnotatedSystemPlan], worldID: String, world: World) {
         cancelTasks(forWorld: worldID)
         do {
-            try instantiateSystems(plans)
+            try AdaScriptRuntimeCoordinator.lock.withLock {
+                let systems = try systems(in: world)
+                try populate(systems, plans: plans)
+            }
         } catch {
             appendDiagnostic("Could not reset AdaScript systems for scene transition: \(error)")
         }

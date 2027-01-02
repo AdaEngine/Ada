@@ -3,6 +3,7 @@
 #include "../shared/gravity_aot_runtime.h"
 #include <inttypes.h>
 #include <stdarg.h>
+#include <string.h>
 
 bool ga_fail(emitter *e, gnode_t *n, const char *reason) {
     if (!e->failed && e->delegate && e->delegate->error_callback) {
@@ -43,6 +44,15 @@ void ga_string(emitter *e, const char *s, size_t length) {
     for (size_t i=0; i<length; ++i) ga_put(e,"\\%03o",(unsigned char)s[i]);
     ga_put(e,"\"");
 }
+// Record the innermost source operation only on the failing branch. A slot
+// accessor propagates the failure to its caller's original read/write span.
+static void guard_site(emitter *e, const gnode_postfix_subexpr_t *operation) {
+    if (!operation || !operation->site) { guard_error(e); return; }
+    ga_put(e,"if (ctx->error) { if (ctx->lifetime.error && !ctx->lifetime.site) ctx->lifetime.site=");
+    ga_string(e,operation->site,strlen(operation->site));
+    ga_put(e,"; goto ga_exit; }\n");
+}
+
 int ga_class_index(emitter *e, gnode_t *node) {
     for (size_t i=0; i<gnode_array_size(e->classes); ++i) if (gnode_array_get(e->classes,i)==node) return (int)i;
     return -1;
@@ -58,7 +68,23 @@ gnode_class_decl_t *ga_function_owner(emitter *e, gnode_function_decl_t *f) {
     }
     return NULL;
 }
+bool ga_slot_accessor(gnode_t *n) {
+    if (!n || n->tag!=NODE_FUNCTION_DECL) return false;
+    const char *name=((gnode_function_decl_t *)n)->identifier;
+    if (!name) return false;
+    const char *suffix=!strncmp(name,"adaLifetimeRead",15)?name+15:
+                       !strncmp(name,"adaLifetimeWrite",16)?name+16:NULL;
+    if (!suffix || !*suffix) return false;
+    while (*suffix>='0' && *suffix<='9') ++suffix;
+    return !*suffix;
+}
 void ga_function_name(emitter *e, gnode_function_decl_t *f) {
+    if (ga_slot_accessor((gnode_t *)f)) {
+        for (size_t i=0;i<gnode_array_size(e->functions);++i) if (gnode_array_get(e->functions,i)==(gnode_t *)f) {
+            ga_put(e,"%s_slot_%zu",e->prefix,i);
+            return;
+        }
+    }
     /* Use declaration indices to avoid collisions between module and method names. */
     ga_put(e,"%s_fn_%d",e->prefix,ga_declaration_index(e,(gnode_t *)f));
 }
@@ -88,23 +114,161 @@ static unsigned expr(emitter *e, gnode_t *n);
 static void stmt(emitter *e, gnode_t *n);
 static void assign(emitter *, gnode_t *, unsigned);
 static void postfix(emitter *, gnode_postfix_expr_t *, unsigned, unsigned);
-static void emit_args(emitter *, gnode_r *, unsigned);
 
-static void emit_args(emitter *e, gnode_r *args, unsigned id) {
+static void emit_values(emitter *e, gnode_r *args, unsigned id, bool copy) {
     size_t count=gnode_array_size(args);
     ga_put(e,"gravity_aot_value a%u[%zu]; (void)a%u;\n",id,count?count:1,id);
     for (size_t i=0; i<count; ++i) {
         unsigned value=expr(e,gnode_array_get(args,i));
-        ga_put(e,"a%u[%zu]=gravity_aot_copy(ctx,t%u);\n",id,i,value); guard_error(e);
+        if (copy) ga_put(e,"a%u[%zu]=gravity_aot_copy(ctx,t%u);\n",id,i,value);
+        else ga_put(e,"a%u[%zu]=t%u;\n",id,i,value);
+        guard_error(e);
     }
 }
-static bool call_args(emitter *e, gnode_postfix_subexpr_t *call, unsigned id) {
-    if (call->argnames) return ga_fail(e,(gnode_t *)call,"named arguments are not supported yet");
-    emit_args(e,call->args,id); return !e->failed;
+static void emit_args(emitter *e, gnode_r *args, unsigned id) {
+    emit_values(e,args,id,true);
 }
 static bool compiled_function(emitter *e, gnode_t *n) {
     for (size_t i=0; i<gnode_array_size(e->functions); ++i) if (gnode_array_get(e->functions,i)==n) return true;
     return false;
+}
+static bool immediate(gnode_t *node) {
+    if (!node || node->tag!=NODE_VARIABLE) return false;
+    const char *type=((gnode_var_t *)node)->annotation_type;
+    return type && !strcmp(type,"AdaLifetimeNoescape");
+}
+static bool accepts_callback(emitter *e, gnode_t *target, const char *method, size_t position, gnode_t *argument) {
+    if (!method) {
+        if (!target || target->tag!=NODE_FUNCTION_DECL) return false;
+        gnode_r *params=((gnode_function_decl_t *)target)->params;
+        return position+1<gnode_array_size(params) && immediate(gnode_array_get(params,position+1));
+    }
+    // The source checker resolves the receiver. A method of another class
+    // may share its spelling without sharing a callable parameter.
+    if (!argument) return false;
+    if (argument->tag==NODE_IDENTIFIER_EXPR) {
+        gnode_t *symbol=((gnode_identifier_expr_t *)argument)->symbol;
+        if (!immediate(symbol) && !compiled_function(e,symbol)) return false;
+    } else if (argument->tag!=NODE_FUNCTION_DECL) return false;
+    for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
+        gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i);
+        if (strcmp(f->identifier,method) || !ga_function_owner(e,f)) continue;
+        if (position+1<gnode_array_size(f->params) && immediate(gnode_array_get(f->params,position+1))) return true;
+    }
+    return false;
+}
+static bool callback_operand(emitter *e,gnode_identifier_expr_t *name) {
+    return immediate(name->symbol) && (name->location.type==LOCATION_LOCAL ||
+           (e->in_callback && name->location.type==LOCATION_UPVALUE && name->upvalue));
+}
+static void emit_callback_operand(emitter *e,gnode_identifier_expr_t *name) {
+    if (name->location.type==LOCATION_LOCAL) ga_put(e,"v%u",((gnode_var_t *)name->symbol)->index);
+    else ga_put(e,"*captures[%u]",name->upvalue->selfindex);
+}
+static gnode_class_decl_t *callback_owner(gnode_function_decl_t *body) {
+    gnode_t *scope=body->env;
+    while (scope && scope->tag==NODE_FUNCTION_DECL) scope=((gnode_function_decl_t *)scope)->env;
+    return scope && scope->tag==NODE_CLASS_DECL?(gnode_class_decl_t *)scope:NULL;
+}
+static void emit_callback(emitter *e, gnode_t *argument, unsigned id, size_t position) {
+    if (!argument || !e->function) {
+        ga_fail(e,argument,"an immediate callback requires a synchronous stack frame");
+        return;
+    }
+    if (argument->tag==NODE_IDENTIFIER_EXPR) {
+        gnode_identifier_expr_t *name=(gnode_identifier_expr_t *)argument;
+        if (callback_operand(e,name)) {
+            ga_put(e,"a%u[%zu]=",id,position);
+            emit_callback_operand(e,name);
+            ga_put(e,";\n");
+            return;
+        }
+        if (compiled_function(e,name->symbol)) {
+            gnode_function_decl_t *function=(gnode_function_decl_t *)name->symbol;
+            if (!function->is_async && !ga_function_owner(e,function)) {
+                ga_put(e,"gravity_aot_callback cb%u_%zu;\na%u[%zu]=gravity_aot_bind(ctx,&cb%u_%zu,",
+                       id,position,id,position,id,position);
+                ga_function_name(e,function);
+                ga_put(e,",NULL,NULL);\n");
+                guard_error(e);
+                return;
+            }
+        }
+    }
+    if (argument->tag!=NODE_FUNCTION_DECL || ((gnode_function_decl_t *)argument)->is_async) {
+        ga_fail(e,argument,"expected an inline synchronous callback or a known free function");
+        return;
+    }
+    gnode_function_decl_t *body=(gnode_function_decl_t *)argument;
+    if (callback_owner(body)!=e->owner) {
+        ga_fail(e,argument,"unresolved receiver in synchronous callback"); return;
+    }
+    size_t index=gnode_array_size(e->callbacks), count=gnode_array_size(body->uplist);
+    gnode_array_push(e->callbacks,argument);
+    /* A method's implicit receiver is separate from the closure's indexed
+     * upvalues. Keep it last so nested upvalue indices remain unchanged. */
+    size_t captures=count+(e->owner?1:0);
+    if (captures) {
+        ga_put(e,"gravity_aot_value *cap%u_%zu[%zu]={",id,position,captures);
+        for (size_t k=0;k<count;++k) {
+            gupvalue_t *up=(gupvalue_t *)gnode_array_get(body->uplist,k);
+            if (up->is_direct) ga_put(e,"&v%u,",up->index);
+            else if (e->in_callback) ga_put(e,"captures[%u],",up->index);
+            else { ga_fail(e,argument,"unresolved capture in immediate callback"); return; }
+        }
+        if (e->owner) ga_put(e,"&v0,");
+        ga_put(e,"};\n");
+    }
+    ga_put(e,"gravity_aot_callback cb%u_%zu;\na%u[%zu]=gravity_aot_bind(ctx,&cb%u_%zu,NULL,ga_%s_cb%zu,",
+           id,position,id,position,id,position,e->prefix,index);
+    if (captures) ga_put(e,"cap%u_%zu",id,position); else ga_put(e,"NULL");
+    ga_put(e,");\n");
+    guard_error(e);
+}
+static bool call_args(emitter *e, gnode_postfix_subexpr_t *call, unsigned id, gnode_t *target,
+                      const char *method, bool *bound) {
+    if (call->argnames) return ga_fail(e,(gnode_t *)call,"named arguments are not supported yet");
+    size_t count=gnode_array_size(call->args);
+    *bound=false;
+    for (size_t i=0; i<count; ++i) {
+        if (accepts_callback(e,target,method,i,gnode_array_get(call->args,i))) { *bound=true; break; }
+    }
+    if (!*bound) { emit_args(e,call->args,id); return !e->failed; }
+    ga_put(e,"gravity_aot_callback *saved%u=ctx->callbacks;\ngravity_aot_value a%u[%zu];\n",id,id,count);
+    for (size_t i=0; i<count; ++i) {
+        gnode_t *argument=gnode_array_get(call->args,i);
+        if (accepts_callback(e,target,method,i,argument)) emit_callback(e,argument,id,i);
+        else {
+            unsigned value=expr(e,argument);
+            ga_put(e,"a%u[%zu]=gravity_aot_copy(ctx,t%u);\n",id,i,value); guard_error(e);
+        }
+    }
+    return !e->failed;
+}
+static void emit_thunks(emitter *e) {
+    e->in_callback=true;
+    for (size_t i=0; i<gnode_array_size(e->callbacks) && !e->failed; ++i) {
+        gnode_function_decl_t *body=(gnode_function_decl_t *)gnode_array_get(e->callbacks,i);
+        e->owner=callback_owner(body);
+        e->function=body; e->temporary=0; e->loop_depth=0;
+        size_t arity=gnode_array_size(body->params)-1;
+        ga_put(e,"static gravity_aot_value ga_%s_cb%zu(gravity_aot_context *ctx,gravity_aot_value **captures,"
+                 "const gravity_aot_value *args,uint32_t argc) {\n",e->prefix,i);
+        ga_put(e,"(void)captures; gravity_aot_value result=gravity_aot_null(); gravity_aot_callback *base=ctx->callbacks;\n"
+                 "if (argc!=%zu || (argc && !args)) { gravity_aot_error(ctx,GRAVITY_AOT_ARITY); return result; }\n"
+                 "if (ctx->depth>=ctx->max_depth || !gravity_aot_tick(ctx)) { gravity_aot_error(ctx,GRAVITY_AOT_LIMIT); return result; }\n"
+                 "++ctx->depth;\n",arity);
+        if (e->owner) ga_put(e,"gravity_aot_value v0=*captures[%zu]; (void)v0;\n",(size_t)gnode_array_size(body->uplist));
+        for (size_t p=1;p<gnode_array_size(body->params);++p) {
+            gnode_var_t *variable=(gnode_var_t *)gnode_array_get(body->params,p);
+            ga_put(e,"gravity_aot_value v%u=args[%zu]; (void)v%u;\n",variable->index,p-1,variable->index);
+        }
+        stmt(e,(gnode_t *)body->block);
+        ga_put(e,"goto ga_exit;\nga_exit: ctx->callbacks=base; --ctx->depth;\n"
+                 "return ctx->error?gravity_aot_null():result;\n}\n");
+    }
+    e->in_callback=false;
+    e->owner=NULL;
 }
 static void postfix(emitter *e, gnode_postfix_expr_t *p, unsigned result, unsigned rhs) {
     if (p->is_await) {
@@ -125,9 +289,50 @@ static void postfix(emitter *e, gnode_postfix_expr_t *p, unsigned result, unsign
     unsigned current=0;
     gnode_identifier_expr_t *id=p->id && p->id->tag==NODE_IDENTIFIER_EXPR?(gnode_identifier_expr_t *)p->id:NULL;
     gnode_postfix_subexpr_t *first=(gnode_postfix_subexpr_t *)gnode_array_get(p->list,0);
-    if (id && first->base.tag==NODE_CALL_EXPR) {
+    if (id && !strcmp(id->value,"__adaLifetimeRuntime") && count>=2 && first->base.tag==NODE_ACCESS_EXPR &&
+        first->expr && first->expr->tag==NODE_IDENTIFIER_EXPR &&
+        !strncmp(((gnode_identifier_expr_t *)first->expr)->value,"__adaLifetime",13)) {
+        const char *key=((gnode_identifier_expr_t *)first->expr)->value+13;
+        if (strcmp(key,"Scalar")) e->uses_regions=true;
+        gnode_postfix_subexpr_t *call=(gnode_postfix_subexpr_t *)gnode_array_get(p->list,1);
+        if (call->base.tag!=NODE_CALL_EXPR) { ga_fail(e,(gnode_t *)p,"invalid lifetime operation"); return; }
+        unsigned args=++e->temporary;
+        size_t argc=gnode_array_size(call->args);
+        bool record=!strcmp(key,"Record");
+        bool constructor=record || !strcmp(key,"List");
+        if (record) {
+            gnode_t *layout=argc>1?gnode_array_get(call->args,1):NULL;
+            if (!layout || layout->tag!=NODE_LITERAL_EXPR || ((gnode_literal_expr_t *)layout)->type!=LITERAL_STRING) {
+                ga_fail(e,(gnode_t *)p,"a record requires a literal layout"); return;
+            }
+        }
+        /* The packer accepts only scalars and live region handles and validates
+         * every child before allocation. None require a managed struct copy. */
+        emit_values(e,call->args,args,!constructor);
+        current=++e->temporary;
+        if (!strcmp(key,"Scalar")) {
+            if (argc!=1) { ga_fail(e,(gnode_t *)p,"invalid scalar projection"); return; }
+            ga_put(e,"gravity_aot_value t%u=a%u[0];\n",current,args);
+            ga_put(e,"if (t%u.kind<GRAVITY_AOT_INT || t%u.kind>GRAVITY_AOT_FLOAT) { "
+                     "gl_fail(&ctx->lifetime,GL_INCOMPATIBLE,0); gravity_aot_lifetime_error(ctx); }\n",current,current);
+        } else if (constructor) {
+            size_t prefix=record?2:1;
+            if (argc<prefix || argc-prefix>255) { ga_fail(e,(gnode_t *)p,"invalid lifetime constructor"); return; }
+            ga_put(e,"gl_value items%u[%zu];\n",args,argc>prefix?argc-prefix:1);
+            ga_put(e,"gravity_aot_value t%u=gravity_aot_lifetime_new(ctx,%d,a%u,%zu,items%u);\n",
+                   current,record,args,argc,args);
+        } else {
+            const char *op=!strcmp(key,"Has")?"GA_SLOT_HAS":!strcmp(key,"Get")?"GA_SLOT_GET":
+                           !strcmp(key,"Set")?"GA_SLOT_SET":NULL;
+            if (!op) { ga_fail(e,(gnode_t *)p,"unknown lifetime operation"); return; }
+            ga_put(e,"gravity_aot_value t%u=gravity_aot_lifetime_slot(ctx,%s,a%u,%zu);\n",current,op,args,argc);
+        }
+        guard_site(e,call);
+        i=2;
+    } else if (id && first->base.tag==NODE_CALL_EXPR) {
         unsigned call=++e->temporary;
-        if (!call_args(e,first,call)) return;
+        bool bound;
+        if (!call_args(e,first,call,id->symbol,NULL,&bound)) return;
         size_t argc=gnode_array_size(first->args);
         current=++e->temporary;
         ga_put(e,"gravity_aot_value t%u=",current);
@@ -139,10 +344,16 @@ static void postfix(emitter *e, gnode_postfix_expr_t *p, unsigned result, unsign
             gnode_class_decl_t *owner=ga_function_owner(e,f);
             if (owner && owner!=e->owner) { ga_fail(e,(gnode_t *)p,"unbound method call is not supported"); return; }
             ga_function_name(e,f); ga_put(e,"(ctx,%sa%u,%zu)",owner?"v0, ":"",call,argc);
+        } else if (callback_operand(e,id)) {
+            ga_put(e,"gravity_aot_invoke(ctx,");
+            emit_callback_operand(e,id);
+            ga_put(e,",a%u,%zu)",call,argc);
         } else if (id->symbol && id->symbol->tag==NODE_VARIABLE && id->location.type==LOCATION_GLOBAL) {
             ga_put(e,"gravity_aot_call(ctx,gravity_aot_null(),"); ga_string(e,id->value,strlen(id->value)); ga_put(e,",a%u,%zu)",call,argc);
         } else { ga_fail(e,(gnode_t *)p,"indirect function calls are not supported yet"); return; }
-        ga_put(e,";\n"); guard_error(e); i=1;
+        ga_put(e,";\n");
+        if (bound) ga_put(e,"ctx->callbacks=saved%u;\n",call);
+        guard_site(e,first); i=1;
     } else current=expr(e,p->id);
     for (; i<count && !e->failed; ++i) {
         gnode_postfix_subexpr_t *step=(gnode_postfix_subexpr_t *)gnode_array_get(p->list,i);
@@ -151,25 +362,27 @@ static void postfix(emitter *e, gnode_postfix_expr_t *p, unsigned result, unsign
             const char *key=((gnode_identifier_expr_t *)step->expr)->value;
             gnode_postfix_subexpr_t *next=i+1<count?(gnode_postfix_subexpr_t *)gnode_array_get(p->list,i+1):NULL;
             if (rhs && i+1==count) {
-                ga_put(e,"(void)gravity_aot_set(ctx,t%u,",current); ga_string(e,key,strlen(key)); ga_put(e,",t%u);\n",rhs); guard_error(e); return;
+                ga_put(e,"(void)gravity_aot_set(ctx,t%u,",current); ga_string(e,key,strlen(key)); ga_put(e,",t%u);\n",rhs); guard_site(e,step); return;
             }
             unsigned value=++e->temporary;
             if (next && next->base.tag==NODE_CALL_EXPR) {
                 unsigned args=++e->temporary;
-                if (!call_args(e,next,args)) return;
+                bool bound;
+                if (!call_args(e,next,args,NULL,key,&bound)) return;
                 ga_put(e,"gravity_aot_value t%u=gravity_aot_call(ctx,t%u,",value,current); ga_string(e,key,strlen(key));
                 ga_put(e,",a%u,%zu);\n",args,gnode_array_size(next->args)); ++i;
+                if (bound) ga_put(e,"ctx->callbacks=saved%u;\n",args);
             } else {
                 ga_put(e,"gravity_aot_value t%u=gravity_aot_get(ctx,t%u,",value,current); ga_string(e,key,strlen(key)); ga_put(e,");\n");
             }
-            guard_error(e); current=value;
+            guard_site(e,next && next->base.tag==NODE_CALL_EXPR ? next : step); current=value;
         } else if (step->base.tag==NODE_SUBSCRIPT_EXPR) {
             unsigned index=expr(e,step->expr);
             if (rhs && i+1==count) {
-                ga_put(e,"gravity_aot_index_set(ctx,t%u,t%u,t%u);\n",current,index,rhs); guard_error(e); return;
+                ga_put(e,"gravity_aot_index_set(ctx,t%u,t%u,t%u);\n",current,index,rhs); guard_site(e,step); return;
             }
             unsigned value=++e->temporary;
-            ga_put(e,"gravity_aot_value t%u=gravity_aot_index_get(ctx,t%u,t%u);\n",value,current,index); guard_error(e); current=value;
+            ga_put(e,"gravity_aot_value t%u=gravity_aot_index_get(ctx,t%u,t%u);\n",value,current,index); guard_site(e,step); current=value;
         } else { ga_fail(e,(gnode_t *)step,"first-class callable values are not supported yet"); return; }
     }
     if (rhs) ga_fail(e,(gnode_t *)p,"invalid assignment target");
@@ -178,7 +391,10 @@ static void postfix(emitter *e, gnode_postfix_expr_t *p, unsigned result, unsign
 static void assign(emitter *e, gnode_t *target, unsigned rhs) {
     if (target && target->tag==NODE_IDENTIFIER_EXPR) {
         gnode_identifier_expr_t *id=(gnode_identifier_expr_t *)target;
-        if (id->location.type==LOCATION_CLASS_IVAR_SAME && e->owner) {
+        if (e->in_callback && id->location.type==LOCATION_UPVALUE && id->upvalue) {
+            ga_put(e,"*captures[%u]=gravity_aot_copy(ctx,t%u);\n",id->upvalue->selfindex,rhs);
+            guard_error(e);
+        } else if (id->location.type==LOCATION_CLASS_IVAR_SAME && e->owner) {
             int slot=self_field(e,id->value);
             if (slot<0) { ga_fail(e,target,"unknown self field"); return; }
             ga_put(e,"(void)gravity_aot_field_set(ctx,v0,%d,t%u);\n",slot,rhs); guard_error(e);
@@ -219,7 +435,9 @@ static unsigned expr(emitter *e, gnode_t *n) {
             break;
         case NODE_IDENTIFIER_EXPR: {
             gnode_identifier_expr_t *id=(gnode_identifier_expr_t *)n;
-            if (id->location.type == LOCATION_CLASS_IVAR_SAME && e->owner && id->symbol && id->symbol->tag==NODE_VARIABLE) {
+            if (e->in_callback && id->location.type==LOCATION_UPVALUE && id->upvalue) {
+                ga_put(e,"gravity_aot_value t%u=*captures[%u];\n",t,id->upvalue->selfindex);
+            } else if (id->location.type == LOCATION_CLASS_IVAR_SAME && e->owner && id->symbol && id->symbol->tag==NODE_VARIABLE) {
                 int slot=self_field(e,id->value);
                 if (slot<0) { ga_fail(e,n,"unknown self field"); break; }
                 ga_put(e,"gravity_aot_value t%u = gravity_aot_field_get(ctx,v0,%d);\n",t,slot); guard_error(e);
@@ -288,8 +506,10 @@ static void stmt(emitter *e, gnode_t *n) {
             if (gnode_array_size(d->base.annotations)) { ga_fail(e,n,"local declaration attributes are not supported yet"); break; }
             for (size_t i = 0; i < gnode_array_size(d->decls); ++i) {
                 gnode_var_t *v = (gnode_var_t *)gnode_array_get(d->decls, i);
-                if (!annotation_type(v->annotation_type) || v->iscomputed || v->upvalue) {
-                    ga_fail(e, (gnode_t *)v, "computed properties and captured locals are not supported yet"); break;
+                /* Locals referenced by an immediate callback remain in the task
+                 * frame. Only emit_callback may take their address. */
+                if (!annotation_type(v->annotation_type) || v->iscomputed) {
+                    ga_fail(e, (gnode_t *)v, "unsupported local type or computed property"); break;
                 }
                 unsigned value = expr(e, v->expr);
                 ga_put(e, "gravity_aot_value v%u = gravity_aot_copy(ctx,t%u); (void)v%u;\n", v->index, value, v->index); guard_error(e);
@@ -352,7 +572,9 @@ static bool add_function(emitter *e, gnode_function_decl_t *f) {
     if (!identifier(f->identifier) || !f->block || f->is_closure || f->has_defaults ||
         gnode_array_size(f->uplist) || f->storage==TOK_KEY_EXTERN || f->storage==TOK_KEY_STATIC)
         return ga_fail(e,(gnode_t *)f,"static/extern methods, captures and default arguments are not supported yet");
-    gnode_array_push(e->functions,(gnode_t *)f); gnode_array_push(e->declarations,(gnode_t *)f); return true;
+    gnode_array_push(e->functions,(gnode_t *)f);
+    if (!ga_slot_accessor((gnode_t *)f)) gnode_array_push(e->declarations,(gnode_t *)f);
+    return true;
 }
 static bool collect(emitter *e, gnode_t *ast) {
     if (!ast || ast->tag!=NODE_LIST_STAT) return ga_fail(e,ast,"expected a module AST");
@@ -420,7 +642,7 @@ static void coroutine(emitter *e, gnode_function_decl_t *f) {
     }
     int fi=ga_declaration_index(e,(gnode_t *)f);
     ga_put(e,"static void %s_resume_%d(gravity_aot_context *ctx, gravity_aot_task *task) {\n",e->prefix,fi);
-    ga_put(e,"gravity_aot_value result=gravity_aot_null();\nswitch (task->pc) {\ncase 0: break;\n");
+    ga_put(e,"gravity_aot_callback *base=ctx->callbacks;\ngravity_aot_value result=gravity_aot_null();\nswitch (task->pc) {\ncase 0: break;\n");
     for (unsigned i=1;i<=e->suspension;++i) ga_put(e,"case %u: goto ga_resume_%u;\n",i,i);
     ga_put(e,"default: gravity_aot_error(ctx,GRAVITY_AOT_TYPE); goto ga_exit;\n}\n");
     for (const char *p=code; *p;) {
@@ -447,8 +669,9 @@ static void coroutine(emitter *e, gnode_function_decl_t *f) {
             }
         } else { ga_put(e,"%c",*p); ++p; }
     }
-    ga_put(e,"goto ga_exit;\nga_exit: task->result=result; task->error=ctx->error; task->state=ctx->error?GA_TASK_FAILED:GA_TASK_COMPLETE;\nreturn;\n");
-    if (e->suspension) ga_put(e,"ga_suspend: if (ctx->error) { task->error=ctx->error; task->state=GA_TASK_FAILED; } else task->state=GA_TASK_PENDING;\n");
+    ga_put(e,"goto ga_exit;\nga_exit: ctx->callbacks=base; task->result=result; task->error=ctx->error; task->state=ctx->error?GA_TASK_FAILED:GA_TASK_COMPLETE;\nreturn;\n");
+    if (e->suspension) ga_put(e,"ga_suspend: ctx->callbacks=base; gravity_aot_task_end_call(task);\n"
+                              "if (ctx->error) { task->error=ctx->error; task->state=GA_TASK_FAILED; } else task->state=GA_TASK_PENDING;\n");
     ga_put(e,"}\n");
     ga_put(e,"static gravity_aot_value "); ga_function_name(e,f);
     ga_put(e,"(gravity_aot_context *ctx,%sconst gravity_aot_value *args,uint32_t argc) {\n",e->owner?"gravity_aot_value receiver, ":"");
@@ -457,6 +680,7 @@ static void coroutine(emitter *e, gnode_function_decl_t *f) {
     if (e->owner) ga_put(e,"task->values[0]=receiver;\nif (receiver.kind!=GRAVITY_AOT_OBJECT || !receiver.object || receiver.object->type!=&ga_%s_types[%d]) { gravity_aot_error(ctx,GRAVITY_AOT_TYPE); return gravity_aot_null(); }\n",e->prefix,ga_class_index(e,(gnode_t *)e->owner));
     for (size_t p=1;p<gnode_array_size(f->params);++p) {
         gnode_var_t *v=(gnode_var_t *)gnode_array_get(f->params,p);
+        ga_put(e,"if (!gravity_aot_storable(ctx,args[%zu])) return gravity_aot_null();\n",p-1);
         ga_put(e,"task->values[%u]=gravity_aot_copy(ctx,args[%zu]);\n",v->index,p-1);
         if (v->annotation_type) { ga_put(e,"if (!gravity_aot_matches(ctx,task->values[%u],",v->index); ga_string(e,v->annotation_type,strlen(v->annotation_type)); ga_put(e,")) return gravity_aot_null();\n"); }
     }
@@ -467,7 +691,7 @@ static void coroutine(emitter *e, gnode_function_decl_t *f) {
 static bool generate(emitter *e, gnode_t *ast) {
     if (!identifier(e->prefix)) return ga_fail(e,NULL,"module prefix must be an ASCII identifier starting with a letter");
     if (!collect(e,ast)) return false;
-    ga_put(e,"/* Generated by Gravity AOT; standalone ABI 3. */\n#include \"gravity_aot_runtime.h\"\n");
+    ga_put(e,"/* Generated by Gravity AOT; standalone ABI 4. */\n#include \"gravity_aot_runtime.h\"\n#if GRAVITY_AOT_ABI_VERSION != 4u\n#error Rebuild the module with a matching Gravity AOT compiler\n#endif\n");
     if (gnode_array_size(e->classes)) ga_put(e,"static const gravity_aot_class ga_%s_types[%zu];\n",e->prefix,gnode_array_size(e->classes));
     for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
         gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i);
@@ -502,11 +726,16 @@ static bool generate(emitter *e, gnode_t *ast) {
         ga_put(e,"if (ctx->abi_version!=GRAVITY_AOT_ABI_VERSION) { gravity_aot_error(ctx,GRAVITY_AOT_BAD_ABI); return result; }\n");
         ga_put(e,"if (argc!=%zu || (argc && !args)) { gravity_aot_error(ctx,GRAVITY_AOT_ARITY); return result; }\n",arity);
         ga_put(e,"if (ctx->depth>=ctx->max_depth || !gravity_aot_tick(ctx)) { gravity_aot_error(ctx,GRAVITY_AOT_LIMIT); return result; }\n++ctx->depth;\n");
+        ga_put(e,"gravity_aot_callback *base=ctx->callbacks;\n");
         if (e->owner) {
             ga_put(e,"gravity_aot_value v0=receiver; (void)v0;\nif (receiver.kind!=GRAVITY_AOT_OBJECT || !receiver.object || receiver.object->type!=&ga_%s_types[%d]) { gravity_aot_error(ctx,GRAVITY_AOT_TYPE); goto ga_exit; }\n",e->prefix,ga_class_index(e,(gnode_t *)e->owner));
         }
         for (size_t p=1; p<gnode_array_size(f->params); ++p) {
             gnode_var_t *v=(gnode_var_t *)gnode_array_get(f->params,p);
+            if (immediate((gnode_t *)v)) {
+                ga_put(e,"gravity_aot_value v%u=args[%zu]; if (!gravity_aot_find_callback(ctx,v%u)) goto ga_exit;\n",v->index,p-1,v->index);
+                continue;
+            }
             ga_put(e,"gravity_aot_value v%u=gravity_aot_copy(ctx,args[%zu]); (void)v%u;\n",v->index,p-1,v->index); guard_error(e);
             if (v->annotation_type) {
                 ga_put(e,"if (!gravity_aot_matches(ctx,v%u,",v->index); ga_string(e,v->annotation_type,strlen(v->annotation_type));
@@ -514,8 +743,9 @@ static bool generate(emitter *e, gnode_t *ast) {
             }
         }
         stmt(e,(gnode_t *)f->block);
-        ga_put(e,"goto ga_exit;\nga_exit:\n--ctx->depth;\nreturn ctx->error?gravity_aot_null():result;\n}\n");
+        ga_put(e,"goto ga_exit;\nga_exit:\nctx->callbacks=base; --ctx->depth;\nreturn ctx->error?gravity_aot_null():result;\n}\n");
     }
+    emit_thunks(e);
     ga_metadata(e); return !e->failed;
 }
 
@@ -525,12 +755,21 @@ bool gravity_compiler_emit_c(gravity_compiler_t *compiler, FILE *output, const c
     e.out = tmpfile();
     if (!e.out) return ga_fail(&e, NULL, "cannot create staging stream");
     e.functions=gnode_array_create(); e.classes=gnode_array_create(); e.declarations=gnode_array_create();
+    e.callbacks=gnode_array_create();
     bool ok = generate(&e, gravity_compiler_ast(compiler));
+    size_t callbacks=gnode_array_size(e.callbacks);
+    if (e.callbacks) gnode_array_free(e.callbacks);
     if (e.functions) gnode_array_free(e.functions);
     if (e.classes) gnode_array_free(e.classes);
     if (e.declarations) gnode_array_free(e.declarations);
     if (ok && fflush(e.out) != 0) ok = ga_fail(&e, NULL, "cannot flush staging stream");
     if (ok) {
+        if (callbacks) {
+            fprintf(output,"#include \"gravity_aot_runtime.h\"\n");
+            for (size_t i=0;i<callbacks;++i)
+                fprintf(output,"static gravity_aot_value ga_%s_cb%zu(gravity_aot_context *,gravity_aot_value **,"
+                        "const gravity_aot_value *,uint32_t);\n",prefix,i);
+        }
         rewind(e.out);
         char bytes[4096]; size_t count;
         while ((count = fread(bytes, 1, sizeof(bytes), e.out)))
