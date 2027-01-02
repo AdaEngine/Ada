@@ -53,17 +53,20 @@ class ViewContainerNode: ViewNode {
         }
     }
 
-    /// Supports observation
-    init<Content: View>(content: @escaping () -> Content) {
+    /// Stacks that call invalidateContent immediately can observe the first
+    /// value as it is created, even outside another tracked body (e.g. a lazy
+    /// row). A delayed builder must still read the latest value when mounted.
+    init<Content: View>(content: @escaping () -> Content, buildsImmediately: Bool = false) {
         self.nodes = []
-        let initialContent = content()
+        let shouldTrack = buildsImmediately && Self.observationTrackingDepth == 0
+        let observation = shouldTrack ? ContentObservationSink() : nil
+        let initialContent = observation?.tracking(content) ?? content()
         super.init(content: initialContent)
-        // The first build uses the value just made; evaluating the closure again would rebuild every view it creates.
-        // Reads made for it are tracked by the enclosing body that creates this node. Outside any body nothing
-        // tracks them, so the closure runs again under this node's own observation.
-        // The value is reused only until another rebuild runs: a deferred first build may happen much later, after
-        // the state it read has changed.
-        var pendingInitialContent: Content? = Self.observationTrackingDepth > 0 ? initialContent : nil
+        self.contentObservationSink = observation
+        // Inside a tracked outer body the parent owns the initial reads. If
+        // another rebuild intervened, do not adopt the earlier value.
+        let canReuse = Self.observationTrackingDepth > 0 || observation != nil
+        var pendingInitialContent: Content? = canReuse ? initialContent : nil
         let creationGeneration = Self.contentRebuildGeneration
         self.body = { inputs in
             let value: Content
@@ -104,10 +107,13 @@ class ViewContainerNode: ViewNode {
         if hasBuiltContent && Self.observationTrackingDepth == 0 {
             Self.contentRebuildGeneration &+= 1
         }
+        let sink = hasBuiltContent ? ContentObservationSink() : (contentObservationSink ?? ContentObservationSink())
         hasBuiltContent = true
         UILayoutDebugCounters.recordContentInvalidation()
         UILayoutDebugCounters.recordRebuild()
-        let observationRevision = beginContentObservation()
+        sink.node = self
+        sink.revision = beginContentObservation()
+        contentObservationSink = sink
         let stall = Self.observationTrackingDepth == 0 ? PerformanceStallProbe.begin() : nil
         defer {
             if stall != nil {
@@ -115,16 +121,7 @@ class ViewContainerNode: ViewNode {
             }
         }
         Self.observationTrackingDepth += 1
-        let sink = ContentObservationSink(node: self, revision: observationRevision)
-        contentObservationSink = sink
-        let outputs = withObservationTracking {
-            body(inputs)
-        } onChange: {
-            let transaction = UITransactionContext.current
-            Task { @MainActor in
-                sink.node?.scheduleObservedContentInvalidation(revision: sink.revision, transaction: transaction)
-            }
-        }
+        let outputs = sink.tracking { body(inputs) }
         Self.observationTrackingDepth -= 1
 
         let outputNodes = outputs.outputs.map(\.node)
@@ -250,22 +247,20 @@ class ViewContainerNode: ViewNode {
         let reconciliation =
             self.reconcileNodesById(allNewNodes)
             ?? self.reconcileNodesByStructuralPosition(oldNodes: oldNodes, newNodes: allNewNodes)
-        let didReorderNodes =
-            oldNodes.count == reconciliation.nodes.count
-            && zip(oldNodes, reconciliation.nodes)
-                .contains { oldNode, reconciledNode in
-                    oldNode !== reconciledNode
-                }
-        let didChangeStructure =
-            oldNodes.count != reconciliation.nodes.count
-            || oldNodes.count != reconciliation.reusedNodeIDs.count
-            || didReorderNodes
-        if didChangeStructure {
-            Self.recordLayoutMutationRequiringAncestorPass()
-        }
-
-        for oldNode in oldNodes where !reconciliation.reusedNodeIDs.contains(ObjectIdentifier(oldNode)) {
-            oldNode.parent = nil
+        let didChangeStructure: Bool
+        if let reused = reconciliation.reusedNodeIDs {
+            didChangeStructure =
+                oldNodes.count != reconciliation.nodes.count
+                || oldNodes.count != reused.count
+                || zip(oldNodes, reconciliation.nodes).contains { old, new in old !== new }
+            if didChangeStructure {
+                Self.recordLayoutMutationRequiringAncestorPass()
+            }
+            for oldNode in oldNodes where !reused.contains(ObjectIdentifier(oldNode)) {
+                oldNode.parent = nil
+            }
+        } else {
+            didChangeStructure = false
         }
 
         self.nodes = reconciliation.nodes
@@ -300,6 +295,9 @@ class ViewContainerNode: ViewNode {
     /// Nested tuples and ForEach can otherwise leave a virtual wrapper on the first
     /// build that disappears on the next update, replacing every node beneath it.
     private static func flattenVirtualNodes(_ nodes: [ViewNode]) -> [ViewNode] {
+        guard nodes.contains(where: { ($0 as? ViewContainerNode)?.isVirtual == true }) else {
+            return nodes
+        }
         var result: [ViewNode] = []
         result.reserveCapacity(nodes.count)
         for node in nodes {
@@ -313,11 +311,15 @@ class ViewContainerNode: ViewNode {
     }
 
     private struct Reconciliation {
-        var nodes: [ViewNode]
-        var reusedNodeIDs: Set<ObjectIdentifier>
+        let nodes: [ViewNode]
+        /// nil means every original node has already been updated in place.
+        let reusedNodeIDs: Set<ObjectIdentifier>?
     }
 
     private func reconcileNodesById(_ newNodes: [ViewNode]) -> Reconciliation? {
+        guard newNodes.contains(where: { nodeIdentity($0) != nil }) else {
+            return nil
+        }
         var oldNodesById: [AnyHashable: ViewNode] = [:]
         var oldIdCounts: [AnyHashable: Int] = [:]
         var oldNodesWithoutId: [ViewNode] = []
@@ -335,7 +337,7 @@ class ViewContainerNode: ViewNode {
             }
         }
 
-        guard !oldNodesById.isEmpty, newNodes.contains(where: { nodeIdentity($0) != nil }) else {
+        guard !oldNodesById.isEmpty else {
             return nil
         }
 
@@ -352,6 +354,7 @@ class ViewContainerNode: ViewNode {
         var reconciledNodes: [ViewNode] = []
         reconciledNodes.reserveCapacity(newNodes.count)
         var reusedNodeIDs = unkeyedReconciliation.reusedNodeIDs
+            ?? Set(oldNodesWithoutId.map(ObjectIdentifier.init))
 
         for newNode in newNodes {
             if let id = nodeIdentity(newNode), let oldNode = oldNodesById.removeValue(forKey: id) {
@@ -378,19 +381,25 @@ class ViewContainerNode: ViewNode {
         oldNodes: [ViewNode],
         newNodes: [ViewNode]
     ) -> Reconciliation {
-        var resolvedNodes = [ViewNode?](repeating: nil, count: newNodes.count)
-        var reusedNodeIDs = Set<ObjectIdentifier>()
-
+        // Update the matching prefix in order. A stable stack needs no
+        // replacement array or membership table, even when values change.
         var prefixEnd = 0
         while prefixEnd < oldNodes.count,
             prefixEnd < newNodes.count,
             canReuse(oldNodes[prefixEnd], with: newNodes[prefixEnd]) {
-            let oldNode = oldNodes[prefixEnd]
-            resolvedNodes[prefixEnd] = reuse(oldNode, with: newNodes[prefixEnd])
-            reusedNodeIDs.insert(ObjectIdentifier(oldNode))
+            _ = reuse(oldNodes[prefixEnd], with: newNodes[prefixEnd])
             prefixEnd += 1
         }
+        if prefixEnd == oldNodes.count, prefixEnd == newNodes.count {
+            return Reconciliation(nodes: oldNodes, reusedNodeIDs: nil)
+        }
 
+        var resolvedNodes = [ViewNode?](repeating: nil, count: newNodes.count)
+        var reusedNodeIDs = Set<ObjectIdentifier>()
+        for index in 0..<prefixEnd {
+            resolvedNodes[index] = oldNodes[index]
+            reusedNodeIDs.insert(ObjectIdentifier(oldNodes[index]))
+        }
         var oldSuffixIndex = oldNodes.count - 1
         var newSuffixIndex = newNodes.count - 1
         while oldSuffixIndex >= prefixEnd,
@@ -678,10 +687,14 @@ class ViewContainerNode: ViewNode {
 @MainActor
 private final class ContentObservationSink {
     weak var node: ViewContainerNode?
-    var revision: UInt64
+    var revision: UInt64 = 0
 
-    init(node: ViewContainerNode, revision: UInt64) {
-        self.node = node
-        self.revision = revision
+    func tracking<Value>(_ read: () -> Value) -> Value {
+        withObservationTracking(read) { [self] in
+            let transaction = UITransactionContext.current
+            Task { @MainActor in
+                node?.scheduleObservedContentInvalidation(revision: revision, transaction: transaction)
+            }
+        }
     }
 }

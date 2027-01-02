@@ -80,6 +80,13 @@ public struct TextContainer: Hashable {
         self.allowsShaping = true
         self.writingDirection = .natural
     }
+
+    /// Swift String equality allows canonical equivalents. Glyph source ranges
+    /// and selection offsets also depend on the exact bytes that were shaped.
+    package func hasSameLayoutContent(as other: Self) -> Bool {
+        self == other && text.text.utf8.elementsEqual(other.text.text.utf8)
+            && text.usesSameFontResources(as: other.text)
+    }
 }
 
 struct TextLineBreakRules {
@@ -299,14 +306,54 @@ public final class TextLayoutManager: @unchecked Sendable {
 
     private var availableSize: Size = Size(width: .infinity, height: .infinity)
     private var isLayoutValid = false
+    // Largest width actually tested by the wrapping rules on an unbounded line.
+    // Negative tracking can make this greater than the final advance.
+    private var minimumUnwrappedWidth = Float.infinity
 
     /// Monotonically increasing revision of the computed text layout.
     ///
-    /// This is intentionally internal so tests and engine diagnostics can verify
-    /// that stable constraints reuse the existing glyph layout.
-    private(set) var layoutRevision: UInt64 = 0
+    /// A mounted text node can reuse its drawing metrics until the next layout.
+    package private(set) var layoutRevision: UInt64 = 0
 
     public init() {}
+
+    private struct ShapedRun {
+        struct Item {
+            let shaped: ShapedGlyph
+            let glyph: FontHandle.Glyph
+            let isWhitespace: Bool
+            let sourceRange: Range<String.Index>
+        }
+
+        let end: String.Index
+        let font: FontResource
+        let glyphs: [Item]
+    }
+
+    // A size change that moves a line break can still reuse the most
+    // recent shaping results and font-space advances.
+    private var shapedRuns: [String.Index: ShapedRun] = [:]
+    private var hasCurrentRunBoundaries = false
+
+    // A soft-wrapped paragraph stores only the limits from its last placement.
+    // Keeping every width comparison on the same side of the break guarantees
+    // identical glyph positions, including whitespace and word lookahead.
+    private struct ParagraphPlacement {
+        let minimumWidth: Float
+        let nextBreak: Float
+        let minimumHeight: Float
+        let naturalSize: Size
+
+        func accepts(_ proposal: Size, singleLine: Bool) -> Bool {
+            let expand = singleLine && proposal.width == .infinity && nextBreak == .infinity
+                && minimumWidth.isFinite && naturalSize.width.isFinite
+            return proposal.width > 0 && proposal.width >= minimumWidth
+                && (proposal.width < nextBreak || expand)
+                && proposal.height > 0 && proposal.height >= minimumHeight
+        }
+    }
+
+    private var paragraphPlacement: ParagraphPlacement?
 
     private struct ResolvedGlyph {
         let glyph: FontHandle.Glyph
@@ -378,18 +425,36 @@ public final class TextLayoutManager: @unchecked Sendable {
 
     private func typographicWidth(
         of range: Range<String.Index>,
-        in attributedText: AttributedText
+        in attributedText: AttributedText,
+        printableASCII: Bool
     ) -> Float {
         var x: Double = 0
         var index = range.lowerBound
 
         while index < range.upperBound {
             let attributes = attributedText.attributes(at: index)
-            let char = attributedText.text[index]
             let kern = Double(attributes.kern)
             let font = attributes.font
             let primaryFontResource = font.fontResource
 
+            if printableASCII {
+                let end = min(attributedText.nextAttributeBoundary(after: index), range.upperBound)
+                let handle = primaryFontResource.handle
+                let bytes = attributedText.text.utf8
+                if let width = handle.measureASCII(
+                    bytes[index..<end],
+                    followedBy: end < range.upperBound ? bytes[end] : nil,
+                    scale: font.pointSize / handle.metrics.emSize,
+                    kern: kern,
+                    startingAt: x
+                ) {
+                    x = width
+                    index = end
+                    continue
+                }
+            }
+
+            let char = attributedText.text[index]
             guard let firstScalar = char.unicodeScalars.first else {
                 index = attributedText.text.index(after: index)
                 continue
@@ -427,6 +492,7 @@ public final class TextLayoutManager: @unchecked Sendable {
             textureAtlas: glyph.textureAtlas,
             textureCoordinates: glyph.textureCoordinates,
             attributes: glyph.attributes,
+            appearance: glyph.appearance,
             position: [
                 glyph.position.x + offset,
                 glyph.position.y,
@@ -444,7 +510,13 @@ public final class TextLayoutManager: @unchecked Sendable {
     /// Set new text container to text layout.
     /// - Note: This method doesn't call ``invalidateLayout()`` method.
     public func setTextContainer(_ textContainer: TextContainer) {
-        if self.textContainer != textContainer {
+        if !self.textContainer.hasSameLayoutContent(as: textContainer) {
+            if !textContainer.allowsShaping
+                || self.textContainer.writingDirection != textContainer.writingDirection
+                || !self.textContainer.text.text.utf8.elementsEqual(textContainer.text.text.utf8) {
+                shapedRuns.removeAll()
+            }
+            hasCurrentRunBoundaries = false
             self.textContainer = textContainer
             self.glyphsToRender = nil
             self.isLayoutValid = false
@@ -453,13 +525,92 @@ public final class TextLayoutManager: @unchecked Sendable {
 
     /// Set new constraints for size rendering.
     public func fitToSize(_ size: Size) {
+        fitToSize(size, reusingShapingFrom: nil)
+    }
+
+    /// Measurement and drawing keep independent constraints. For identical
+    /// proposals the line arrays can share their copy-on-write storage too.
+    package func fitToSize(_ size: Size, reusingShapingFrom measured: TextLayoutManager?) {
         guard self.availableSize != size || !isLayoutValid else {
             return
         }
 
-        self.availableSize = size
-        self.glyphsToRender = nil
-        self.invalidateLayout()
+        if reuseSingleLine(for: size) {
+            return
+        }
+        if isLayoutValid, let placement = paragraphPlacement, placement.accepts(size, singleLine: textContainer.numberOfLines == 1) {
+            availableSize = size
+            applyParagraphBounds(placement)
+            glyphsToRender = nil
+            layoutRevision &+= 1
+            return
+        }
+        availableSize = size
+        if let measured, reuseMeasurement(from: measured) {
+            return
+        }
+        layoutText()
+    }
+
+    private func canReuseSingleLine(for proposal: Size) -> Bool {
+        guard isLayoutValid, textContainer.numberOfLines == 1, proposal.height > 0,
+              !textLines.isEmpty else { return false }
+        if availableSize.width == proposal.width {
+            return true
+        }
+        // At the intrinsic width all alignments have zero offset, just as
+        // with no width limit. Every wrapping comparison must also agree.
+        return availableSize.width == .infinity && proposal.width.isFinite && proposal.width > 0
+            && proposal.width == size.width && minimumUnwrappedWidth <= proposal.width
+    }
+
+    private func reuseSingleLine(for proposal: Size) -> Bool {
+        guard canReuseSingleLine(for: proposal) else {
+            return false
+        }
+        availableSize = proposal
+        size.height = min(textLines[0].typographicBounds.rect.height, proposal.height)
+        glyphsToRender = nil
+        layoutRevision &+= 1
+        return true
+    }
+
+    private func applyParagraphBounds(_ placement: ParagraphPlacement) {
+        size.width = min(placement.naturalSize.width, availableSize.width)
+        size.height = min(placement.naturalSize.height, availableSize.height)
+        let width = availableSize.width.isFinite ? availableSize.width : placement.naturalSize.width
+        if textLines[0].typographicBounds.rect.width != width {
+            textLines[0].typographicBounds.rect.size.width = width
+        }
+    }
+
+    private func reuseMeasurement(from measured: TextLayoutManager) -> Bool {
+        let sameProposal = measured.availableSize == availableSize
+        let samePlacement = sameProposal || measured.canReuseSingleLine(for: availableSize)
+            || measured.paragraphPlacement?.accepts(availableSize, singleLine: textContainer.numberOfLines == 1) == true
+        guard measured.isLayoutValid, measured.hasCurrentRunBoundaries,
+              samePlacement || !hasCurrentRunBoundaries,
+              textContainer.hasSameLayoutContent(as: measured.textContainer) else {
+            return false
+        }
+        shapedRuns = measured.shapedRuns
+        hasCurrentRunBoundaries = true
+        guard samePlacement else {
+            return false
+        }
+        textLines = measured.textLines
+        size = measured.size
+        minimumUnwrappedWidth = measured.minimumUnwrappedWidth
+        paragraphPlacement = measured.paragraphPlacement
+        if let placement = paragraphPlacement {
+            applyParagraphBounds(placement)
+        } else if !sameProposal {
+            size.height = min(textLines[0].typographicBounds.rect.height, availableSize.height)
+        }
+        isLayoutValid = true
+        glyphsToRender = nil
+        layoutRevision &+= 1
+        return true
     }
 
     private var hasAvailableSpace: Bool {
@@ -476,8 +627,17 @@ public final class TextLayoutManager: @unchecked Sendable {
     // FIXME: TextLayoutManager calculate the wrong position
     /// Invalidate text layout, update text lines and glyphs.
     public func invalidateLayout() {
+        shapedRuns.removeAll()
+        layoutText()
+    }
+
+    private func layoutText() {
         self.isLayoutValid = false
         self.layoutRevision &+= 1
+        let measureWraps = availableSize.width == .infinity && textContainer.numberOfLines == 1
+        minimumUnwrappedWidth = measureWraps ? 0 : .infinity
+        paragraphPlacement = nil
+
         var x: Double = 0
         var y: Double = 0
 
@@ -485,7 +645,31 @@ public final class TextLayoutManager: @unchecked Sendable {
         let lineHeightOffset = Double(self.textContainer.lineSpacing)
         let attributedText = self.textContainer.text
 
-        let lines = attributedText.text.components(separatedBy: .newlines)
+        // Avoid bridging a common single line through Foundation. Any
+        // possible Unicode newline or ASCII line separator uses the same
+        // newline set and splitting rules as before.
+        let printableASCII = attributedText.text.utf8.allSatisfy { (32...126).contains($0) }
+        let lines = printableASCII ? [attributedText.text] : attributedText.text.components(separatedBy: .newlines)
+        // A complete leading line does not move when given extra space.
+        // Track the actual wrap comparisons, including whitespace lookahead
+        // and negative kerning. An ellipsized or incomplete line cannot grow.
+        let measureParagraph = lines.count == 1 && resolvedTextAlignment == .leading
+            && (textContainer.numberOfLines == 1 || (textContainer.numberOfLines == nil && availableSize.width.isFinite))
+        var widthFloor: Float = 0
+        var widthCeiling = Float.infinity
+        var heightFloor: Float = 0
+
+        func recordWrappingWidth(_ width: Float) {
+            if measureWraps {
+                minimumUnwrappedWidth = max(minimumUnwrappedWidth, width)
+            } else if measureParagraph {
+                if width > availableSize.width {
+                    widthCeiling = min(widthCeiling, width)
+                } else {
+                    widthFloor = max(widthFloor, width)
+                }
+            }
+        }
         self.textLines = []
         self.size = .zero
 
@@ -500,6 +684,14 @@ public final class TextLayoutManager: @unchecked Sendable {
             return
         }
 
+        // A stack can ask for zero height to measure flexibility. It needs
+        // an empty layout, but the next real proposal can still use the runs.
+        let previousRuns = shapedRuns
+        let reuseBoundaries = hasCurrentRunBoundaries
+        shapedRuns = [:]
+        shapedRuns.reserveCapacity(min(previousRuns.count, 512))
+        hasCurrentRunBoundaries = true
+
         var currentTextIndex = attributedText.text.startIndex
         var visualRowCount = 0
         var reachedLimit = false
@@ -510,7 +702,9 @@ public final class TextLayoutManager: @unchecked Sendable {
             }
             // Find the range of this line in the original attributed text
             let lineStartIndex = currentTextIndex
-            let lineEndIndex = attributedText.text.index(lineStartIndex, offsetBy: lineString.count, limitedBy: attributedText.text.endIndex) ?? attributedText.text.endIndex
+            let lineEndIndex = lines.count == 1 ? attributedText.text.endIndex
+                : attributedText.text.index(lineStartIndex, offsetBy: lineString.count, limitedBy: attributedText.text.endIndex)
+                    ?? attributedText.text.endIndex
 
             // Handle newline character if not at the end
             if lineEndIndex < attributedText.text.endIndex && attributedText.text[lineEndIndex] == "\n" {
@@ -528,6 +722,7 @@ public final class TextLayoutManager: @unchecked Sendable {
             visualRowCount += 1
             var textLine = TextLine(attributedText: attributedText, range: lineRange)
             var textRun = TextRun()
+            textRun.glyphs.reserveCapacity(min(lineString.utf8.count, 1_024))
 
             // Reset x for each new line, but keep accumulating y
             x = 0
@@ -576,13 +771,12 @@ public final class TextLayoutManager: @unchecked Sendable {
             }
 
             func startVisualRow(at textIndex: String.Index) -> Bool {
-                guard
-                    visualRowCount < numberOfLines,
-                    Float(-y + 2 * maxLineHeight) <= availableSize.height
-                else {
+                let requiredHeight = Float(-y + 2 * maxLineHeight)
+                guard visualRowCount < numberOfLines, requiredHeight <= availableSize.height else {
                     reachedLimit = true
                     return false
                 }
+                heightFloor = max(heightFloor, requiredHeight)
                 alignCurrentVisualRow()
                 x = 0
                 y -= maxLineHeight
@@ -591,21 +785,11 @@ public final class TextLayoutManager: @unchecked Sendable {
                 return true
             }
 
-            func matchingAttributeRunEnd(
-                from startIndex: String.Index,
-                attributes: TextAttributeContainer
-            ) -> String.Index {
-                var runEndIndex = startIndex
-                while runEndIndex < lineEndIndex && attributedText.attributes(at: runEndIndex) == attributes {
-                    runEndIndex = attributedText.text.index(after: runEndIndex)
-                }
-                return runEndIndex
-            }
-
             func appendGlyphToCurrentRun(
                 glyph: FontHandle.Glyph,
                 fontResource: FontResource,
                 attributes: TextAttributeContainer,
+                appearance: Glyph.Appearance,
                 baselineX: Double,
                 baselineY: Double,
                 pointSize: Double,
@@ -648,6 +832,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                         textureAtlas: glyphFontHandle.atlasTexture,
                         textureCoordinates: [Float(l), Float(b), Float(r), Float(t)],
                         attributes: attributes,
+                        appearance: appearance,
                         position: [Float(pl), Float(pb), Float(pr), Float(pt)],
                         advanceX: Float(advanceX),
                         origin: Point(x: -Float(glyphFontSize) / 2, y: Float(glyphFontSize) / 2),
@@ -668,47 +853,26 @@ public final class TextLayoutManager: @unchecked Sendable {
                     return nil
                 }
 
-                let runEndIndex = matchingAttributeRunEnd(from: startIndex, attributes: attributes)
-                guard startIndex < runEndIndex else {
-                    return nil
-                }
-
-                let runText = String(attributedText.text[startIndex..<runEndIndex])
-                let shapedGlyphs = TextShaper.shape(
-                    runText,
+                guard let run = resolveRun(
+                    from: startIndex,
+                    limitedBy: lineEndIndex,
+                    attributes: attributes,
                     font: fontResource,
-                    writingDirection: textContainer.writingDirection
-                )
-                guard !shapedGlyphs.isEmpty else {
+                    previous: previousRuns[startIndex],
+                    reuseBoundaries: reuseBoundaries
+                ) else {
                     return nil
                 }
-
-                var renderGlyphs: [(shaped: ShapedGlyph, glyph: FontHandle.Glyph, isWhitespace: Bool)] = []
-                renderGlyphs.reserveCapacity(shapedGlyphs.count)
-                for shapedGlyph in shapedGlyphs {
-                    guard let glyph = fontResource.handle.getGlyph(forGlyphIndex: shapedGlyph.glyphIndex) else {
-                        return nil
-                    }
-
-                    let utf8Offset = min(max(shapedGlyph.cluster, 0), runText.utf8.count)
-                    let utf8Index = runText.utf8.index(runText.utf8.startIndex, offsetBy: utf8Offset)
-                    let stringIndex = String.Index(utf8Index, within: runText) ?? runText.startIndex
-                    let whitespace = stringIndex < runText.endIndex && isWhitespace(runText[stringIndex])
-                    renderGlyphs.append((shapedGlyph, glyph, whitespace))
+                shapedRuns[startIndex] = run
+                // A missing glyph in this atlas forces scalar fallback for
+                // this start only. A shorter suffix may still shape normally.
+                guard !run.glyphs.isEmpty else {
+                    return nil
                 }
-
+                let renderGlyphs = run.glyphs
+                let appearance = Glyph.Appearance(attributes)
                 let glyphFontScale = font.pointSize / fontResource.handle.metrics.emSize
                 let kern = Double(attributes.kern)
-                let clusters = Set(shapedGlyphs.map(\.cluster) + [runText.utf8.count]).sorted()
-                func sourceRange(for cluster: Int) -> Range<String.Index> {
-                    let lower = min(max(0, cluster), runText.utf8.count)
-                    let upper = clusters.first(where: { $0 > lower }) ?? runText.utf8.count
-                    let startUTF8 = attributedText.text.utf8.index(startIndex, offsetBy: lower)
-                    let endUTF8 = attributedText.text.utf8.index(startIndex, offsetBy: upper)
-                    let start = String.Index(startUTF8, within: attributedText.text) ?? startIndex
-                    let end = String.Index(endUTF8, within: attributedText.text) ?? runEndIndex
-                    return start..<end
-                }
 
                 func advance(from lowerBound: Int, to upperBound: Int) -> Double {
                     renderGlyphs[lowerBound..<upperBound]
@@ -726,7 +890,8 @@ public final class TextLayoutManager: @unchecked Sendable {
                         groupEndIndex += 1
                     }
 
-                    if textContainer.lineBreakMode == .byWordWrapping && availableSize.width.isFinite && x > 0 {
+                    if textContainer.lineBreakMode == .byWordWrapping,
+                       availableSize.width.isFinite || measureWraps, x > 0 {
                         let groupAdvance = advance(from: renderIndex, to: groupEndIndex)
                         var widthBeforeNextWord = groupAdvance
                         if groupIsWhitespace && groupEndIndex < renderGlyphs.count {
@@ -737,7 +902,9 @@ public final class TextLayoutManager: @unchecked Sendable {
                             widthBeforeNextWord += advance(from: groupEndIndex, to: nextWordEndIndex)
                         }
 
-                        if Float(x + widthBeforeNextWord) > availableSize.width {
+                        let wordWidth = Float(x + widthBeforeNextWord)
+                        recordWrappingWidth(wordWidth)
+                        if wordWidth > availableSize.width {
                             guard startVisualRow(at: startIndex) else {
                                 return lineEndIndex
                             }
@@ -749,8 +916,10 @@ public final class TextLayoutManager: @unchecked Sendable {
                     }
 
                     while renderIndex < groupEndIndex {
-                        let (shapedGlyph, glyph, _) = renderGlyphs[renderIndex]
+                        let item = renderGlyphs[renderIndex]
+                        let shapedGlyph = item.shaped
                         let projectedAdvance = Float(x + shapedGlyph.xAdvance * glyphFontScale + kern)
+                        recordWrappingWidth(projectedAdvance)
                         if projectedAdvance > availableSize.width && x > 0 {
                             guard startVisualRow(at: startIndex) else {
                                 return lineEndIndex
@@ -758,16 +927,17 @@ public final class TextLayoutManager: @unchecked Sendable {
                         }
 
                         appendGlyphToCurrentRun(
-                            glyph: glyph,
+                            glyph: item.glyph,
                             fontResource: fontResource,
                             attributes: attributes,
+                            appearance: appearance,
                             baselineX: x,
                             baselineY: y,
                             pointSize: font.pointSize,
                             xOffset: shapedGlyph.xOffset,
                             yOffset: shapedGlyph.yOffset,
                             advanceX: x + (shapedGlyph.xAdvance * glyphFontScale) + kern,
-                            sourceRange: sourceRange(for: shapedGlyph.cluster)
+                            sourceRange: item.sourceRange
                         )
 
                         x += (shapedGlyph.xAdvance * glyphFontScale) + kern
@@ -775,38 +945,57 @@ public final class TextLayoutManager: @unchecked Sendable {
                     }
                 }
 
-                return runEndIndex
+                return run.end
             }
 
             func wrapBeforeWord(at index: inout String.Index) {
                 guard
                     textContainer.lineBreakMode == .byWordWrapping,
-                    availableSize.width.isFinite, x > 0
+                    availableSize.width.isFinite || measureWraps, x > 0
                 else {
                     return
                 }
                 let wordStartIndex: String.Index
-                if isWhitespace(attributedText.text[index]) {
-                    wordStartIndex = nextNonWhitespaceIndex(
-                        from: index,
+                let wordEndIndex: String.Index
+                if printableASCII {
+                    let bytes = attributedText.text.utf8
+                    if bytes[index] != 32, index > lineStartIndex, bytes[bytes.index(before: index)] != 32 {
+                        return
+                    }
+                    var cursor = index
+                    while cursor < lineEndIndex, bytes[cursor] == 32 { bytes.formIndex(after: &cursor) }
+                    wordStartIndex = cursor
+                    while cursor < lineEndIndex, bytes[cursor] != 32 { bytes.formIndex(after: &cursor) }
+                    wordEndIndex = cursor
+                } else {
+                    if isWhitespace(attributedText.text[index]) {
+                        wordStartIndex = nextNonWhitespaceIndex(
+                            from: index,
+                            in: attributedText.text,
+                            limitedBy: lineEndIndex
+                        )
+                    } else if isWordStart(at: index, in: attributedText.text, lineStartIndex: lineStartIndex) {
+                        wordStartIndex = index
+                    } else {
+                        return
+                    }
+                    wordEndIndex = nextWordEndIndex(
+                        from: wordStartIndex,
                         in: attributedText.text,
                         limitedBy: lineEndIndex
                     )
-                } else if isWordStart(at: index, in: attributedText.text, lineStartIndex: lineStartIndex) {
-                    wordStartIndex = index
-                } else {
-                    return
                 }
                 guard wordStartIndex < lineEndIndex else {
                     return
                 }
-                let wordEndIndex = nextWordEndIndex(
-                    from: wordStartIndex,
-                    in: attributedText.text,
-                    limitedBy: lineEndIndex
+                let width = typographicWidth(
+                    of: index..<wordEndIndex,
+                    in: attributedText,
+                    printableASCII: printableASCII
                 )
-                let width = typographicWidth(of: index..<wordEndIndex, in: attributedText)
-                if Float(x) + width > availableSize.width, startVisualRow(at: wordStartIndex) {
+                let wordWidth = Float(x) + width
+                recordWrappingWidth(wordWidth)
+                if wordWidth > availableSize.width, startVisualRow(at: wordStartIndex) {
                     index = wordStartIndex
                 }
             }
@@ -878,7 +1067,9 @@ public final class TextLayoutManager: @unchecked Sendable {
                     var pt: Double = 0
                     glyph.getQuadPlaneBounds(&pl, &pb, &pr, &pt)
 
-                    let shouldWrapBeforeGlyph = Float(x + glyphFontScale * advance + kern) > availableSize.width
+                    let projectedAdvance = Float(x + glyphFontScale * advance + kern)
+                    recordWrappingWidth(projectedAdvance)
+                    let shouldWrapBeforeGlyph = projectedAdvance > availableSize.width
                     let isJapaneseWrappingContext = TextLineBreakRules.isJapaneseWrappingContext(
                         at: index,
                         in: attributedText.text,
@@ -918,6 +1109,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                             textureAtlas: glyphFontHandle.atlasTexture,
                             textureCoordinates: [Float(l), Float(b), Float(r), Float(t)],
                             attributes: attributes,
+                            appearance: Glyph.Appearance(attributes),
                             position: [Float(pl), Float(pb), Float(pr), Float(pt)],
                             advanceX: Float(nextCaretX),
                             origin: Point(x: -Float(glyphFontSize) / 2, y: Float(glyphFontSize) / 2),
@@ -965,9 +1157,124 @@ public final class TextLayoutManager: @unchecked Sendable {
             // Move y down for the next line
             y -= maxLineHeight
         }
+        if measureParagraph, !reachedLimit, textLines.first?.first?.glyphs.isEmpty == false {
+            paragraphPlacement = ParagraphPlacement(
+                minimumWidth: measureWraps ? minimumUnwrappedWidth : widthFloor,
+                nextBreak: widthCeiling,
+                minimumHeight: heightFloor,
+                naturalSize: size
+            )
+        }
         self.size.width = min(self.size.width, availableSize.width)
         self.size.height = min(self.size.height, availableSize.height)
         self.isLayoutValid = true
+    }
+
+    private func resolveRun(
+        from start: String.Index,
+        limitedBy lineEnd: String.Index,
+        attributes: TextAttributeContainer,
+        font: FontResource,
+        previous: ShapedRun?,
+        reuseBoundaries: Bool
+    ) -> ShapedRun? {
+        // A style change can split or join runs, even if the UTF-8 bytes match.
+        // Font size, kerning and colors are applied at placement time.
+        var end = start
+        if reuseBoundaries, let previous {
+            end = previous.end
+        } else {
+            let text = textContainer.text
+            while end < lineEnd && text.attributes(at: end) == attributes {
+                end = min(text.nextAttributeBoundary(after: end), lineEnd)
+            }
+        }
+        guard start < end else {
+            return nil
+        }
+        if let previous, previous.end == end, previous.font === font {
+            return previous
+        }
+        return prepareRun(in: start..<end, fontResource: font)
+    }
+
+    private func prepareRun(in range: Range<String.Index>, fontResource: FontResource) -> ShapedRun? {
+        let attributedText = textContainer.text
+        let startIndex = range.lowerBound
+        let runEndIndex = range.upperBound
+        let runText = String(attributedText.text[startIndex..<runEndIndex])
+        let shapedGlyphs = TextShaper.shape(
+            runText,
+            font: fontResource,
+            writingDirection: textContainer.writingDirection
+        )
+        guard !shapedGlyphs.isEmpty else {
+            return nil
+        }
+
+        // Glyphs in visual order may repeat a cluster or be right-to-left.
+        // Resolve its logical successor once instead of searching per glyph.
+        let length = runText.utf8.count
+        // Every printable ASCII byte is a grapheme boundary. Other input
+        // still needs validation for composed characters and CR/LF.
+        let printable = runText.utf8.allSatisfy { (32...126).contains($0) }
+        let offsets = shapedGlyphs.map { min(max(0, $0.cluster), length) }
+        let inOrder = zip(offsets, offsets.dropFirst()).allSatisfy { $0 <= $1 }
+        let successors: [Int: Int]
+        if inOrder {
+            successors = [:]
+        } else {
+            let clusters = Set(offsets).sorted()
+            successors = Dictionary(uniqueKeysWithValues: zip(clusters, clusters.dropFirst()))
+        }
+
+        func sourceRange(from lower: Int, to upper: Int) -> Range<String.Index> {
+            let startUTF8 = attributedText.text.utf8.index(startIndex, offsetBy: lower)
+            let endUTF8 = attributedText.text.utf8.index(startIndex, offsetBy: upper)
+            if printable {
+                return startUTF8..<endUTF8
+            }
+            let start = String.Index(startUTF8, within: attributedText.text) ?? startIndex
+            let end = String.Index(endUTF8, within: attributedText.text) ?? runEndIndex
+            return start..<end
+        }
+
+        var renderGlyphs: [ShapedRun.Item] = []
+        renderGlyphs.reserveCapacity(shapedGlyphs.count)
+        var index = 0
+        while index < offsets.count {
+            let offset = offsets[index]
+            var end = index + 1
+            while end < offsets.count, offsets[end] == offset {
+                end += 1
+            }
+            // In source order the next group is already the logical successor.
+            // Bidi output can instead visit the same cluster out of order.
+            let upper = inOrder ? (end < offsets.count ? offsets[end] : length) : (successors[offset] ?? length)
+            let range = sourceRange(from: offset, to: upper)
+            let utf8Index = runText.utf8.index(runText.utf8.startIndex, offsetBy: offset)
+            let whitespace: Bool
+            if printable {
+                whitespace = offset < length && runText.utf8[utf8Index] == 32
+            } else {
+                let stringIndex = String.Index(utf8Index, within: runText) ?? runText.startIndex
+                whitespace = stringIndex < runText.endIndex && isWhitespace(runText[stringIndex])
+            }
+            while index < end {
+                let shapedGlyph = shapedGlyphs[index]
+                guard let glyph = fontResource.handle.getGlyph(forGlyphIndex: shapedGlyph.glyphIndex) else {
+                    return ShapedRun(end: runEndIndex, font: fontResource, glyphs: [])
+                }
+                renderGlyphs.append(ShapedRun.Item(
+                    shaped: shapedGlyph,
+                    glyph: glyph,
+                    isWhitespace: whitespace,
+                    sourceRange: range
+                ))
+                index += 1
+            }
+        }
+        return ShapedRun(end: runEndIndex, font: fontResource, glyphs: renderGlyphs)
     }
 
     /// Get or create glyphs vertex data relative to transform.
@@ -1011,8 +1318,8 @@ public final class TextLayoutManager: @unchecked Sendable {
             for run in textLine {
                 for glyph in run {
                     let texture = glyph.textureAtlas
-                    let foregroundColor = glyph.attributes.foregroundColor
-                    let outlineColor = glyph.attributes.outlineColor
+                    let foregroundColor = glyph.appearance.foregroundColor
+                    let outlineColor = glyph.appearance.outlineColor
                     let textureCoordinate = glyph.textureCoordinates
 
                     if let index = textures.firstIndex(where: { $0 === texture }) {
@@ -1033,7 +1340,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                             position: transform * Vector4(x: adjustedX2, y: adjustedY1, z: 0, w: 1),
                             foregroundColor: foregroundColor,
                             outlineColor: outlineColor,
-                            outlineWidth: glyph.attributes.outlineWidth,
+                            outlineWidth: glyph.appearance.outlineWidth,
                             textureCoordinate: [textureCoordinate.z, textureCoordinate.y],
                             textureIndex: textureIndex
                         )
@@ -1044,7 +1351,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                             position: transform * Vector4(x: adjustedX2, y: adjustedY2, z: 0, w: 1),
                             foregroundColor: foregroundColor,
                             outlineColor: outlineColor,
-                            outlineWidth: glyph.attributes.outlineWidth,
+                            outlineWidth: glyph.appearance.outlineWidth,
                             textureCoordinate: [textureCoordinate.z, textureCoordinate.w],
                             textureIndex: textureIndex
                         )
@@ -1055,7 +1362,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                             position: transform * Vector4(x: adjustedX1, y: adjustedY2, z: 0, w: 1),
                             foregroundColor: foregroundColor,
                             outlineColor: outlineColor,
-                            outlineWidth: glyph.attributes.outlineWidth,
+                            outlineWidth: glyph.appearance.outlineWidth,
                             textureCoordinate: [textureCoordinate.x, textureCoordinate.w],
                             textureIndex: textureIndex
                         )
@@ -1066,7 +1373,7 @@ public final class TextLayoutManager: @unchecked Sendable {
                             position: transform * Vector4(x: adjustedX1, y: adjustedY1, z: 0, w: 1),
                             foregroundColor: foregroundColor,
                             outlineColor: outlineColor,
-                            outlineWidth: glyph.attributes.outlineWidth,
+                            outlineWidth: glyph.appearance.outlineWidth,
                             textureCoordinate: [textureCoordinate.x, textureCoordinate.y],
                             textureIndex: textureIndex
                         )
@@ -1134,6 +1441,23 @@ public struct Glyph: Sendable, Equatable {
     /// Coordinates of texturue [x: l, y: b, z: r, w: t]
     public let textureCoordinates: Vector4
     public let attributes: TextAttributeContainer
+    package let appearance: Appearance
+
+    /// Resolved once per attribute run. Opacity, clipping and transforms are
+    /// applied when recording each draw, never baked into the layout.
+    package struct Appearance: Sendable {
+        package let foregroundColor: Color
+        package let outlineColor: Color
+        package let outlineWidth: Float
+        package let hasDecorations: Bool
+
+        init(_ attributes: TextAttributeContainer) {
+            foregroundColor = attributes.foregroundColor
+            outlineColor = attributes.outlineColor
+            outlineWidth = attributes.outlineWidth
+            hasDecorations = attributes.fontTraits.contains(.code) || attributes.link != nil
+        }
+    }
 
     /// Position on plane [x: pl, y: pb, z: pr, w: pt]
     public let position: Vector4
@@ -1254,8 +1578,8 @@ extension TextLine: Collection, Sequence {
 
 /// A run of placed glyphs in a text layout.
 public struct TextRun: Equatable, Sendable {
-    /// All glyphs for render in text contaner bounds
-    var glyphs: [Glyph] = []
+    /// Drawing commands retain the placed glyphs until the frame is consumed.
+    package internal(set) var glyphs: [Glyph] = []
 
     public internal(set) var typographicBounds: TypographicBounds = TypographicBounds()
 }

@@ -23,12 +23,12 @@ public struct ZStack<Content: View>: View {
     }
 
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
-        let content = view[\.content]
         let stack = view.value
 
         let node = LayoutViewContainerNode(
             layout: ZStackLayout(anchor: stack.anchor),
-            content: content.value
+            content: stack.content,
+            buildsImmediately: true
         )
 
         node.updateEnvironment(inputs.environment)

@@ -268,11 +268,11 @@ public struct UITessellator {
         offset: Vector2 = .zero,
         opacity: Float = 1
     ) -> [GlyphVertexData] {
-        let foreground = glyph.attributes.foregroundColor
+        let foreground = glyph.appearance.foregroundColor
         let foregroundColor = foreground.opacity(foreground.alpha * opacity)
-        let outline = glyph.attributes.outlineColor
+        let outline = glyph.appearance.outlineColor
         let outlineColor = outline.opacity(outline.alpha * opacity)
-        let outlineWidth = glyph.attributes.outlineWidth
+        let outlineWidth = glyph.appearance.outlineWidth
         let texCoord = glyph.textureCoordinates
 
         // Glyph position: [x: pl, y: pb, z: pr, w: pt]
@@ -327,23 +327,40 @@ public struct UITessellator {
         return generateQuadIndices(vertexOffset: vertexOffset)
     }
 
-    struct GlyphPaint {
-        let foreground: Color
-        let outline: Color
-        let width: Float
-
-        init(_ attributes: TextAttributeContainer, opacity: Float) {
-            let color = attributes.foregroundColor
-            let border = attributes.outlineColor
-            foreground = color.opacity(color.alpha * opacity)
-            outline = border.opacity(border.alpha * opacity)
-            width = attributes.outlineWidth
+    func appendGlyphs(
+        _ glyphs: ArraySlice<Glyph>,
+        transform: Transform3D,
+        textureIndex: Int,
+        offset: Vector2 = .zero,
+        opacity: Float,
+        vertices: inout [GlyphVertexData],
+        indices: inout [UInt32]
+    ) {
+        let vertexCount = vertices.count + glyphs.count * 4
+        let indexCount = indices.count + glyphs.count * 6
+        if vertexCount > vertices.capacity {
+            vertices.reserveCapacity(max(vertexCount, vertices.capacity * 2))
+        }
+        if indexCount > indices.capacity {
+            indices.reserveCapacity(max(indexCount, indices.capacity * 2))
+        }
+        for index in glyphs.indices {
+            appendGlyph(
+                glyphs[index],
+                transform: transform,
+                textureIndex: textureIndex,
+                offset: offset,
+                opacity: opacity,
+                vertices: &vertices,
+                indices: &indices
+            )
         }
     }
 
     /// Appends an unclipped glyph directly into retained build buffers.
+    @inline(__always)
     func appendGlyph(
-        _ glyph: Glyph,
+        _ glyph: borrowing Glyph,
         transform: Transform3D,
         textureIndex: Int,
         offset: Vector2 = .zero,
@@ -351,27 +368,12 @@ public struct UITessellator {
         vertices: inout [GlyphVertexData],
         indices: inout [UInt32]
     ) {
-        appendGlyph(
-            glyph,
-            transform: transform,
-            textureIndex: textureIndex,
-            offset: offset,
-            style: GlyphPaint(glyph.attributes, opacity: opacity),
-            vertices: &vertices,
-            indices: &indices
-        )
-    }
-
-    func appendGlyph(
-        _ glyph: Glyph,
-        transform: Transform3D,
-        textureIndex: Int,
-        offset: Vector2,
-        style: GlyphPaint,
-        vertices: inout [GlyphVertexData],
-        indices: inout [UInt32]
-    ) {
         let vertexOffset = UInt32(vertices.count)
+        let foreground = glyph.appearance.foregroundColor
+        let foregroundColor = foreground.opacity(foreground.alpha * opacity)
+        let outline = glyph.appearance.outlineColor
+        let outlineColor = outline.opacity(outline.alpha * opacity)
+        let outlineWidth = glyph.appearance.outlineWidth
         let textureCoordinates = glyph.textureCoordinates
         let position = glyph.position
         // All four corners have z = 0 and w = 1. Share the four scaled
@@ -384,9 +386,9 @@ public struct UITessellator {
         vertices.append(
             GlyphVertexData(
                 position: x2 + y1 + transform.w,
-                foregroundColor: style.foreground,
-                outlineColor: style.outline,
-                outlineWidth: style.width,
+                foregroundColor: foregroundColor,
+                outlineColor: outlineColor,
+                outlineWidth: outlineWidth,
                 textureCoordinate: Vector2(textureCoordinates.z, textureCoordinates.y),
                 textureIndex: textureIndex
             )
@@ -394,9 +396,9 @@ public struct UITessellator {
         vertices.append(
             GlyphVertexData(
                 position: x2 + y2 + transform.w,
-                foregroundColor: style.foreground,
-                outlineColor: style.outline,
-                outlineWidth: style.width,
+                foregroundColor: foregroundColor,
+                outlineColor: outlineColor,
+                outlineWidth: outlineWidth,
                 textureCoordinate: Vector2(textureCoordinates.z, textureCoordinates.w),
                 textureIndex: textureIndex
             )
@@ -404,9 +406,9 @@ public struct UITessellator {
         vertices.append(
             GlyphVertexData(
                 position: x1 + y2 + transform.w,
-                foregroundColor: style.foreground,
-                outlineColor: style.outline,
-                outlineWidth: style.width,
+                foregroundColor: foregroundColor,
+                outlineColor: outlineColor,
+                outlineWidth: outlineWidth,
                 textureCoordinate: Vector2(textureCoordinates.x, textureCoordinates.w),
                 textureIndex: textureIndex
             )
@@ -414,9 +416,9 @@ public struct UITessellator {
         vertices.append(
             GlyphVertexData(
                 position: x1 + y1 + transform.w,
-                foregroundColor: style.foreground,
-                outlineColor: style.outline,
-                outlineWidth: style.width,
+                foregroundColor: foregroundColor,
+                outlineColor: outlineColor,
+                outlineWidth: outlineWidth,
                 textureCoordinate: Vector2(textureCoordinates.x, textureCoordinates.y),
                 textureIndex: textureIndex
             )
@@ -906,7 +908,7 @@ public struct UITessellator {
         return PreparedGlyphClip(interiorBounds: interior)
     }
 
-    func isGlyphFullyContained(_ glyph: Glyph, transform: Transform3D, offset: Vector2, clip: PreparedGlyphClip) -> Bool {
+    func isGlyphFullyContained(_ glyph: borrowing Glyph, transform: Transform3D, offset: Vector2, clip: PreparedGlyphClip) -> Bool {
         let position = glyph.position
         let x1 = position.x + offset.x
         let y1 = position.y + offset.y

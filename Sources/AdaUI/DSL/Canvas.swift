@@ -112,6 +112,12 @@ class CanvasViewNode: ViewNode {
         return layer
     }
 
+    /// A solid fill always accepts the proposed size. Keep the normal path
+    /// for subclasses and arbitrary canvas closures.
+    override var requiresLayoutOnEveryUpdate: Bool {
+        type(of: self) != CanvasViewNode.self || !(content is Color) || drawingRevision != nil
+    }
+
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
         return proposal.replacingUnspecifiedDimensions()
     }

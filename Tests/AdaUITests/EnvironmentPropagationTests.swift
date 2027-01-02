@@ -8,6 +8,7 @@
 @testable import AdaUtils
 import Math
 import Observation
+import Synchronization
 import Testing
 
 // MARK: - Test environment keys
@@ -18,6 +19,28 @@ private struct CounterKey: EnvironmentKey {
 
 private struct LabelKey: EnvironmentKey {
     static let defaultValue: String = ""
+}
+
+private struct CollidingStyle: Hashable, Sendable {
+    let value: Int
+    var comparisons: ComparisonCount?
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.comparisons?.value.withLock { $0 += 1 }
+        return lhs.value == rhs.value
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(0)
+    }
+}
+
+private final class ComparisonCount: Sendable {
+    let value = Mutex(0)
+}
+
+private struct CollidingStyleKey: EnvironmentKey {
+    static let defaultValue = CollidingStyle(value: 0)
 }
 
 private struct TestThemePayload: Hashable, Sendable {
@@ -91,6 +114,25 @@ private struct ActionConsumer: View {
 struct EnvironmentPropagationTests {
     init() async throws {
         try Application.prepareForTest()
+    }
+
+    @Test
+    func nodeLocalProxyMatchesAnExplicitAssignment() {
+        let first = ViewNode(content: EmptyView())
+        let second = ViewNode(content: EmptyView())
+        var inherited = EnvironmentValues()
+        inherited[CounterKey.self] = 45
+        inherited.viewProxy = ViewProxy(target: first)
+        second.updateEnvironment(inherited)
+        var explicit = inherited
+        explicit.viewProxy = ViewProxy(target: second)
+        #expect(second.environment.viewProxy == explicit.viewProxy)
+        #expect(second.environment.environmentHash == explicit.environmentHash)
+        #expect(second.environment.hasEquivalentValues(as: explicit))
+        #expect(inherited.viewProxy == ViewProxy(target: first))
+        second.updateEnvironment(explicit)
+        #expect(second.environment.environmentHash == explicit.environmentHash)
+        #expect(second.environment[CounterKey.self] == 45)
     }
 
     // MARK: subscribedKeyIDs populated at init time
@@ -176,6 +218,103 @@ struct EnvironmentPropagationTests {
         root.updateEnvironment(context)
         tester.performLayout()
         #expect(probe.values.last == 5)
+    }
+
+    @Test("Retained nodes compare inherited values even when version and hash match")
+    func retainedEnvironmentChecksActualValues() {
+        let tester = ViewTester { Text("hello") }
+            .setSize(Size(width: 120, height: 60))
+            .performLayout()
+        let root = tester.containerView.viewTree.rootNode
+        let local = ViewProxy(target: root)
+        var first = EnvironmentValues()
+        first[CollidingStyleKey.self] = CollidingStyle(value: 1)
+        var second = EnvironmentValues()
+        second[CollidingStyleKey.self] = CollidingStyle(value: 2)
+        root.updateEnvironment(first)
+        let originalVersion = root.environment.version
+        root.updateEnvironment(first)
+        #expect(root.environment.version == originalVersion)
+        #expect(root.environment.viewProxy == local)
+        root.updateEnvironment(second)
+        #expect(root.environment[CollidingStyleKey.self].value == 2)
+        #expect(root.environment.viewProxy == local)
+        root.applyResolvedEnvironmentSilently(first)
+        #expect(root.environment[CollidingStyleKey.self].value == 1)
+        #expect(root.environment.viewProxy == local)
+    }
+
+    @Test
+    func repeatedParentSnapshotKeepsLocalProxiesWithoutComparingInheritedValues() {
+        let tester = ViewTester { Text("hello") }
+            .setSize(Size(width: 120, height: 60))
+            .performLayout()
+        let root = tester.containerView.viewTree.rootNode
+        let counter = ComparisonCount()
+        var inherited = EnvironmentValues()
+        inherited[CollidingStyleKey.self] = CollidingStyle(value: 1, comparisons: counter)
+        root.updateEnvironment(inherited)
+        counter.value.withLock { $0 = 0 }
+        root.updateEnvironment(inherited)
+        root.applyResolvedEnvironmentSilently(inherited)
+        let count = counter.value.withLock { $0 }
+        #expect(count == 0)
+        #expect(root.environment.viewProxy == ViewProxy(target: root))
+
+        var other = EnvironmentValues()
+        other[CollidingStyleKey.self] = CollidingStyle(value: 2)
+        #expect(!inherited.hasSameSnapshot(as: other))
+        #expect(!inherited.hasEquivalentValues(as: other))
+        root.updateEnvironment(other)
+        #expect(root.environment[CollidingStyleKey.self].value == 2)
+    }
+
+    @Test
+    func siblingAssignmentsCheckOnlyTheNewLocalValue() {
+        let tester = ViewTester { Text("hello") }
+        let root = tester.containerView.viewTree.rootNode
+        let counter = ComparisonCount()
+        var inherited = EnvironmentValues()
+        inherited[CollidingStyleKey.self] = CollidingStyle(value: 1, comparisons: counter)
+        inherited[CounterKey.self] = 38
+        var left = inherited
+        var right = inherited
+        left.viewProxy = ViewProxy(target: root)
+        right.viewProxy = ViewProxy(target: root)
+        counter.value.withLock { $0 = 0 }
+        #expect(left.hasSameSnapshot(as: right))
+        let count = counter.value.withLock { $0 }
+        #expect(count == 0)
+        right.viewProxy = ViewProxy(target: root.contentNode)
+        #expect(!left.hasEquivalentValues(as: right))
+        #expect(left.hasEquivalentValues(as: right, ignoringKeyID: EnvironmentValues.viewProxyKeyID))
+    }
+
+    @Test
+    func changingAssignmentOrderKeepsValuesAndChecksHashCollisions() {
+        var left = EnvironmentValues()
+        left[CounterKey.self] = 1
+        left[CollidingStyleKey.self] = CollidingStyle(value: 9)
+        var right = EnvironmentValues()
+        right[CollidingStyleKey.self] = CollidingStyle(value: 9)
+        right[CounterKey.self] = 1
+        #expect(left.hasSameSnapshot(as: right))
+        #expect(left.environmentHash == right.environmentHash)
+        let copy = left
+        left[CounterKey.self] = 1
+        #expect(left.hasSameSnapshot(as: copy))
+        left[CounterKey.self] = 2
+        #expect(left[CollidingStyleKey.self].value == 9)
+        #expect(copy[CounterKey.self] == 1)
+        #expect(left.hasChangedValues(forKeyIDs: [ObjectIdentifier(CounterKey.self)], comparedTo: copy))
+        #expect(left.hasEquivalentValues(as: right, ignoringKeyID: ObjectIdentifier(CounterKey.self)))
+        var collision = right
+        collision[CollidingStyleKey.self] = CollidingStyle(value: 7)
+        #expect(collision.environmentHash == right.environmentHash)
+        #expect(!collision.hasEquivalentValues(as: right))
+        #expect(!collision.hasEquivalentValues(as: right, ignoringKeyID: ObjectIdentifier(CounterKey.self)))
+        #expect(collision.hasEquivalentValues(as: right, ignoringKeyID: ObjectIdentifier(CollidingStyleKey.self)))
+        #expect(collision.changedKeys == [ObjectIdentifier(CounterKey.self), ObjectIdentifier(CollidingStyleKey.self)])
     }
 
     @Test("storage is skipped when only unsubscribed key changes")

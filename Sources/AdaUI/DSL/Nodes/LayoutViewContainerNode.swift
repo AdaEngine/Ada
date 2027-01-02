@@ -43,11 +43,22 @@ class LayoutViewContainerNode: ViewContainerNode {
     /// `measuredSizesStamp` (see ``ViewNode/layoutMutationStamp``).
     private var measuredSizes: [ProposedViewSize: Size] = [:]
     private var measuredSizesStamp: UInt64 = 0
+    private var measuresOnlySubviews: Bool
     /// Proposals a stack is typically measured with in one layout: the parent's proposal, ideal and min/max probes.
     private static let measuredSizesLimit = 8
 
     private var shouldBypassLayout: Bool {
         bypassSingleChildLayout && nodes.count == 1
+    }
+
+    /// Reconciliation compares the underlying layouts. Keep one level of
+    /// erasure so equivalent layouts also agree on the concrete cache type.
+    private static func erasing<L: Layout>(_ layout: L) -> AnyLayout {
+        var erased = layout as? AnyLayout ?? AnyLayout(layout)
+        while let inner = erased.layout as? AnyLayout {
+            erased = inner
+        }
+        return erased
     }
 
     init<L: Layout, Content: View>(
@@ -56,7 +67,9 @@ class LayoutViewContainerNode: ViewContainerNode {
         nodes: [ViewNode],
         bypassSingleChildLayout: Bool = false
     ) {
-        self.layout = AnyLayout(layout)
+        let erased = Self.erasing(layout)
+        self.layout = erased
+        self.measuresOnlySubviews = erased.measuresOnlySubviews
         self.inherentLayoutProperties = L.layoutProperties
         self.bypassSingleChildLayout = bypassSingleChildLayout
         super.init(content: content, nodes: nodes)
@@ -66,12 +79,15 @@ class LayoutViewContainerNode: ViewContainerNode {
     init<L: Layout, Content: View>(
         layout: L,
         content: @escaping () -> Content,
-        bypassSingleChildLayout: Bool = false
+        bypassSingleChildLayout: Bool = false,
+        buildsImmediately: Bool = false
     ) {
-        self.layout = AnyLayout(layout)
+        let erased = Self.erasing(layout)
+        self.layout = erased
+        self.measuresOnlySubviews = erased.measuresOnlySubviews
         self.inherentLayoutProperties = L.layoutProperties
         self.bypassSingleChildLayout = bypassSingleChildLayout
-        super.init(content: content)
+        super.init(content: content, buildsImmediately: buildsImmediately)
         super.updateLayoutProperties(inherentLayoutProperties)
     }
 
@@ -82,7 +98,9 @@ class LayoutViewContainerNode: ViewContainerNode {
         buildImmediately: Bool = true,
         body: @escaping (_ViewListInputs) -> _ViewListOutputs
     ) {
-        self.layout = AnyLayout(layout)
+        let erased = Self.erasing(layout)
+        self.layout = erased
+        self.measuresOnlySubviews = erased.measuresOnlySubviews
         self.inherentLayoutProperties = L.layoutProperties
         self.bypassSingleChildLayout = bypassSingleChildLayout
         super.init(content: content, buildImmediately: buildImmediately, body: body)
@@ -273,6 +291,7 @@ class LayoutViewContainerNode: ViewContainerNode {
                 || node.bypassSingleChildLayout != bypassSingleChildLayout
                 || node.relativePositionContentIndex != relativePositionContentIndex
             layout = node.layout
+            measuresOnlySubviews = node.measuresOnlySubviews
             inherentLayoutProperties = node.inherentLayoutProperties
             bypassSingleChildLayout = node.bypassSingleChildLayout
             relativePositionContentIndex = node.relativePositionContentIndex
@@ -297,7 +316,7 @@ class LayoutViewContainerNode: ViewContainerNode {
     /// Engine stacks lay out from their stored values and their children only, so an update with the same
     /// values needs no layout. Subclasses and custom layouts read other state and relayout on every update.
     override var requiresLayoutOnEveryUpdate: Bool {
-        type(of: self) != LayoutViewContainerNode.self || !layout.measuresOnlySubviews
+        type(of: self) != LayoutViewContainerNode.self || !measuresOnlySubviews
     }
 
     private func ensureCache(for subviews: LayoutSubviews) {

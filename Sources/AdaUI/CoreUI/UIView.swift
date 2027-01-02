@@ -260,13 +260,19 @@ open class UIView {
 
     /// Set the needs display flag for specific rect.
     public func setNeedsDisplay(in rect: Rect) {
+        setNeedsDisplay(computingRect: rect)
+    }
+
+    /// Detached views still need a redraw. They have no window dirty region
+    /// and do not need to convert a node frame through its ancestors.
+    final func setNeedsDisplay(computingRect rect: @autoclosure () -> Rect) {
         UILayoutDebugCounters.recordDisplayInvalidation()
         self.needsDisplay = true
         guard let window else {
             return
         }
 
-        window.markDirty(rectInWindow(rect))
+        window.markDirty(rectInWindow(rect()))
         window.needsDisplay = true
     }
 

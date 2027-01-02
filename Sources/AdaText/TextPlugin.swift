@@ -42,6 +42,10 @@ public struct TextPipeline: RenderPipelineConfigurator {
         self.shader = ShaderModule.loadRequiredBuiltin(at: "Assets/text", from: .adaModule)
     }
 
+    package static func uiAtlasShader() throws -> ShaderModule {
+        try ShaderModule.createBundled(at: "Assets/text.wesl", from: .adaModule, defines: ["ADA_UI_ATLASES"])
+    }
+
     public func configurate(
         with _: RenderPipelineEmptyConfiguration
     ) -> RenderPipelineDescriptor {

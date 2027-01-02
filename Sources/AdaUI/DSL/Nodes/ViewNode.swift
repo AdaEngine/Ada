@@ -158,7 +158,7 @@ class ViewNode: Identifiable {
             if updatingNodes != 0 {
                 _parent?.adjustUpdatingSubtreeCount(by: -updatingNodes)
             }
-            invalidatePropagatedPath()
+            endLayoutPropagationIfNeeded()
             _parent = newValue
             if updatingNodes != 0 {
                 newValue?.adjustUpdatingSubtreeCount(by: updatingNodes)
@@ -257,13 +257,12 @@ class ViewNode: Identifiable {
     private(set) var layoutProperties = LayoutProperties()
     private var isPerformingAnimatedLayout = false
     private(set) var needsLayoutPass = true
-    // A dirty node may have been marked locally or kept under a clean
-    // ancestor. Only reuse a path that we actually walked to the root.
-    private static var propagationGeneration: UInt64 = 1
-    private var propagatedGeneration: UInt64 = 0
     private var inspectionRedrawRevision: UInt64 = 0
-    /// Advances whenever a node caches a measurement, so a later mutation stamp is never older than it.
-    private static var measurementClock: UInt64 = 0
+    /// A measurement starts a fresh interval. Cleaning or moving a node on an
+    /// already dirtied path also ends the interval for that path.
+    private static var measurementClock: UInt64 = 1
+    /// Set only after a request to dirty all ancestors, never by local invalidation.
+    private var propagatedLayoutStamp: UInt64 = 0
     /// The measurement clock at the last layout mutation of this node or any of its descendants.
     /// A measurement cached after this stamp still describes the current subtree.
     private(set) var layoutMutationStamp: UInt64 = 0
@@ -345,22 +344,24 @@ class ViewNode: Identifiable {
     }
 
     /// Updates stored environment.
-    /// Applies any stored `environmentTransform` on top of the incoming parent environment,
-    /// then short-circuits via the version guard if nothing actually changed.
+    /// Applies the transform before comparing inherited values. Each mounted node keeps its own proxy.
     /// For storages with known key subscriptions, only triggers a rebuild when a subscribed key value changed.
     func updateEnvironment(_ parentEnvironment: EnvironmentValues) {
         var env = parentEnvironment
         environmentTransform?(&env)
         let previousEnvironment = self.environment
-        guard needsEnvironmentUpdate(env) else {
+        guard needsResolvedEnvironment(env) else {
             return
         }
-        env.viewProxy = ViewProxy(target: self)
+        env.setLocalViewProxy(ViewProxy(target: self))
         UILayoutDebugCounters.recordEnvironmentInvalidation()
         env.ensureVersionDiffers(from: previousEnvironment.version)
         self.environment = env
         if Self.environmentChangeAffectsLayout(env, from: previousEnvironment) {
             self.markNeedsLayout(propagateToParent: false)
+        }
+        guard !storages.isKnownEmpty else {
+            return
         }
         var shouldInvalidateForEnvironmentChange = false
         storages.forEach { storage in
@@ -388,10 +389,10 @@ class ViewNode: Identifiable {
         }
     }
 
-    // Both installation paths replace the inherited proxy with this node's
-    // own proxy. Compare before writing it to avoid a dictionary copy on a hit.
-    private func needsEnvironmentUpdate(_ incoming: EnvironmentValues) -> Bool {
-        environment.version == 0 || !incoming.hasEquivalentValues(as: environment, ignoringKeyID: EnvironmentValues.viewProxyKeyID)
+    /// Version zero is unresolved. After the first assignment only this node can set its proxy.
+    private func needsResolvedEnvironment(_ incoming: EnvironmentValues) -> Bool {
+        environment.version == 0
+            || !incoming.hasEquivalentValues(as: environment, ignoringKeyID: EnvironmentValues.viewProxyKeyID)
     }
 
     /// Stores an already-resolved environment and syncs VCS values without triggering re-renders.
@@ -400,14 +401,17 @@ class ViewNode: Identifiable {
     func applyResolvedEnvironmentSilently(_ environment: EnvironmentValues) {
         let previousEnvironment = self.environment
         // An equal environment keeps the previous one and its version, which version checks compare.
-        if needsEnvironmentUpdate(environment) {
+        if needsResolvedEnvironment(environment) {
             var environment = environment
-            environment.viewProxy = ViewProxy(target: self)
+            environment.setLocalViewProxy(ViewProxy(target: self))
             environment.ensureVersionDiffers(from: previousEnvironment.version)
             self.environment = environment
             if Self.environmentChangeAffectsLayout(environment, from: previousEnvironment) {
                 self.markNeedsLayout(propagateToParent: false)
             }
+        }
+        guard !storages.isKnownEmpty else {
+            return
         }
         storages.forEach { storage in
             guard let viewContextStorage = storage as? ViewContextStorage else {
@@ -521,8 +525,8 @@ class ViewNode: Identifiable {
         var damage = PlacementDamage()
         if oldFrame != newFrame { damage.add(oldFrame.union(newFrame)) }
 
-        if participatesInFrameAnimation,
-            let animationController = layoutController,
+        if let animationController = layoutController,
+            participatesInFrameAnimation,
             self.frame != .zero,
             oldFrame != newFrame,
             !isInsideAnimatedLayoutPass() || canAnimateNestedFrameChange(from: oldFrame, to: newFrame) {
@@ -587,7 +591,7 @@ class ViewNode: Identifiable {
         if let parent, parent.childPlacementDamage != nil, parent.owner === owner {
             parent.childPlacementDamage?.add(rect)
         } else if let container = owner?.containerView {
-            container.setNeedsDisplay(in: visualAbsoluteFrame(using: rect))
+            container.setNeedsDisplay(computingRect: visualAbsoluteFrame(using: rect))
         }
     }
 
@@ -634,13 +638,12 @@ class ViewNode: Identifiable {
     }
 
     func isEquals(_ otherNode: ViewNode) -> Bool {
-        // Compare content of POD or Equals
-        if _ViewGraphNode(value: self.content) == _ViewGraphNode(value: otherNode.content) {
+        // The stored existential is not POD. Avoid constructing two
+        // graph values on the usual same-type reconciliation path.
+        if type(of: otherNode.content) == type(of: self.content) {
             return true
         }
-
-        /// Check that runtime type is equals.
-        return type(of: otherNode.content) == type(of: self.content)
+        return _ViewGraphNode(value: self.content) == _ViewGraphNode(value: otherNode.content)
     }
 
     /// Update current node with a new. This method called after ``invalidationContent()`` method
@@ -678,7 +681,10 @@ class ViewNode: Identifiable {
     }
 
     private func shouldInvalidateContent(forResolvedEnvironment environment: EnvironmentValues) -> Bool {
-        storages.contains { storage in
+        guard !storages.isKnownEmpty else {
+            return false
+        }
+        return storages.contains { storage in
             guard let viewContextStorage = storage as? ViewContextStorage else {
                 return false
             }
@@ -723,37 +729,42 @@ class ViewNode: Identifiable {
     }
 
     func markNeedsLayout(propagateToParent: Bool = true) {
-        let shouldPropagate = propagateToParent && Self.suppressedLayoutPropagationDepth == 0
-        var node: ViewNode? = self
-        while let current = node {
+        guard propagateToParent, Self.suppressedLayoutPropagationDepth == 0 else {
             UILayoutDebugCounters.recordLayoutInvalidation()
-            // A measurement may have been cached while this path was dirty.
-            current.stampLayoutMutation()
+            stampLayoutMutation()
+            needsLayoutPass = true
+            return
+        }
+
+        // Every node visited here has a dirty path to the root. Reaching it
+        // again in this interval cannot invalidate another measurement.
+        let stamp = Self.measurementClock
+        var node: ViewNode? = self
+        while let current = node, current.propagatedLayoutStamp != stamp {
+            UILayoutDebugCounters.recordLayoutInvalidation()
+            current.layoutMutationStamp = stamp
             current.needsLayoutPass = true
-            guard shouldPropagate else {
-                return
-            }
-            if current.propagatedGeneration == Self.propagationGeneration, current.owner != nil {
-                return
-            }
-            current.propagatedGeneration = Self.propagationGeneration
             node = current.parent
+            // A new, unattached leaf has no path to remember. Attaching
+            // it should not restart propagation in the rest of the tree.
+            if node != nil || current !== self {
+                current.propagatedLayoutStamp = stamp
+            }
         }
     }
 
-    private func invalidatePropagatedPath() {
-        if propagatedGeneration == Self.propagationGeneration {
-            Self.propagationGeneration &+= 1
+    private func endLayoutPropagationIfNeeded() {
+        if propagatedLayoutStamp == Self.measurementClock {
+            Self.measurementClock &+= 1
         }
     }
 
     func markLayoutClean() {
-        invalidatePropagatedPath()
+        endLayoutPropagationIfNeeded()
         needsLayoutPass = false
     }
 
-    /// Records a layout mutation on this node and its ancestors, whether or not layout dirtiness propagates,
-    /// so no ancestor reuses a measurement cached before the change.
+    /// Even a local invalidation must expire measurements on ancestors.
     ///
     /// The walk stops at an ancestor already stamped with the current clock: no measurement was cached since,
     /// so its own ancestors carry that stamp too. Nodes built only to update a mounted tree have no owner and
@@ -812,7 +823,7 @@ class ViewNode: Identifiable {
         self.inspectionRedrawRevision = Self.inspectionRedrawRevisionCounter
 
         if owner?.isInspectionRedrawOverlayEnabled == true {
-            owner?.containerView?.setNeedsDisplay(in: visualAbsoluteFrame())
+            owner?.containerView?.setNeedsDisplay(computingRect: visualAbsoluteFrame())
         }
     }
 
@@ -873,12 +884,12 @@ class ViewNode: Identifiable {
 
     /// Perform draw view on the screen.
     func draw(with context: UIGraphicsContext) {
+        guard let layer else {
+            return
+        }
         var context = context
         context.translateBy(x: self.frame.origin.x, y: -self.frame.origin.y)
-
-        if let layer {
-            layer.drawLayer(in: context)
-        }
+        layer.drawLayer(in: context)
     }
 
     func drawInspectionDebugOverlay(
@@ -1020,7 +1031,7 @@ class ViewNode: Identifiable {
             color: Self.inspectionRedrawBorderColor
         )
         inspectionRedrawRevision = 0
-        owner?.containerView?.setNeedsDisplay(in: visualAbsoluteFrame())
+        owner?.containerView?.setNeedsDisplay(computingRect: visualAbsoluteFrame())
     }
 
     func drawInspectionBounds(
