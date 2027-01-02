@@ -5,7 +5,7 @@
 
 import AdaInput
 @testable import AdaPlatform
-@testable import AdaUI
+@_spi(AdaEngine) @testable import AdaUI
 @testable import AdaUtils
 import Math
 import Testing
@@ -178,6 +178,51 @@ extension LazyVStackTests {
 
 @MainActor
 struct LazyVStackTests {
+    @Test
+    func unchangedKnownRowsKeepMeasurementsUntilAProposalOrDescendantChanges() throws {
+        let measurements = LazyVStackMeasurementRecorder()
+        func list(height: Float = 24, ids: [Int] = [1, 2, 3]) -> some View {
+            LazyVStack(ids, id: \.self, spacing: 0, rowHeight: { _ in height }) { _ in
+                LazyVStackMeasuredRow(measurements: measurements)
+            }
+            .reusingUnchangedRows()
+        }
+
+        let tester = ViewTester(rootView: list()).setSize(Size(width: 120, height: 140)).performLayout()
+        let root = tester.containerView.viewTree.rootNode
+        let first = try #require(root.findNodeById(AnyHashable(1)) as? IDViewNodeModifier)
+        let stack = try #require(first.parent)
+        try #require(!stack.needsLayoutPass)
+        try #require(!measurements.proposals.isEmpty)
+        let stamp = ViewNode.nextMeasurementStamp()
+        measurements.proposals.removeAll()
+        tester.containerView.updateRootView(list())
+        tester.performLayout()
+        #expect(stack.layoutMutationStamp < stamp)
+        #expect(measurements.proposals.isEmpty)
+
+        stack.markNeedsLayout()
+        tester.performLayout()
+        #expect(measurements.proposals.isEmpty)
+        first.contentNode.markNeedsLayout()
+        tester.performLayout()
+        #expect(!measurements.proposals.isEmpty)
+        #expect(!first.contentNode.needsLayoutPass)
+        measurements.proposals.removeAll()
+
+        tester.containerView.updateRootView(list(height: 32, ids: [2, 1, 3]))
+        tester.performLayout()
+        #expect(root.findNodeById(AnyHashable(1)) === first)
+        #expect(first.frame.minY == 32)
+        #expect(first.frame.height == 32)
+        #expect(measurements.proposals.contains { $0.height == 32 })
+
+        measurements.proposals.removeAll()
+        tester.setSize(Size(width: 160, height: 140)).performLayout()
+        #expect(first.frame.width == 160)
+        #expect(measurements.proposals.contains { $0.width == 160 })
+    }
+
     @Test(arguments: [true, false])
     func knownRowsOnlyMeasureForPlacement(knownHeight: Bool) {
         let measurements = LazyVStackMeasurementRecorder()

@@ -152,6 +152,7 @@ For more details and guides, check out the tutorials below.
 - <doc:MeshletPreparation>
 - <doc:PlayerPreview>
 - <doc:ECSStorageBenchmark>
+- <doc:RealisticUIBenchmark>
 
 ### Guides
 

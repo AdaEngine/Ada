@@ -36,6 +36,78 @@ struct AdaUILayoutOptimizationTests {
     }
 
     @Test
+    func localDrawingPreservesEveryTransformColumnAndRoundedClip() throws {
+        let bases: [Transform3D] = [
+            .identity,
+            Transform3D(scale: [-2, 0.75, 1]),
+            Transform3D([0, 2, 0, 0], [-1, 0, 0, 0], [0, 0, 1, 0], [60, -80, 0, 1]),
+            Transform3D([1, 0.5, 0, 0.2], [0.25, 1, 0.1, 0], [2, 1, 1, 0], [3, 5, 1, 1])
+        ]
+        let rect = Rect(x: 0.75, y: -2.25, width: 23.625, height: 7.25)
+        for (index, base) in bases.enumerated() {
+            var context = UIGraphicsContext()
+            context.concatenate(base)
+            context.translateBy(x: 4.25, y: -11.75)
+            let reference = base * Transform3D(translation: [4.25, -11.75, 0])
+            #expect(context.transform == reference)
+            context.drawRect(rect, color: .white)
+            let command = try #require(context.getDrawCommands().first)
+            guard case let .drawQuad(matrix, _, _) = command else {
+                Issue.record("Expected transformed quad")
+                continue
+            }
+            #expect(matrix == reference * rect.toTransform3D)
+            let scissor = context.pushTransformedClipRect(rect)
+            #expect(scissor == (index < 3))
+            if index == 0, case let .pushClipRect(bounds) = context.getDrawCommands().last {
+                #expect(bounds == Rect(x: 5, y: 9.5, width: rect.width, height: rect.height))
+            }
+        }
+    }
+
+    @Test
+    func detachedPlacementDefersWindowCoordinatesAndKeepsDirtyState() throws {
+        let counter = LayoutOptimizationCounter()
+        let tester = ViewTester {
+            VStack {
+                CountingFixedView(counter: counter, size: Size(width: 40, height: 12))
+                    .accessibilityIdentifier("moved")
+            }.padding(9)
+        }.setSize(Size(width: 240, height: 120)).performLayout()
+        let host = tester.containerView
+        let child = try #require(tester.findNodeByAccessibilityIdentifier("moved") as? CountingFixedViewNode)
+        try #require(host.window == nil)
+        _ = host.consumeNeedsDisplay()
+        counter.absoluteConversions = 0
+        let point = Point(13.5, 6.25)
+        child.place(in: point, anchor: .topLeading, proposal: .unspecified)
+        #expect(child.frame.origin == point)
+        #expect(host.consumeNeedsDisplay())
+        #expect(counter.absoluteConversions == 0)
+
+        counter.layoutPasses = 0
+        let proposal = ProposedViewSize(width: 40)
+        child.markNeedsLayout(propagateToParent: false)
+        child.place(in: point, anchor: .topLeading, proposal: proposal)
+        #expect(child.lastLayoutProposal == proposal)
+        #expect(counter.layoutPasses == 1)
+        child.place(in: point, anchor: .topLeading, proposal: .unspecified)
+        #expect(counter.layoutPasses == 1)
+
+        let window = UIWindow(frame: Rect(x: 0, y: 0, width: 300, height: 200))
+        host.frame.origin = Point(12, 8)
+        window.addSubview(host)
+        window.layoutIfNeeded()
+        let mounted = try #require(tester.findNodeByAccessibilityIdentifier("moved") as? CountingFixedViewNode)
+        let oldFrame = mounted.absoluteFrame()
+        _ = window.consumeDirtyRect()
+        mounted.place(in: Point(63.5, -12.25), anchor: .topLeading, proposal: .unspecified)
+        var union = oldFrame.union(mounted.absoluteFrame())
+        union.origin += host.frame.origin
+        #expect(window.consumeDirtyRect() == union)
+    }
+
+    @Test
     func repeatedContainerLayoutWithSameSizeSkipsCleanSubtreeLayout() {
         let counter = LayoutOptimizationCounter()
         let tester = ViewTester {
@@ -53,6 +125,292 @@ struct AdaUILayoutOptimizationTests {
 
         #expect(counter.layoutPasses == 0)
         #expect(snapshot.layoutPasses == 0)
+        #expect(counter.nestedAnimationChecks == 0)
+    }
+
+    @Test
+    func measurementInvalidationDuringCustomLayoutRefreshesAnExistingSubview() throws {
+        let counter = LayoutOptimizationCounter()
+        let tester = ViewTester {
+            HStack(spacing: 0) {
+                StableLeafView(counter: counter, size: Size(width: 42, height: 12))
+                    .accessibilityIdentifier("resizable leaf")
+            }
+        }
+        let leaf = try #require(tester.findNodeByAccessibilityIdentifier("resizable leaf") as? StableLeafViewNode)
+        let item = LayoutSubview(node: leaf, measurementCache: LayoutMeasurementCache())
+        let wide = ProposedViewSize(width: 200)
+        let proposal = ProposedViewSize(width: 200, height: 12)
+        #expect(item.sizeThatFits(wide) == Size(width: 42, height: 12))
+        let count = counter.sizeThatFitsCalls
+        #expect(item.sizeThatFits(proposal) == Size(width: 42, height: 12))
+        #expect(counter.sizeThatFitsCalls == count)
+
+        // The layout can still hold this LayoutSubview after an invalidation.
+        let replacement = StableLeafView(counter: counter, size: Size(width: 64, height: 17))
+        leaf.update(from: StableLeafViewNode(content: replacement, counter: counter, size: replacement.size))
+        item.place(at: .zero, anchor: .topLeading, proposal: proposal)
+        #expect(leaf.frame.size == replacement.size)
+        #expect(item.sizeThatFits(wide) == replacement.size)
+    }
+
+    @Test
+    func nestedLayoutErasureKeepsOneCacheTypeOnReplacement() throws {
+        let counter = LayoutOptimizationCounter()
+        let leaf = StableLeafView(counter: counter, size: Size(width: 42, height: 12))
+        func stack(_ layout: AnyLayout) -> LayoutViewContainerNode {
+            LayoutViewContainerNode(
+                layout: layout,
+                content: leaf,
+                nodes: [StableLeafViewNode(content: leaf, counter: counter, size: leaf.size)]
+            )
+        }
+
+        let layout = AnyLayout(HStackLayout(alignment: .center, spacing: 0))
+        let first = stack(AnyLayout(AnyLayout(layout)))
+        let expected = first.sizeThatFits(.unspecified)
+        // Equivalent layouts can share a cache only with the same erasure depth.
+        try #require(first.layout.layout is HStackLayout)
+        first.update(from: stack(layout))
+        #expect(first.sizeThatFits(.unspecified) == expected)
+        first.update(from: stack(AnyLayout(layout)))
+        #expect(first.sizeThatFits(.unspecified) == expected)
+    }
+
+    @Test
+    func lazyRowsObserveEachFreshLayoutBodyExactlyOnce() async throws {
+        let custom = InspectorLikeModel()
+        let stack = InspectorLikeModel()
+        let customBuilds = LayoutOptimizationCounter()
+        let stackBuilds = LayoutOptimizationCounter()
+        func label(
+            _ name: String,
+            model: InspectorLikeModel,
+            counter: LayoutOptimizationCounter
+        ) -> some View {
+            counter.geometryBuilds += 1
+            model.lastRenderedDetail = model.detail
+            return Color.red.frame(width: 14 + Float(model.detail), height: 10)
+                .accessibilityIdentifier(name)
+        }
+        let tester = ViewTester {
+            VStack(spacing: 0) {
+                LazyVStack([1], id: \.self, rowHeight: { _ in 24 }) { _ in
+                    CountingCustomLayout(counter: customBuilds) {
+                        label("custom", model: custom, counter: customBuilds)
+                    }
+                }
+                LazyVStack([2], id: \.self, rowHeight: { _ in 24 }) { _ in
+                    HStack(spacing: 0) {
+                        label("stack", model: stack, counter: stackBuilds)
+                    }
+                }
+            }
+        }
+        #expect(customBuilds.geometryBuilds == 1)
+        #expect(stackBuilds.geometryBuilds == 1)
+        let customLeaf = try #require(tester.findNodeByAccessibilityIdentifier("custom"))
+        let stackLeaf = try #require(tester.findNodeByAccessibilityIdentifier("stack"))
+        customBuilds.geometryBuilds = 0
+        stackBuilds.geometryBuilds = 0
+
+        custom.detail = 5
+        for _ in 0..<4 {
+            await Task.yield()
+        }
+        tester.performLayout()
+        #expect(customBuilds.geometryBuilds == 1)
+        #expect(custom.lastRenderedDetail == 5)
+        #expect(customLeaf.frame.width == 19)
+        #expect(stackBuilds.geometryBuilds == 0)
+        stack.detail = 7
+        for _ in 0..<4 {
+            await Task.yield()
+        }
+        tester.performLayout()
+        #expect(stackBuilds.geometryBuilds == 1)
+        #expect(stack.lastRenderedDetail == 7)
+        #expect(stackLeaf.frame.width == 21)
+        #expect(customBuilds.geometryBuilds == 1)
+        #expect(tester.findNodeByAccessibilityIdentifier("stack") === stackLeaf)
+        #expect(tester.findNodeByAccessibilityIdentifier("custom") === customLeaf)
+    }
+
+    @Test
+    func replacingRootRetargetsLazyRowObservation() async throws {
+        let old = InspectorLikeModel()
+        let current = InspectorLikeModel()
+        let counter = LayoutOptimizationCounter()
+        func label(_ model: InspectorLikeModel) -> some View {
+            counter.geometryBuilds += 1
+            model.lastRenderedDetail = model.detail
+            return Color.red.frame(width: 14 + Float(model.detail), height: 10)
+                .accessibilityIdentifier("live-row")
+        }
+        func list(_ model: InspectorLikeModel) -> some View {
+            LazyVStack([1], id: \.self, rowHeight: { _ in 24 }) { _ in
+                VStack(spacing: 0) { label(model) }
+            }
+        }
+
+        let tester = ViewTester(rootView: list(old))
+        let leaf = try #require(tester.findNodeByAccessibilityIdentifier("live-row"))
+        current.detail = 2
+        tester.containerView.updateRootView(list(current))
+        tester.performLayout()
+        #expect(current.lastRenderedDetail == 2)
+        #expect(tester.findNodeByAccessibilityIdentifier("live-row") === leaf)
+
+        counter.geometryBuilds = 0
+        old.detail = 6
+        for _ in 0..<4 {
+            await Task.yield()
+        }
+        tester.performLayout()
+        #expect(counter.geometryBuilds == 0)
+        current.detail = 7
+        for _ in 0..<4 {
+            await Task.yield()
+        }
+        tester.performLayout()
+        #expect(counter.geometryBuilds == 1)
+        #expect(current.lastRenderedDetail == 7)
+        #expect(tester.findNodeByAccessibilityIdentifier("live-row") === leaf)
+        #expect(leaf.frame.width == 21)
+    }
+
+    @Test
+    func measurementInvalidationBeforePlacementRefreshesAStack() throws {
+        let counter = LayoutOptimizationCounter()
+        let tester = ViewTester {
+            HStack(spacing: 0) {
+                StableLeafView(counter: counter, size: Size(width: 42, height: 12))
+                    .accessibilityIdentifier("resizable leaf")
+                StableLeafView(counter: counter, size: Size(width: 10, height: 12))
+            }
+        }.setSize(Size(width: 240, height: 120)).performLayout()
+        let leaf = try #require(tester.findNodeByAccessibilityIdentifier("resizable leaf") as? StableLeafViewNode)
+        let stack = try #require(leaf.parent as? LayoutViewContainerNode)
+        let proposal = ProposedViewSize(width: 200, height: 51)
+        let initial = stack.sizeThatFits(proposal)
+        try #require(initial == Size(width: 52, height: 12))
+        let count = counter.sizeThatFitsCalls
+        #expect(stack.sizeThatFits(proposal) == initial)
+        #expect(counter.sizeThatFitsCalls == count)
+
+        // Change measurement while the parent is between measurement and placement.
+        let replacement = StableLeafView(counter: counter, size: Size(width: 64, height: 17))
+        leaf.update(from: StableLeafViewNode(content: replacement, counter: counter, size: replacement.size))
+        let refreshed = stack.sizeThatFits(proposal)
+        #expect(refreshed == Size(width: 74, height: 17))
+        let after = counter.sizeThatFitsCalls
+        #expect(stack.sizeThatFits(proposal) == refreshed)
+        #expect(counter.sizeThatFitsCalls == after)
+        stack.place(in: .zero, anchor: .topLeading, proposal: proposal)
+        #expect(leaf.frame.size == replacement.size)
+    }
+
+    @Test
+    func repeatedMutationsVisitTheMountedAncestorPathOnlyOnceBeforeLayout() throws {
+        let tester = ViewTester {
+            VStack {
+                HStack {
+                    Color.red.accessibilityIdentifier("leaf")
+                    Color.blue
+                }.padding(4)
+            }.frame(width: 100, height: 50)
+        }.setSize(Size(width: 120, height: 70)).performLayout()
+        let root = tester.containerView.viewTree.rootNode
+        let leaf = try #require(tester.findNodeByAccessibilityIdentifier("leaf"))
+        let path = Array(sequence(first: leaf) { $0.parent })
+        try #require(path.count >= 4)
+        try #require(path.last === root)
+        try #require(path.allSatisfy { !$0.needsLayoutPass })
+
+        leaf.markNeedsLayout(propagateToParent: false)
+        ViewNode.withSuppressedLayoutPropagation { leaf.markNeedsLayout() }
+        #expect(!root.needsLayoutPass)
+
+        let previous = UILayoutDebugCounters.isEnabled
+        UILayoutDebugCounters.isEnabled = true
+        UILayoutDebugCounters.reset()
+        defer { UILayoutDebugCounters.isEnabled = previous }
+
+        leaf.markNeedsLayout()
+        #expect(path.allSatisfy { $0.needsLayoutPass })
+        let stamp = ViewNode.nextMeasurementStamp()
+        leaf.markNeedsLayout()
+        let initialVisits = UILayoutDebugCounters.snapshot.layoutInvalidations
+        for _ in 0..<32 { leaf.markNeedsLayout() }
+        let moreVisits = UILayoutDebugCounters.snapshot.layoutInvalidations - initialVisits
+        #expect(moreVisits <= 32)
+        #expect(root.layoutMutationStamp >= stamp)
+
+        // A parent can finish placement while a descendant stays dirty.
+        root.markLayoutClean()
+        leaf.markNeedsLayout()
+        #expect(root.needsLayoutPass)
+        tester.performLayout()
+        #expect(path.allSatisfy { !$0.needsLayoutPass })
+        leaf.markNeedsLayout()
+        #expect(path.allSatisfy { $0.needsLayoutPass })
+    }
+
+    @Test
+    func movingADirtySubtreeNotifiesItsNewAncestors() {
+        let left = ViewNode(content: Color.red)
+        let right = ViewNode(content: Color.blue)
+        let middle = ViewNode(content: Color.green)
+        let leaf = ViewNode(content: Color.clear)
+        middle.parent = left
+        leaf.parent = middle
+        left.markLayoutClean()
+        right.markLayoutClean()
+        leaf.markNeedsLayout()
+        #expect(left.needsLayoutPass)
+        middle.parent = right
+        leaf.markNeedsLayout()
+        #expect(right.needsLayoutPass)
+    }
+
+    @Test
+    func changingOnlyASolidFillRedrawsTheLayerWithoutPlacingAncestors() throws {
+        let recorder = LeafStateRecorder()
+        let tester = ViewTester {
+            VStack {
+                HStack {
+                    SolidFill(recorder: recorder)
+                        .frame(width: 8, height: 24)
+                        .accessibilityIdentifier("fill")
+                }.drawingGroup()
+            }.padding(3)
+        }.setSize(Size(width: 80, height: 60)).performLayout()
+        let node = try #require(tester.findNodeByAccessibilityIdentifier("fill"))
+        let before = node.frame
+        func colors() -> [Color] {
+            let context = UIGraphicsContext()
+            tester.containerView.viewTree.renderGraph(renderContext: context)
+            return context.getDrawCommands().compactMap { command in
+                if case let .drawQuad(_, _, color) = command {
+                    return color
+                }
+                return nil
+            }
+        }
+        #expect(colors() == [.red])
+        let binding = try #require(recorder.binding)
+        let previous = UILayoutDebugCounters.isEnabled
+        UILayoutDebugCounters.isEnabled = true
+        UILayoutDebugCounters.reset()
+        defer { UILayoutDebugCounters.isEnabled = previous }
+
+        binding.wrappedValue = 1
+        tester.performLayout()
+        let placements = UILayoutDebugCounters.snapshot.layoutPasses
+        #expect(placements == 0)
+        #expect(tester.findNodeByAccessibilityIdentifier("fill") === node)
+        #expect(node.frame == before)
+        #expect(colors() == [.blue])
     }
 
     @Test
@@ -883,6 +1241,8 @@ struct AdaUILayoutOptimizationTests {
 
 @MainActor
 private final class LayoutOptimizationCounter {
+    var nestedAnimationChecks = 0
+    var absoluteConversions = 0
     var geometryBuilds = 0
     var layoutPasses = 0
     var sizeThatFitsCalls = 0
@@ -1064,6 +1424,16 @@ private final class CountingFixedViewNode: ViewNode {
         return fixedSize
     }
 
+    override func absoluteFrame(using localFrame: Rect) -> Rect {
+        counter.absoluteConversions += 1
+        return super.absoluteFrame(using: localFrame)
+    }
+
+    override func isInsideAnimatedLayoutPass() -> Bool {
+        counter.nestedAnimationChecks += 1
+        return super.isInsideAnimatedLayoutPass()
+    }
+
     override func performLayout() {
         counter.layoutPasses += 1
         super.performLayout()
@@ -1088,6 +1458,16 @@ private struct StatefulLayoutOptimizationView: View {
             )
             .accessibilityIdentifier("state-child")
         }
+    }
+}
+
+private struct SolidFill: View {
+    let recorder: LeafStateRecorder
+    @State private var value = 0
+
+    var body: some View {
+        recorder.record(value: value, binding: $value)
+        return value == 0 ? Color.red : Color.blue
     }
 }
 

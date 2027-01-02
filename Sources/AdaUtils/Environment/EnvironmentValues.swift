@@ -192,12 +192,21 @@ public struct EnvironmentValues: Sendable {
             return (entry(for: ObjectIdentifier(type))?.payload.value as? K.Value) ?? K.defaultValue
         }
         set {
-            let id = ObjectIdentifier(type)
-            let payload = Payload(newValue)
-            let assignment = Self.nextAssignment()
-            let fingerprint = payload.fingerprint(for: id, assignment: assignment)
-            store(StoredValue(payload: payload, fingerprint: fingerprint, assignment: assignment), for: id)
+            assign(Payload(newValue), for: ObjectIdentifier(type))
         }
+    }
+
+    /// The caller already knows this key's concrete value is hashable.
+    /// Use the same assignment identity and fingerprint as the subscript.
+    package mutating func assignHashable<K: EnvironmentKey>(_ value: K.Value, for type: K.Type)
+    where K.Value: Hashable {
+        assign(.hashable(value), for: ObjectIdentifier(type))
+    }
+
+    private mutating func assign(_ payload: Payload, for id: ObjectIdentifier) {
+        let assignment = Self.nextAssignment()
+        let fingerprint = payload.fingerprint(for: id, assignment: assignment)
+        store(StoredValue(payload: payload, fingerprint: fingerprint, assignment: assignment), for: id)
     }
 
     @_spi(Internal)

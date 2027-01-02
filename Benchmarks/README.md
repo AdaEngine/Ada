@@ -128,3 +128,4 @@ a baseline for comparing changes on the same machine, not as a portable figure.
 ## AdaUI interaction benchmarks
 
 - [Split editor resize](SplitEditor/README.md) measures visible divider motion while resizing an editable code pane and a file panel.
+- [Realistic UI](RealisticUI/README.md) compares nine editor interactions in AdaUI and GPUI on Windows.

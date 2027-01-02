@@ -29,12 +29,12 @@ public struct UIRenderBuildState: Resource {
 /// Per-layer tessellation cache used during UI render build.
 ///
 /// Cache keys are stable `UILayer` identifiers (`UILayer.id`).
-/// Each entry is valid only for the exact layer `version` and is reused only
-/// when the layer reports `cacheable == true`.
+/// A version hit reuses the whole cacheable layer. A new recording can
+/// retain verified text geometry only after comparing its actual inputs.
 ///
 /// Invalidation model:
-/// - Re-recording a `UILayer` increments its command version, so stale entries
-///   are automatically rejected by version mismatch.
+/// - Re-recording a `UILayer` increments its command version. A version
+///   mismatch requires fresh tessellation or a validated glyph recording.
 /// - After each build pass, cache entries are pruned only for windows rebuilt
 ///   by that pass. An idle window keeps its retained layers intact.
 ///
@@ -50,23 +50,27 @@ public struct UILayerDrawCache: Resource {
 
 /// Cached tessellation payload for a single `UILayer`.
 public struct UILayerDrawCacheEntry: Sendable {
+    // Only the tessellator knows which recordings produced its geometry.
+    // Replacing any part of a public cache entry discards that proof.
+    var glyphLayer: UIGlyphLayer?
+
     /// Layer command version at the moment the cache entry was built.
-    public var version: UInt64
+    public var version: UInt64 { didSet { glyphLayer = nil } }
     /// Tessellated draw data slices emitted by this layer in draw order.
-    public var drawDataItems: [UIDrawData]
+    public var drawDataItems: [UIDrawData] { didSet { glyphLayer = nil } }
     /// Indicates whether this layer can safely be reused from cache.
-    public var cacheable: Bool
+    public var cacheable: Bool { didSet { glyphLayer = nil } }
 
     /// Window whose render list owns this cached payload.
-    public var windowId: WindowID?
+    public var windowId: WindowID? { didSet { glyphLayer = nil } }
 
     /// Surrounding rectangular clip that was baked into the emitted draw item.
     /// A layer can move between scroll/clip containers without changing its own
     /// command revision, so the inherited clip participates in cache validity.
-    public var clipRect: Rect?
+    public var clipRect: Rect? { didSet { glyphLayer = nil } }
 
     /// Inherited path mask baked into the cached geometry, in render coordinates.
-    public var clipPolygons: [[Vector2]]?
+    public var clipPolygons: [[Vector2]]? { didSet { glyphLayer = nil } }
 
     public init(
         version: UInt64,
@@ -174,7 +178,7 @@ public func UIRenderPreparing(
 @PlainSystem
 public struct UIRenderTesselationSystem {
     /// Maximum number of textures per batch.
-    private static let maxTexturesPerBatch = 16
+    private static let maxTexturesPerBatch = UITextureBatch.textureLimit
 
     @ResMut<RenderItems<UITransparentRenderItem>>
     private var renderItems
@@ -223,11 +227,10 @@ public struct UIRenderTesselationSystem {
             rebuiltWindowIds.insert(windowId)
             var rootState = DrawBuildState(transientBuffers: transientBuffers)
             rootState.deferGeometry = packGeometry
-            var layerStack: [ActiveLayer] = []
             var pending: [UIDrawData] = []
             var cachedRuns: [CachedRun] = []
-            var layersAwaitingGeometry: [(UInt64, UILayerDrawCacheEntry, Range<Int>)] = []
             var retainedIndices: [Int] = []
+            var layersAwaitingGeometry: [(ActiveLayer, Range<Int>)] = []
 
             func emit(_ items: [UIDrawData]) {
                 if packGeometry {
@@ -237,120 +240,123 @@ public struct UIRenderTesselationSystem {
                 }
             }
 
-            graphicsContext.commandQueue.snapshot().replay { command in
-                switch command {
-                case let .beginLayer(id, version, cacheable):
-                    activeLayerIDs.insert(id)
-                    if let parentIndex = layerStack.indices.last {
-                        // A parent's slices are emitted around its children. Caching
-                        // only its final slice would lose/reorder earlier geometry.
-                        // Rebuild container layers and cache their leaf layers instead.
-                        layerStack[parentIndex].cacheable = false
-                    }
-                    // Flush current state to preserve draw order.
-                    if layerStack.isEmpty {
-                        flushStateIfNeeded(&rootState, renderDevice: device).map { rootState.drawDataItems.append($0) }
-                        emit(rootState.drawDataItems)
-                        rootState.drawDataItems.removeAll(keepingCapacity: true)
-                    } else if layerStack[layerStack.count - 1].mode == .building {
-                        flushStateIfNeeded(&layerStack[layerStack.count - 1].state, renderDevice: device)
-                            .map {
-                                layerStack[layerStack.count - 1].state.drawDataItems.append($0)
-                            }
-                        emit(layerStack[layerStack.count - 1].state.drawDataItems)
-                        layerStack[layerStack.count - 1].state.drawDataItems.removeAll(keepingCapacity: true)
-                    }
+            func emitRetained(_ items: [UIDrawData]) {
+                guard !items.isEmpty else { return }
+                if packGeometry {
+                    cachedRuns.append(CachedRun(offset: pending.count, items: items))
+                } else {
+                    emit(items)
+                }
+            }
 
-                    var inheritedState = layerStack.last?.state ?? rootState
-                    let canUseLayerCache = cacheable
-                    if canUseLayerCache,
-                        let cached = layerDrawCache.entries[id],
-                        cached.version == version,
-                        cached.windowId == windowId,
-                        cached.cacheable,
-                        cached.clipRect == inheritedState.currentClipRect,
-                        cached.clipPolygons == inheritedState.currentClipPolygons {
-                        if packGeometry {
-                            if !cached.drawDataItems.isEmpty {
-                                cachedRuns.append(CachedRun(offset: pending.count, items: cached.drawDataItems))
+            func flush(_ state: inout DrawBuildState) {
+                if let item = flushStateIfNeeded(&state, renderDevice: device) {
+                    state.drawDataItems.append(item)
+                }
+            }
+
+            func build(_ commands: [UIGraphicsContext.RecordedCommand], in state: inout DrawBuildState) {
+                for entry in commands {
+                    switch entry {
+                    case let .draw(command):
+                        processCommand(command, state: &state, tessellator: tessellator, renderDevice: device)
+                    case let .glyphs(glyphs, transform, opacity):
+                        if state.currentClipPolygons == nil || state.preparedGlyphClip.map({ clip in
+                            glyphs.allSatisfy {
+                                tessellator.isGlyphFullyContained($0, transform: transform, offset: .zero, clip: clip)
                             }
-                        } else {
-                            emit(cached.drawDataItems)
+                        }) == true {
+                            appendGlyphRun(
+                                glyphs,
+                                transform: transform,
+                                fullyContained: true,
+                                opacity: opacity,
+                                tessellator: tessellator,
+                                state: &state,
+                                renderDevice: device
+                            )
+                            continue
                         }
-                        layerStack.append(ActiveLayer(id: id, version: version, mode: .skipping, cacheable: cacheable, state: inheritedState))
-                        return false
-                    } else {
-                        inheritedState.transientBuffers = canUseLayerCache ? nil : transientBuffers
-                        layerStack.append(ActiveLayer(id: id, version: version, mode: .building, cacheable: canUseLayerCache, state: inheritedState))
-                    }
+                        for glyph in glyphs {
+                            tessellateGlyph(
+                                glyph,
+                                transform: transform,
+                                opacity: opacity,
+                                tessellator: tessellator,
+                                state: &state,
+                                renderDevice: device
+                            )
+                        }
+                    case let .layer(id, version, cacheable, contents):
+                        // Emit the preceding slice before descending. Only leaves are
+                        // cacheable, so a hit never hides nested layer identities.
+                        activeLayerIDs.insert(id)
+                        flush(&state)
+                        emit(state.drawDataItems)
+                        state.drawDataItems.removeAll(keepingCapacity: true)
+                        var previous: UILayerDrawCacheEntry?
+                        if cacheable,
+                            let cached = layerDrawCache.entries[id],
+                            cached.cacheable,
+                            cached.windowId == windowId,
+                            cached.clipRect == state.currentClipRect,
+                            cached.clipPolygons == state.currentClipPolygons {
+                            if cached.version == version {
+                                emitRetained(cached.drawDataItems)
+                                continue
+                            }
+                            previous = cached
+                        }
 
-                case let .endLayer(id):
-                    guard var layer = layerStack.popLast() else {
-                        return true
-                    }
-
-                    guard layer.id == id else {
-                        return true
-                    }
-
-                    switch layer.mode {
-                    case .skipping:
-                        break
-                    case .building:
-                        flushStateIfNeeded(&layer.state, renderDevice: device).map { layer.state.drawDataItems.append($0) }
-                        if packGeometry && layer.cacheable {
+                        var layer = ActiveLayer(id: id, version: version, cacheable: cacheable, state: state)
+                        if cacheable, state.currentClipPolygons == nil,
+                            let recording = UIGlyphLayer(contents, device: device) {
+                            layer.glyphLayer = recording
+                            if let previous, let old = previous.glyphLayer,
+                                let updated = recording.reusing(previous.drawDataItems, from: old, pool: transientBuffers) {
+                                layer.state.drawDataItems = updated
+                                emitRetained(updated)
+                                cacheLayer(layer, windowId: windowId)
+                                continue
+                            }
+                        }
+                        if packGeometry, graphicsContext.environment.scaleFactor == 1,
+                           let recording = layer.glyphLayer,
+                           let rows = buildClippedRows(
+                               contents,
+                               recording: recording,
+                               inheritedClip: state.currentClipRect,
+                               tessellator: tessellator,
+                               device: device
+                           ) {
+                            layer.state.drawDataItems = [rows]
+                        } else {
+                            layer.state.glyphCapacity = layer.glyphLayer?.firstGlyphCount ?? 0
+                            layer.state.transientBuffers = cacheable ? nil : transientBuffers
+                            build(contents, in: &layer.state)
+                            flush(&layer.state)
+                        }
+                        if packGeometry && cacheable {
                             let start = pending.count
                             emit(layer.state.drawDataItems)
-                            let range = start..<pending.count
-                            retainedIndices.append(contentsOf: range)
-                            layersAwaitingGeometry.append((id, layer.entry(for: windowId, items: []), range))
+                            // Upload takes the arrays by mutable reference. Leave
+                            // the only copy in pending until the cache is restored.
+                            layer.state.drawDataItems = []
+                            retainedIndices.append(contentsOf: start..<pending.count)
+                            layersAwaitingGeometry.append((layer, start..<pending.count))
                         } else {
                             emit(layer.state.drawDataItems)
                             cacheLayer(layer, windowId: windowId)
                         }
                     }
-
-                default:
-                    if let topIndex = layerStack.indices.last {
-                        switch layerStack[topIndex].mode {
-                        case .skipping:
-                            break
-                        case .building:
-                            processCommand(
-                                command,
-                                state: &layerStack[topIndex].state,
-                                tessellator: tessellator,
-                                renderDevice: device
-                            )
-                        }
-                    } else {
-                        processCommand(
-                            command,
-                            state: &rootState,
-                            tessellator: tessellator,
-                            renderDevice: device
-                        )
-                    }
-                }
-                return true
-            } runs: { run, transform, opacity in
-                func append(to state: inout DrawBuildState) {
-                    tessellateRun(run, transform: transform, opacity: opacity, tessellator: tessellator, state: &state, renderDevice: device)
-                }
-                if let top = layerStack.indices.last {
-                    if case .building = layerStack[top].mode { append(to: &layerStack[top].state) }
-                } else {
-                    append(to: &rootState)
                 }
             }
 
-            flushStateIfNeeded(
-                &rootState,
-                renderDevice: device
-            )
-            .map { rootState.drawDataItems.append($0) }
+            build(graphicsContext.commandQueue.snapshot().entries, in: &rootState)
+            flush(&rootState)
             emit(rootState.drawDataItems)
             if packGeometry {
+                rootState.drawDataItems = []
                 if !retainedIndices.isEmpty {
                     // Fill immutable pages for retained leaves together. A single
                     // idle layer must not pin the window's transient geometry.
@@ -359,25 +365,103 @@ public struct UIRenderTesselationSystem {
                 }
                 UIShapeGeometry.upload(&pending, device: device, pool: transientBuffers)
                 UIQuadGlyphGeometry.upload(&pending, device: device, pool: transientBuffers)
-                for (id, var entry, range) in layersAwaitingGeometry {
-                    entry.drawDataItems = Array(pending[range])
-                    layerDrawCache.entries[id] = entry
+                for (var layer, range) in layersAwaitingGeometry {
+                    layer.state.drawDataItems = Array(pending[range])
+                    cacheLayer(layer, windowId: windowId)
                 }
                 appendRenderItems(pending, cachedRuns: cachedRuns, to: &renderItems.items, sortKey: &sortKey, context: graphicsContext)
             }
         }
 
-        if layerDrawCache.entries.contains(where: { id, entry in
-            rebuiltWindowIds.contains(entry.windowId) && !activeLayerIDs.contains(id)
-        }) {
+        if !layerDrawCache.entries.isEmpty {
             // Only windows represented by this partial rebuild can prove that
             // one of their former layers disappeared. Preserve idle windows.
-            layerDrawCache.entries = layerDrawCache.entries.filter { id, entry in
-                !rebuiltWindowIds.contains(entry.windowId) || activeLayerIDs.contains(id)
+            // In a steady window the dictionary is normally unchanged.
+            // Copying it on every frame would retain every cached draw again.
+            for (id, entry) in layerDrawCache.entries
+                where rebuiltWindowIds.contains(entry.windowId) && !activeLayerIDs.contains(id) {
+                layerDrawCache.entries.removeValue(forKey: id)
             }
         }
 
         buildState.needsRebuild = false
+    }
+
+    /// Record a common list shape directly into a single set of buffers.
+    /// The outer clip controls decorations. Inner clips affect only glyphs.
+    /// Any other command structure or a texture overflow uses ordinary replay.
+    private func buildClippedRows(
+        _ commands: [UIGraphicsContext.RecordedCommand],
+        recording: UIGlyphLayer,
+        inheritedClip: Rect?,
+        tessellator: UITessellator,
+        device: any RenderDevice
+    ) -> UIDrawData? {
+        guard recording.clippedLabelCount > 1, case let .draw(.pushClipRect(bounds)) = commands.first else {
+            return nil
+        }
+        let parent = inheritedClip.map { intersectRects($0, bounds) ?? .zero } ?? bounds
+        guard parent.width > 0, parent.height > 0 else {
+            return nil
+        }
+
+        var rows = UIClippedRows.Builder()
+        var state = DrawBuildState(currentClipRect: parent)
+        state.deferGeometry = true
+        state.glyphCapacity = recording.clippedGlyphCount
+        var label: Rect?
+        var ended = false
+        for entry in commands.dropFirst() {
+            if ended {
+                guard case .draw(.commit) = entry else {
+                    return nil
+                }
+                continue
+            }
+            switch entry {
+            case let .draw(.pushClipRect(rect)) where label == nil:
+                label = intersectRects(parent, rect) ?? .zero
+            case .draw(.popClipRect):
+                if let clip = label {
+                    rows.finishLabel(clip, in: state.renderData)
+                    label = nil
+                } else {
+                    ended = true
+                }
+            case let .glyphs(glyphs, transform, opacity):
+                guard let label else {
+                    return nil
+                }
+                if label.width > 0 && label.height > 0 {
+                    appendGlyphRun(
+                        glyphs,
+                        transform: transform,
+                        opacity: opacity,
+                        tessellator: tessellator,
+                        state: &state,
+                        renderDevice: device
+                    )
+                }
+            case let .draw(command) where label == nil:
+                switch command {
+                case .drawQuad, .drawLine:
+                    processCommand(command, state: &state, tessellator: tessellator, renderDevice: device)
+                default:
+                    return nil
+                }
+            default:
+                return nil
+            }
+            guard state.drawDataItems.isEmpty, state.renderData.fontAtlases.count <= 1 else {
+                return nil
+            }
+        }
+
+        guard ended, let ranges = rows.finish(in: state.renderData) else {
+            return nil
+        }
+        state.renderData.clippedRows = ranges
+        return state.renderData
     }
 
     private func cacheLayer(_ layer: ActiveLayer, windowId: WindowID?) {
@@ -385,7 +469,16 @@ public struct UIRenderTesselationSystem {
             layerDrawCache.entries[layer.id] = nil
             return
         }
-        layerDrawCache.entries[layer.id] = layer.entry(for: windowId, items: layer.state.drawDataItems)
+        var entry = UILayerDrawCacheEntry(
+            version: layer.version,
+            drawDataItems: layer.state.drawDataItems,
+            cacheable: true,
+            windowId: windowId,
+            clipRect: layer.inheritedClipRect,
+            clipPolygons: layer.inheritedClipPolygons
+        )
+        entry.glyphLayer = layer.glyphLayer
+        layerDrawCache.entries[layer.id] = entry
     }
 
     private func removeStaleRenderItems() {
@@ -417,6 +510,7 @@ public struct UIRenderTesselationSystem {
             }
         }
         var preparedGlyphClip: UITessellator.PreparedGlyphClip?
+        var glyphCapacity = 0
         var clipPolygonStack: [[[Vector2]]?] = []
         var transientBuffers: UIGeometryBufferPool?
         var deferGeometry = false
@@ -441,38 +535,21 @@ public struct UIRenderTesselationSystem {
     }
 
     private struct ActiveLayer {
-        enum Mode {
-            case building
-            case skipping
-        }
-
         var id: UInt64
         var version: UInt64
-        var mode: Mode
         var cacheable: Bool
         var state: DrawBuildState
+        var glyphLayer: UIGlyphLayer?
         let inheritedClipRect: Rect?
         let inheritedClipPolygons: [[Vector2]]?
 
-        init(id: UInt64, version: UInt64, mode: Mode, cacheable: Bool, state: DrawBuildState = DrawBuildState()) {
+        init(id: UInt64, version: UInt64, cacheable: Bool, state: DrawBuildState) {
             self.id = id
             self.version = version
-            self.mode = mode
             self.cacheable = cacheable
             self.state = state
             self.inheritedClipRect = state.currentClipRect
             self.inheritedClipPolygons = state.currentClipPolygons
-        }
-
-        func entry(for windowId: WindowID?, items: [UIDrawData]) -> UILayerDrawCacheEntry {
-            UILayerDrawCacheEntry(
-                version: version,
-                drawDataItems: items,
-                cacheable: true,
-                windowId: windowId,
-                clipRect: inheritedClipRect,
-                clipPolygons: inheritedClipPolygons
-            )
         }
     }
 
@@ -839,8 +916,8 @@ public struct UIRenderTesselationSystem {
                     }
 
                 for run in line {
-                    tessellateRun(
-                        run,
+                    appendGlyphRun(
+                        run.glyphs,
                         transform: transform,
                         offset: Vector2(x: lineOffsetX, y: -offsetY),
                         opacity: opacity,
@@ -911,66 +988,68 @@ public struct UIRenderTesselationSystem {
         return nil
     }
 
-    private func tessellateRun(
-        _ run: TextRun,
+    /// Atlas changes, including fallback fonts, split an otherwise contiguous
+    /// run. Resolve and publish each batch just once, preserving glyph order.
+    private func appendGlyphRun(
+        _ glyphs: [Glyph],
         transform: Transform3D,
         offset: Vector2 = .zero,
+        fullyContained: Bool = false,
         opacity: Float,
         tessellator: UITessellator,
         state: inout DrawBuildState,
         renderDevice: any RenderDevice
     ) {
-        // Polygon clipping may split a glyph or remove it completely.
-        if state.currentClipPolygons != nil {
-            for glyph in run {
-                tessellateGlyph(glyph, transform: transform, offset: offset, opacity: opacity, tessellator: tessellator, state: &state, renderDevice: renderDevice)
+        if state.currentClipPolygons != nil, !fullyContained {
+            for glyph in glyphs {
+                tessellateGlyph(
+                    glyph, transform: transform, offset: offset, opacity: opacity,
+                    tessellator: tessellator, state: &state, renderDevice: renderDevice
+                )
             }
             return
         }
-
-        // A text run can mix fallback fonts and several syntax colors.
-        // Batch consecutive quads from one atlas, retaining the original order.
-        var index = run.startIndex
-        while index < run.endIndex {
-            let atlas = run[index].textureAtlas
-            guard let textureIndex = fontAtlasIndex(atlas, state: &state, renderDevice: renderDevice) else {
-                return
-            }
-            let start = state.renderData.glyphIndexBuffer.count
-            var attributes = run[index].attributes
-            var paint = UITessellator.GlyphPaint(attributes, opacity: opacity)
-            repeat {
-                let glyph = run[index]
-                if glyph.attributes != attributes {
-                    attributes = glyph.attributes
-                    paint = UITessellator.GlyphPaint(attributes, opacity: opacity)
+        if state.glyphCapacity > 256 {
+            let count = min(state.glyphCapacity, 8_192)
+            state.renderData.glyphVertexBuffer.elements.reserveCapacity(count * 4)
+            state.renderData.glyphIndexBuffer.elements.reserveCapacity(count * 6)
+            state.glyphCapacity = 0
+        }
+        var start = 0
+        while start < glyphs.count {
+            let atlas = glyphs[start].textureAtlas
+            var end = start + 1
+            while end < glyphs.count, glyphs[end].textureAtlas === atlas { end += 1 }
+            let texture: Int
+            if let slot = findOrAddTexture(atlas, in: &state.renderData.fontAtlases) {
+                texture = slot
+            } else {
+                if let item = flushStateIfNeeded(&state, renderDevice: renderDevice) {
+                    state.drawDataItems.append(item)
                 }
-                tessellator.appendGlyph(
-                    glyph,
-                    transform: transform,
-                    textureIndex: textureIndex,
-                    offset: offset,
-                    style: paint,
-                    vertices: &state.renderData.glyphVertexBuffer.elements,
-                    indices: &state.renderData.glyphIndexBuffer.elements
-                )
-                index = run.index(after: index)
-            } while index < run.endIndex && run[index].textureAtlas === atlas
+                guard let slot = findOrAddTexture(atlas, in: &state.renderData.fontAtlases) else {
+                    return
+                }
+                texture = slot
+            }
+            let indexStart = state.renderData.glyphIndexBuffer.count
+            tessellator.appendGlyphs(
+                glyphs[start..<end],
+                transform: transform,
+                textureIndex: texture,
+                offset: offset,
+                opacity: opacity,
+                vertices: &state.renderData.glyphVertexBuffer.elements,
+                indices: &state.renderData.glyphIndexBuffer.elements
+            )
             appendBatch(
-                textureIndex: textureIndex,
-                indexStart: start,
-                indexCount: state.renderData.glyphIndexBuffer.count - start,
+                textureIndex: texture,
+                indexStart: indexStart,
+                indexCount: (end - start) * 6,
                 batches: &state.renderData.glyphBatches
             )
+            start = end
         }
-    }
-
-    private func fontAtlasIndex(_ atlas: Texture2D, state: inout DrawBuildState, renderDevice: any RenderDevice) -> Int? {
-        if let index = findOrAddTexture(atlas, in: &state.renderData.fontAtlases) {
-            return index
-        }
-        flushStateIfNeeded(&state, renderDevice: renderDevice).map { state.drawDataItems.append($0) }
-        return findOrAddTexture(atlas, in: &state.renderData.fontAtlases)
     }
 
     private func tessellateGlyph(
@@ -982,7 +1061,18 @@ public struct UIRenderTesselationSystem {
         state: inout DrawBuildState,
         renderDevice: any RenderDevice
     ) {
-        guard let texIndex = fontAtlasIndex(glyph.textureAtlas, state: &state, renderDevice: renderDevice) else {
+        var texIndex = findOrAddTexture(
+            glyph.textureAtlas,
+            in: &state.renderData.fontAtlases
+        )
+        if texIndex == nil {
+            flushStateIfNeeded(&state, renderDevice: renderDevice).map { state.drawDataItems.append($0) }
+            texIndex = findOrAddTexture(
+                glyph.textureAtlas,
+                in: &state.renderData.fontAtlases
+            )
+        }
+        guard let texIndex else {
             return
         }
 
@@ -1076,10 +1166,17 @@ public struct UIRenderTesselationSystem {
 }
 
 public struct UIRenderPipelines: Resource, WorldInitable {
-    public var textPipeline: RenderPipeline
-    public var quadPipeline: RenderPipeline
+    private(set) var texturePipelines: UITexturePipelines?
+    public var textPipeline: RenderPipeline {
+        didSet { texturePipelines = nil }
+    }
+    public var quadPipeline: RenderPipeline {
+        didSet { texturePipelines = nil }
+    }
     public var gradientPipeline: RenderPipeline
-    public var linePipeline: RenderPipeline
+    public var linePipeline: RenderPipeline {
+        didSet { texturePipelines = nil }
+    }
     public var circlePipeline: RenderPipeline
     /// Pipeline for ``GlassEffectModifier`` / `glass.glsl` (requires `RenderPipelines<GlassPipeline>` on the render world).
     public var glassPipeline: RenderPipeline
@@ -1093,6 +1190,8 @@ public struct UIRenderPipelines: Resource, WorldInitable {
         self.quadPipeline = world.getRefResource(RenderPipelines<QuadPipeline>.self)
             .wrappedValue
             .pipeline(device: device)
+
+        self.texturePipelines = UITexturePipelines(device: device, quad: quadPipeline, text: textPipeline)
 
         self.gradientPipeline = world.getRefResource(RenderPipelines<LinearGradientPipeline>.self)
             .wrappedValue
@@ -1122,7 +1221,12 @@ public struct UITransparentRenderItem: RenderItem {
     public var entity: Entity.ID
     public var drawPass: any DrawPass
     public var batchRange: Range<Int32>?
-    public var renderPipeline: UIRenderPipelines
+    // External items can provide arbitrary ranges and vertex indices. Only the
+    // tessellator guarantees that the full buffer represents consecutive runs.
+    var texturePipelines: UITexturePipelines?
+    public var renderPipeline: UIRenderPipelines {
+        didSet { texturePipelines = nil }
+    }
     // The paint list is walked several times for each camera. Share the
     // immutable storage of the current window or retained layer. A public
     // mutation detaches only the addressed slice, preserving value semantics.
@@ -1131,6 +1235,7 @@ public struct UITransparentRenderItem: RenderItem {
     public var drawData: UIDrawData {
         _read { yield items[index] }
         set {
+            texturePipelines = nil
             items = [newValue]
             index = 0
         }
@@ -1185,6 +1290,7 @@ public struct UITransparentRenderItem: RenderItem {
         self.renderPipeline = renderPipeline
         self.items = items
         self.index = index
+        self.texturePipelines = renderPipeline.texturePipelines
         self.isWindowOverlay = context.isWindowOverlay
     }
 }

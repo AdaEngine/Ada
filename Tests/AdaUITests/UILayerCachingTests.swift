@@ -11,6 +11,53 @@ import Testing
 @MainActor
 struct UILayerCachingTests {
     @Test
+    func nestedLayersRetainTheirContentsWithoutCopyingCommandsIntoTheParent() throws {
+        let frame = Rect(x: 0, y: 0, width: 100, height: 50)
+        var color = Color.white
+        let child = UILayer(frame: frame) { context, _ in
+            for _ in 0..<32 {
+                context.drawRect(frame, color: color)
+            }
+        }
+        let parent = UILayer(frame: frame) { context, _ in
+            context.pushClipRect(frame)
+            child.drawLayer(in: context)
+            context.popClipRect()
+        }
+        let first = UIGraphicsContext()
+        parent.drawLayer(in: first)
+        let count = first.commandQueue.snapshot().entries.count
+        #expect(count == 1)
+
+        color = .black
+        child.invalidate()
+        let second = UIGraphicsContext()
+        parent.drawLayer(in: second)
+        for (context, expected) in [(first, Color.white), (second, Color.black)] {
+            let commands = context.getDrawCommands()
+            #expect(commands.count == 40)
+            guard case .beginLayer(parent.id, _, false) = commands[0],
+                case .pushClipRect = commands[1],
+                case .beginLayer(child.id, _, true) = commands[2],
+                case .commit = commands[35],
+                case .endLayer(child.id) = commands[36],
+                case .popClipRect = commands[37],
+                case .commit = commands[38],
+                case .endLayer(parent.id) = commands[39] else {
+                Issue.record("Nested commands lost ordering or clip boundaries")
+                return
+            }
+            let colors = commands.compactMap { command -> Color? in
+                if case let .drawQuad(_, _, value) = command {
+                    return value
+                }
+                return nil
+            }
+            #expect(colors == Array(repeating: expected, count: 32))
+        }
+    }
+
+    @Test
     func unchangedCacheableLayerReusesRecordedDisplayList() throws {
         var recordingCount = 0
         let layer = UILayer(frame: Rect(x: 0, y: 0, width: 100, height: 50)) { context, size in

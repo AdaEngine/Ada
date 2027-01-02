@@ -19,6 +19,29 @@ final class FontHandle: Hashable, @unchecked Sendable {
     let fontPath: URL?
     private let variationAxes: [FontVariationAxis]
     private let shapingFont = Mutex<ShapingFont?>(nil)
+    private let scalarGlyphs = Mutex(GlyphCache<UInt32>())
+    private let indexedGlyphs = Mutex(GlyphCache<Int32>())
+    private let pairAdvances = Mutex<[UInt16: Double]>([:])
+
+    // Scalar values and font-specific indices have separate namespaces.
+    // Keep only a small working set, even for long multilingual documents.
+    private struct GlyphCache<Key: Hashable & Sendable>: Sendable {
+        private var entries: [Key: Glyph] = [:]
+
+        mutating func value(for key: Key, loading load: () -> Glyph?) -> Glyph? {
+            if let glyph = entries[key] {
+                return glyph
+            }
+            guard let glyph = load() else {
+                return nil
+            }
+            if entries.count >= 256 {
+                entries.removeAll(keepingCapacity: true)
+            }
+            entries[key] = glyph
+            return glyph
+        }
+    }
 
     let metrics: FontMetrics
     let fontName: String
@@ -63,19 +86,67 @@ final class FontHandle: Hashable, @unchecked Sendable {
     }
 
     func getGlyph(for scalar: UInt32) -> Glyph? {
-        guard let glyph = unsafe font_handle_get_glyph_unicode(self.fontData, scalar) else {
-            return nil
+        scalarGlyphs.withLock { cache in
+            cache.value(for: scalar) {
+                guard let native = unsafe font_handle_get_glyph_unicode(self.fontData, scalar) else {
+                    return nil
+                }
+                return unsafe Glyph(ref: native)
+            }
         }
-
-        return unsafe Glyph(ref: glyph)
     }
 
     func getGlyph(forGlyphIndex glyphIndex: Int32) -> Glyph? {
-        guard let glyph = unsafe font_handle_get_glyph_index(self.fontData, glyphIndex) else {
-            return nil
+        indexedGlyphs.withLock { cache in
+            cache.value(for: glyphIndex) {
+                guard let native = unsafe font_handle_get_glyph_index(self.fontData, glyphIndex) else {
+                    return nil
+                }
+                return unsafe Glyph(ref: native)
+            }
         }
+    }
 
-        return unsafe Glyph(ref: glyph)
+    /// Lookahead uses scalar advances, including the pair that crosses a
+    /// change of style. Store only unscaled values on the owning font.
+    /// The caller has verified that each byte is one printable ASCII scalar.
+    func measureASCII(
+        _ bytes: String.UTF8View.SubSequence,
+        followedBy following: UInt8?,
+        scale: Double,
+        kern: Double,
+        startingAt origin: Double
+    ) -> Double? {
+        pairAdvances.withLock { advances in
+            var position = origin
+            var index = bytes.startIndex
+            while index < bytes.endIndex {
+                let current = bytes[index]
+                bytes.formIndex(after: &index)
+                let next = index < bytes.endIndex ? bytes[index] : (following ?? 0)
+                let key = UInt16(current) << 8 | UInt16(next)
+                let value: Double
+                if let cached = advances[key] {
+                    value = cached
+                } else {
+                    // A missing glyph can consult another face. Let the normal
+                    // scalar path resolve the entire pending segment in that case.
+                    guard let glyph = getGlyph(for: UInt32(current)) else {
+                        return nil
+                    }
+                    var advance = glyph.advance
+                    if next != 0 {
+                        getAdvance(&advance, UInt32(current), UInt32(next))
+                    }
+                    if advances.count >= 1_024 { advances.removeAll(keepingCapacity: true) }
+                    advances[key] = advance
+                    value = advance
+                }
+                // Do not sum first and scale later. Wrap thresholds are exact.
+                position += scale * value + kern
+            }
+            return position
+        }
     }
 
     func getAdvance(_ advance: inout Double, _ currentUnicode: UInt32, _ nextUnicode: UInt32) {
@@ -116,6 +187,10 @@ extension FontHandle {
     /// Owns one immutable HarfBuzz font. Each caller shapes with its own HarfBuzz buffer.
     @safe
     final class ShapingFont: @unchecked Sendable {
+        // A shaping font owns its face and variation axes for its entire life.
+        // Entries contain glyph numbers and metrics only, never layout or style.
+        let shortRuns = TextShaper.ShortRuns()
+
         @unsafe let ref: OpaquePointer
 
         init?(_ fontPath: URL, variationAxes: [FontVariationAxis]) {
@@ -136,32 +211,31 @@ extension FontHandle {
         }
     }
 
-    @safe
-    final class Glyph {
-        let ref: OpaquePointer
+    /// The native lookup allocates a wrapper that borrows geometry owned by
+    /// the font. Copy its immutable values before releasing that wrapper.
+    final class Glyph: Sendable {
+        let advance: Double
+        let glyphIndex: Int32
+        private let atlas: (Double, Double, Double, Double)
+        private let plane: (Double, Double, Double, Double)
 
         init(ref: OpaquePointer) {
-            unsafe self.ref = ref
-        }
-
-        deinit {
-            unsafe font_glyph_destroy(self.ref)
-        }
-
-        var advance: Double {
-            unsafe font_glyph_get_advance(self.ref)
-        }
-
-        var glyphIndex: Int32 {
-            unsafe Int32(font_glyph_get_index(self.ref))
+            defer { unsafe font_glyph_destroy(ref) }
+            advance = unsafe font_glyph_get_advance(ref)
+            glyphIndex = unsafe Int32(font_glyph_get_index(ref))
+            var left = 0.0, bottom = 0.0, right = 0.0, top = 0.0
+            unsafe font_glyph_get_quad_atlas_bounds(ref, &left, &bottom, &right, &top)
+            atlas = (left, bottom, right, top)
+            unsafe font_glyph_get_quad_plane_bounds(ref, &left, &bottom, &right, &top)
+            plane = (left, bottom, right, top)
         }
 
         func getQuadAtlasBounds(_ l: inout Double, _ b: inout Double, _ r: inout Double, _ t: inout Double) {
-            unsafe font_glyph_get_quad_atlas_bounds(self.ref, &l, &b, &r, &t)
+            (l, b, r, t) = atlas
         }
 
         func getQuadPlaneBounds(_ pl: inout Double, _ pb: inout Double, _ pr: inout Double, _ pt: inout Double) {
-            unsafe font_glyph_get_quad_plane_bounds(self.ref, &pl, &pb, &pr, &pt)
+            (pl, pb, pr, pt) = plane
         }
     }
 }

@@ -36,11 +36,22 @@ public struct ViewTuple<Content>: View {
 
     @MainActor
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        // swiftlint:disable:next syntactic_sugar
-        let outputs = Array<any View>.fromTuple(view.value.value)
-            .map {
-                Self.makeView($0, inputs: inputs.input)
+        let value = view.value.value
+        let mirror = Mirror(reflecting: value)
+        let children = mirror.children
+        // Only a real tuple has fixed independent elements. For a custom
+        // mirror, read every child before any of the views can mutate it.
+        guard mirror.displayStyle == .tuple, !(value is CustomReflectable) else {
+            let views = children.compactMap { $0.value as? any View }
+            return _ViewListOutputs(outputs: views.map { Self.makeView($0, inputs: inputs.input) })
+        }
+        var outputs: [_ViewOutputs] = []
+        outputs.reserveCapacity(children.underestimatedCount)
+        for child in children {
+            if let value = child.value as? any View {
+                outputs.append(Self.makeView(value, inputs: inputs.input))
             }
+        }
         return _ViewListOutputs(outputs: outputs)
     }
 
@@ -58,11 +69,5 @@ protocol AnyViewTuple {
 extension ViewTuple: AnyViewTuple {
     var firstElementType: Any.Type? {
         Mirror(reflecting: value).children.first.map { type(of: $0.value) }
-    }
-}
-
-extension Array {
-    static func fromTuple<Tuple>(_ tuple: Tuple) -> [Element] {
-        return Mirror(reflecting: tuple).children.compactMap { $0.value as? Element }
     }
 }

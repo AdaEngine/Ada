@@ -107,8 +107,13 @@ class UpdatablePropertyStorage {
             // `setNeedsLayout()` schedules `layoutSubviews` → `place()` before the next draw;
             // `setNeedsDisplay` alone only repaints with stale layout until something (e.g. resize) relayouts.
             if isStateUpdate {
-                node.markNeedsLayout()
-                containerView.setNeedsDisplay(in: node.visualAbsoluteFrame())
+                // A built-in stack reconciles its children and checks its measured
+                // size before returning. A clean result needs only the new paint.
+                if node.needsLayoutPass || animationController != nil
+                    || type(of: node) != LayoutViewContainerNode.self || node.requiresLayoutOnEveryUpdate {
+                    node.markNeedsLayout()
+                }
+                containerView.setNeedsDisplay(computingRect: node.visualAbsoluteFrame())
             } else {
                 containerView.setNeedsLayout()
             }

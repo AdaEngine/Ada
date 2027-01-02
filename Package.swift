@@ -1317,6 +1317,19 @@ targets += [
 
 // MARK: - Benchmarks
 
+if ProcessInfo.processInfo.environment["ADAENGINE_REALISTIC_UI"] == "1" {
+    products.append(.executable(name: "RealisticUI", targets: ["RealisticUI"]))
+    targets.append(.executableTarget(
+        name: "RealisticUI",
+        dependencies: [
+            "AdaApp", "AdaCorePipelines", "AdaECS", "AdaInput", "AdaRender", "AdaText",
+            "AdaUI", "AdaUtils", "Math"
+        ],
+        path: "Benchmarks/RealisticUI/Sources",
+        swiftSettings: swiftSettings
+    ))
+}
+
 if isECSBenchmarkEnabled {
     products.append(.executable(name: "AdaECSBenchmarks", targets: ["AdaECSBenchmarks"]))
     targets.append(.executableTarget(

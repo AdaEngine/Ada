@@ -1,6 +1,7 @@
 import AdaCorePipelines
 @testable import AdaPlatform
 import AdaText
+import AdaUtils
 @testable import AdaUI
 import Math
 import Testing
@@ -9,6 +10,45 @@ import Testing
 struct PreparedGlyphClippingTests {
     init() async throws {
         try Application.prepareForTest()
+    }
+
+    @Test
+    func placedColorsTrackStyleChangesForShapedAndUnshapedGlyphs() throws {
+        let tessellator = UITessellator()
+        let layout = TextLayoutManager()
+        var style = TextAttributeContainer()
+        style.font = .system(size: 18)
+        for shaping in [true, false] {
+            for color in [Color.red, .blue] {
+                style.foregroundColor = color
+                style.outlineColor = .yellow
+                style.outlineWidth = color == .red ? 2 : 1
+                layout.setTextContainer(TextContainer(
+                    text: AttributedText("Mi", attributes: style),
+                    textAlignment: .trailing,
+                    lineBreakMode: .byCharWrapping,
+                    lineSpacing: 0,
+                    allowsShaping: shaping
+                ))
+                layout.fitToSize(Size(width: 170, height: 64))
+                let glyph = try #require(layout.textLines.first?.first?.first)
+                var vertices: [GlyphVertexData] = []
+                var indices: [UInt32] = []
+                tessellator.appendGlyph(
+                    glyph, transform: .identity, textureIndex: 2, opacity: 0.6,
+                    vertices: &vertices, indices: &indices
+                )
+                let direct = tessellator.tessellateGlyph(glyph, transform: .identity, textureIndex: 2, opacity: 0.6)
+                #expect(vertices.count == 4)
+                #expect(indices.count == 6)
+                for vertex in vertices + direct {
+                    #expect(vertex.foregroundColor == color.opacity(0.6))
+                    #expect(vertex.outlineColor == Color.yellow.opacity(0.6))
+                    #expect(vertex.outlineWidth == style.outlineWidth)
+                    #expect(vertex.textureIndex == 2)
+                }
+            }
+        }
     }
 
     @Test

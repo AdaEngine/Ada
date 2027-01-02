@@ -1,7 +1,8 @@
 import AdaTextShaper
 import Foundation
+import Synchronization
 
-struct ShapedGlyph: Equatable {
+struct ShapedGlyph: Equatable, Sendable {
     let glyphIndex: Int32
     let cluster: Int
     let xAdvance: Double
@@ -11,6 +12,35 @@ struct ShapedGlyph: Equatable {
 }
 
 enum TextShaper {
+    /// Repeated labels and short styled runs often occur on different views.
+    /// Only ASCII with a known left-to-right direction enters this table.
+    /// Its String keys cannot alias a different UTF-8 cluster sequence.
+    final class ShortRuns: Sendable {
+        private let entries = Mutex<[String: [ShapedGlyph]]>([:])
+
+        func resolve(_ text: String, load: () -> [ShapedGlyph]) -> [ShapedGlyph] {
+            guard text.utf8.count <= 64 else {
+                return load()
+            }
+            if let value = entries.withLock({ $0[text] }) {
+                return value
+            }
+            // Native shaping uses an independent buffer per call. Do not
+            // serialize it or hold the lock while calling into HarfBuzz.
+            let glyphs = load()
+            guard !glyphs.isEmpty, glyphs.count <= 64 else {
+                return glyphs
+            }
+            entries.withLock { values in
+                if values.count >= 256 {
+                    values.removeAll(keepingCapacity: true)
+                }
+                values[text] = glyphs
+            }
+            return glyphs
+        }
+    }
+
     private enum Direction {
         case leftToRight
         case rightToLeft
@@ -32,6 +62,16 @@ enum TextShaper {
             let shapingFont = font.handle.preparedShapingFont()
         else {
             return []
+        }
+
+        // ASCII has no right-to-left strong characters. An explicit RTL
+        // paragraph still needs normal resolution for neutral punctuation.
+        if writingDirection != .rightToLeft, text.utf8.allSatisfy({ $0 < 128 }) {
+            return withExtendedLifetime(shapingFont) {
+                shapingFont.shortRuns.resolve(text) {
+                    unsafe shapeRun(text, font: shapingFont.ref, direction: .leftToRight, clusterOffset: 0)
+                }
+            }
         }
 
         let runs = directionalRuns(in: text, writingDirection: writingDirection)
