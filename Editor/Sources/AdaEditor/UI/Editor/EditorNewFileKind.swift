@@ -17,7 +17,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
     case vertexShader, fragmentShader, computeShader
     case spriteShaderGraph, pbrShaderGraph
     case dissolveShaderGraph, uvScrollShaderGraph
-    case particleEffect, spriteAnimation, atlas, tileSource, tileMap, plainText, localization, json, yaml
+    case particleEffect, spriteAnimation, atlas, tileSource, tileMap, canvas, plainText, localization, json, yaml
     case swift
 
     var group: EditorNewFileGroup {
@@ -37,6 +37,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .particleEffect, .spriteAnimation, .atlas,
             .tileSource,
             .tileMap,
+            .canvas,
             .plainText,
             .localization,
             .json,
@@ -66,6 +67,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .spriteAnimation: "Sprite Animation"
         case .tileSource: "Tile Source"
         case .tileMap: "Tile Map"
+        case .canvas: "Canvas"
         case .plainText: "Plain Text"
         case .localization: "Localization"
         case .json: "JSON"
@@ -94,6 +96,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .spriteAnimation: "Frame clips from a sprite sheet, with Aseprite import and a live preview"
         case .tileSource: "PNG sprite sheets with a visual tile editor"
         case .tileMap: "Paint cells on a map resource"
+        case .canvas: "A board for project notes and ideas"
         case .plainText: "Unformatted text"
         case .localization: "String table; place in a language .lproj folder"
         case .json: "Structured JSON data"
@@ -121,6 +124,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .spriteAnimation: "spriteanim"
         case .tileSource: "tileset"
         case .tileMap: "tilemap"
+        case .canvas: EditorCanvasDocument.fileExtension
         case .plainText: "txt"
         case .localization: "strings"
         case .json: "json"
@@ -149,6 +153,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .spriteAnimation: "\u{E02C}"
         case .tileSource: "\u{E8F1}"
         case .tileMap: "\u{E8F1}"
+        case .canvas: EditorProjectFileAppearance.canvas.symbol
         case .plainText: "\u{E873}"
         case .localization: "\u{E8E2}"
         case .json,
@@ -167,10 +172,9 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    @MainActor
     func matches(_ query: String) -> Bool {
-        let terms = query.lowercased().split(whereSeparator: \.isWhitespace)
-        let searchable = "\(group.rawValue) \(title) \(detail) \(fileExtension)".lowercased()
-        return terms.allSatisfy { searchable.contains($0) }
+        L10n.matches(query, keys: [group.rawValue, title, detail, fileExtension])
     }
 
     func initialContent(fileName: String) -> String {
@@ -223,6 +227,7 @@ enum EditorNewFileKind: String, CaseIterable, Hashable, Sendable {
         case .spriteAnimation: return "version: 1\nimage: \"\"\nfilter: nearest\nclips: []\n"
         case .tileSource: return "tileSize:\n  x: 16\n  y: 16\nsources: []\n"
         case .tileMap: return "atlasColors:\n- {red: 0.48, green: 0.25, blue: 0.21, alpha: 1}\n- {red: 0.38, green: 0.48, blue: 0.62, alpha: 1}\ncells: []\n"
+        case .canvas: return EditorCanvasDocument.emptyContents
         case .json: return "{}\n"
         case .yaml: return "{}\n"
         case .localization:

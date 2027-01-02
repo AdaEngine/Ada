@@ -49,6 +49,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioSceneLoading>
 - <doc:StudioSourceControl>
 - <doc:StudioWorkbenchPanels>
+- <doc:StudioProjectCanvas>
 - <doc:StudioDebugging>
 - <doc:StudioPlaytesting>
 - <doc:StudioGravityLanguageServer>

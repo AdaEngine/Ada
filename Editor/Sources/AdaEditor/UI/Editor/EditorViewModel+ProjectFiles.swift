@@ -98,7 +98,9 @@ extension EditorViewModel {
             let current = textFileContent(for: item)
             disk = current
             return current.errorMessage == nil && current.value == text.content && text.isReadOnly == item.isSymbolicLink
-        case .asset, .git:
+        case let .asset(asset):
+            return asset.kind == .canvas
+        case .git:
             return false
         }
     }
@@ -201,17 +203,19 @@ extension EditorViewModel {
         }
     }
 
-    func importAssets(from sourceURLs: [URL]) {
+    @discardableResult
+    func importAssets(from sourceURLs: [URL]) -> [URL] {
         guard let projectURL else {
             appendOutput("Asset import failed: no project is open.")
-            return
+            return []
         }
 
         let assetsURL = Self.assetsDirectoryURL(for: projectURL, fileManager: fileManager)
         guard !EditorProjectDependenciesTree.containsStorage(assetsURL, in: projectURL) else {
             appendOutput(L10n.tr("Read-only library source"))
-            return
+            return []
         }
+        var imported: [URL] = []
         do {
             try fileManager.createDirectory(at: assetsURL, withIntermediateDirectories: true)
             var shader: URL?
@@ -225,6 +229,7 @@ extension EditorViewModel {
                     destinationURL = uniqueAssetDestinationURL(for: sourceURL, in: assetsURL)
                     try fileManager.copyItem(at: sourceURL, to: destinationURL)
                 }
+                imported.append(destinationURL)
                 #if os(macOS) || os(Windows) || os(Linux)
                     if EditorShaderSession.accepts(destinationURL.lastPathComponent) { shader = destinationURL }
                 #endif
@@ -242,7 +247,12 @@ extension EditorViewModel {
         } catch {
             appendOutput("Asset import failed: \(error.localizedDescription)")
             workspaceStatus = .failed(error.localizedDescription)
+            if !imported.isEmpty {
+                refreshProjectFiles(logsRefresh: false)
+                refreshSourceControl()
+            }
         }
+        return imported
     }
 
     func uniqueAssetDestinationURL(for sourceURL: URL, in assetsURL: URL) -> URL {

@@ -11,9 +11,11 @@ import Observation
     @ObservationIgnored var select: (Set<String>) -> Void = { _ in }
     @ObservationIgnored var selectWire: (EditorNodeCanvasWire) -> Void = { _ in }
     @ObservationIgnored var move: ([String: Vector2]) -> Void = { _ in }
+    @ObservationIgnored var resize: (String, Size) -> Void = { _, _ in }
     @ObservationIgnored var begin: () -> Void = {}
     @ObservationIgnored var commit: () -> Void = {}
     @ObservationIgnored var cancel: () -> Void = {}
+    @ObservationIgnored var replacesExistingInput = true
     @ObservationIgnored var connect: (EditorNodeCanvasEndpoint, EditorNodeCanvasEndpoint) -> Void = { _, _ in }
     @ObservationIgnored var emptyDrop: (EditorNodeCanvasEndpoint, Vector2) -> Void = { _, _ in }
     @ObservationIgnored private var operation: Operation?
@@ -24,6 +26,7 @@ import Observation
     private enum Operation {
         case wire(EditorNodeCanvasEndpoint)
         case nodes([String: Vector2])
+        case resize(String, Size)
         case pan(Vector2)
         case marquee
         case selectedWire
@@ -42,9 +45,11 @@ import Observation
             origin = start
             if panning || state.panMode {
                 operation = .pan(state.pan)
+            } else if let item = geometry.hitResizeHandle(start, selection: selection), let size = item.cardSize {
+                operation = .resize(item.id, size)
             } else if let port = geometry.hitPort(start) {
                 select([])
-                let fixed = !port.isOutput ? (wires.first { $0.target == port }?.source ?? port) : port
+                let fixed = replacesExistingInput && !port.isOutput ? (wires.first { $0.target == port }?.source ?? port) : port
                 replacedInput = !port.isOutput && fixed != port ? port : nil
                 anchor = fixed
                 operation = .wire(fixed)
@@ -74,6 +79,15 @@ import Observation
                     didMove = true
                 }
                 move(positions.mapValues { $0 + delta })
+            }
+        case let .resize(id, size):
+            let delta = (point - origin) / geometry.zoom
+            if didMove || delta.squaredLength > 0 {
+                if !didMove {
+                    begin()
+                    didMove = true
+                }
+                resize(id, Size(width: size.width + delta.x, height: size.height + delta.y))
             }
         case .pan(let pan): state.setPan(pan + point - origin)
         case .marquee:

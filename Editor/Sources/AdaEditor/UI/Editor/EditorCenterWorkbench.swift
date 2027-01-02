@@ -565,6 +565,8 @@ extension EditorCenterWorkbench {
             switch document.kind {
             case .shaderGraph:
                 return EditorProjectFileAppearance.shaderGraph.symbol
+            case .canvas:
+                return EditorProjectFileAppearance.canvas.symbol
             case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .animationRig, .atlas,
                 .tileSource,
                 .tileMap:
@@ -602,6 +604,8 @@ extension EditorCenterWorkbench {
             switch document.kind {
             case .shaderGraph:
                 return EditorProjectFileAppearance.shaderGraph.color(in: theme.editorColors)
+            case .canvas:
+                return EditorProjectFileAppearance.canvas.color(in: theme.editorColors)
             case .particleEffect, .spriteAnimation, .animationLibrary, .animationModifiers, .animationRig, .atlas,
                 .tileSource,
                 .tileMap:
@@ -672,6 +676,60 @@ extension EditorCenterWorkbench {
         switch document.kind {
         case .animationLibrary, .animationModifiers, .animationRig:
             EditorAnimationLibraryAssetEditor(document: document, workbench: viewModel).id(document.id)
+        case .canvas:
+            let service = editor?.projectURL.map { EditorCanvasGenerationService(projectURL: $0) }
+            let agent = editor?.agent
+            let selector = agent?.currentSessionConfiguration.selectors.first { $0.category == .model }
+            EditorCanvasBoardView(
+                model: viewModel.canvasDocument(for: document),
+                projectItems: projectItems,
+                onImportAssets: editor.map { editor in { editor.importAssets(from: $0) } },
+                onOpenAsset: { path, url, kind in
+                    if kind != .video,
+                       let item = (editor?.projectSidebar.items ?? projectItems).first(where: { $0.relativePath == path }),
+                       let onOpenProjectItem {
+                        onOpenProjectItem(item)
+                    } else if kind == .video {
+                        _ = EditorPlatformFileActions.openInDefaultApplication(url)
+                    }
+                },
+                author: service.flatMap { service in
+                    agent.map { agent in
+                        { @MainActor @Sendable input in try await service.author(input, using: agent) }
+                    }
+                },
+                modelOptions: selector?.choices ?? [],
+                currentModelName: selector?.currentChoice?.name ?? "Codex",
+                modelIssue: agent.flatMap { agent in service?.modelIssue(using: agent) },
+                imageRoute: service.flatMap { service in
+                    agent.map { agent in { try await service.imageRoute(using: agent) } }
+                },
+                imageRun: service.flatMap { service in
+                    agent.map { agent in
+                        { @MainActor @Sendable input in try await service.generateImage(input, using: agent) }
+                    }
+                },
+                resourceRoot: editor?.projectAssetsURL,
+                onGeneratedAsset: { _ in editor?.refreshProjectFiles(logsRefresh: false) },
+                onPreviewScene: { yaml in
+                    guard let editor, let model = try? EditorSceneModel.decode(from: yaml) else {
+                        return
+                    }
+                    let preview = EditorSceneDocument(
+                        id: "canvas-draft:\(model.scene.id)",
+                        title: L10n.tr("Canvas Scene Draft"),
+                        relativePath: "Canvas Scene Draft.ascn",
+                        content: yaml,
+                        isReadOnly: true,
+                        sceneModel: model,
+                        isDirty: false,
+                        loadSummary: .init(entityCount: model.entities.count, warnings: [])
+                    )
+                    editor.workbench.open(.scene(preview))
+                    editor.selectWorkbenchDocument(id: preview.id)
+                }
+            )
+            .id(document.id)
         case .shaderGraph:
             EditorShaderGraphEditor(
                 model: viewModel.shaderGraphModel(for: document),

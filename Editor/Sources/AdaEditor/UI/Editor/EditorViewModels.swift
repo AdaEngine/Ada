@@ -232,6 +232,7 @@ enum EditorAssetPreviewKind: String, Equatable, Sendable {
     case animationModifiers
     case animationRig
     case shaderGraph
+    case canvas
     case spine2D
     case particleEffect
     case spriteAnimation
