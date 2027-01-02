@@ -188,6 +188,7 @@ public struct UIDrawData: Sendable {
     var geometryLeases: [UIGeometryBufferPool.Lease] = []
     var shapeGeometry: UIShapeGeometry?
     var quadGlyphGeometry: UIQuadGlyphGeometry?
+    var clippedRows: UIClippedRows?
 
     public init() {
         self.quadVertexBuffer = BufferData(label: "UI_QuadVertexBuffer", elements: [])
@@ -213,19 +214,10 @@ public struct UIDrawData: Sendable {
     }
 
     mutating func write(to device: any RenderDevice, using pool: UIGeometryBufferPool?, deferGeometry: Bool = false) {
-        if !deferGeometry, let pool {
-            Self.borrowBuffer(for: &quadVertexBuffer, from: pool, device: device, leases: &geometryLeases)
-            Self.borrowBuffer(for: &quadIndexBuffer, from: pool, device: device, leases: &geometryLeases)
-            Self.borrowBuffer(for: &glyphVertexBuffer, from: pool, device: device, leases: &geometryLeases)
-            Self.borrowBuffer(for: &glyphIndexBuffer, from: pool, device: device, leases: &geometryLeases)
-        }
         shapeGeometry = nil
         quadGlyphGeometry = nil
         if !deferGeometry {
-            self.quadVertexBuffer.write(to: device)
-            self.quadIndexBuffer.write(to: device)
-            self.glyphVertexBuffer.write(to: device)
-            self.glyphIndexBuffer.write(to: device)
+            uploadQuadAndGlyphBuffers(to: device, using: pool)
         }
         self.gradientVertexBuffer.write(to: device)
         self.gradientIndexBuffer.write(to: device)
@@ -240,6 +232,39 @@ public struct UIDrawData: Sendable {
         }
         self.glassVertexBuffer.write(to: device)
         self.glassIndexBuffer.write(to: device)
+    }
+
+    /// A large retained text slice outlives the upload window. Keep each
+    /// lease with the data, just as we do for the smaller packed pages.
+    mutating func uploadQuadAndGlyphBuffers(to device: any RenderDevice, using pool: UIGeometryBufferPool?) {
+        if let pool {
+            Self.borrowBuffer(for: &quadVertexBuffer, from: pool, device: device, leases: &geometryLeases)
+            Self.borrowBuffer(for: &quadIndexBuffer, from: pool, device: device, leases: &geometryLeases)
+            Self.borrowBuffer(for: &glyphVertexBuffer, from: pool, device: device, leases: &geometryLeases)
+            Self.borrowBuffer(for: &glyphIndexBuffer, from: pool, device: device, leases: &geometryLeases)
+        }
+        quadVertexBuffer.write(to: device)
+        quadIndexBuffer.write(to: device)
+        glyphVertexBuffer.write(to: device)
+        glyphIndexBuffer.write(to: device)
+    }
+
+    /// The caller holds a copy of the previous draw. Its index and glyph
+    /// leases remain shared, but its old quad vertices belong to that draw.
+    mutating func replaceQuadVertices(
+        _ vertices: BufferData<QuadVertexData>,
+        device: any RenderDevice,
+        pool: UIGeometryBufferPool?
+    ) {
+        if let old = quadVertexBuffer.buffer {
+            geometryLeases.removeAll { $0.buffer === old }
+        }
+        quadVertexBuffer = vertices
+        quadVertexBuffer.buffer = nil
+        if let pool {
+            Self.borrowBuffer(for: &quadVertexBuffer, from: pool, device: device, leases: &geometryLeases)
+        }
+        quadVertexBuffer.write(to: device)
     }
 
     private static func borrowBuffer<Element>(
@@ -259,6 +284,8 @@ public struct UIDrawData: Sendable {
     /// Clears all vertex, index, and texture data while keeping capacity.
     public mutating func clear() {
         shapeGeometry = nil
+        quadGlyphGeometry = nil
+        clippedRows = nil
         quadVertexBuffer.removeAll()
         quadIndexBuffer.removeAll()
         gradientVertexBuffer.removeAll()
@@ -334,12 +361,13 @@ public struct UIDrawPass: DrawPass {
         let clipScale = panel.map { Vector2($0.scaleFactor, $0.scaleFactor) }
             ?? (isOverlay ? .one : world.get(Camera.self, from: view.id).map(Self.clipScale(for:)) ?? .one)
 
-        switch resolveScissorDecision(
+        let parent = resolveScissorDecision(
             clipRect: uiDrawData.clipRect,
             renderBounds: renderBounds,
             viewportOrigin: viewportOrigin,
             clipScale: clipScale
-        ) {
+        )
+        switch parent {
         case .none:
             break
         case let .apply(scissorRect):
@@ -350,6 +378,26 @@ public struct UIDrawPass: DrawPass {
 
         renderEncoder.allowIndexedDrawGrouping(.ui)
         defer { renderEncoder.allowIndexedDrawGrouping(nil) }
+
+        if let rows = uiDrawData.clippedRows {
+            let unitProjection = item.texturePipelines != nil && clipScale == .one
+                && viewportOrigin == .zero && renderBounds != nil
+                && (panel.map { $0.scaleFactor == 1 } ?? usesDevicePixels(world, view, overlay: item.isWindowOverlay))
+            renderRows(
+                unitProjection ? rows.grouped : rows.original,
+                with: renderEncoder,
+                item: item,
+                parent: parent
+            ) { rect in
+                resolveScissorDecision(
+                    clipRect: rect,
+                    renderBounds: renderBounds,
+                    viewportOrigin: viewportOrigin,
+                    clipScale: clipScale
+                )
+            }
+            return
+        }
 
         // Note: The uniform buffer is already set by UIRenderNode with the
         // UI-specific orthographic projection (origin at top-left)
@@ -366,11 +414,7 @@ public struct UIDrawPass: DrawPass {
 
         // Render quads
         if !uiDrawData.quadIndexBuffer.isEmpty {
-            renderEncoder.setRenderPipelineState(item.renderPipeline.quadPipeline)
-            renderQuads(
-                renderEncoder: renderEncoder,
-                uiDrawData: uiDrawData
-            )
+            renderQuads(renderEncoder: renderEncoder, item: item)
         }
 
         if !uiDrawData.gradientIndexBuffer.isEmpty {
@@ -411,15 +455,58 @@ public struct UIDrawPass: DrawPass {
 
         // Render glyphs
         if !uiDrawData.glyphIndexBuffer.isEmpty {
-            renderEncoder.setRenderPipelineState(item.renderPipeline.textPipeline)
-            renderGlyphs(
-                renderEncoder: renderEncoder,
-                uiDrawData: uiDrawData
-            )
+            renderGlyphs(renderEncoder: renderEncoder, item: item)
         }
     }
 
     // MARK: - Private Render Methods
+
+    /// Only a 1:1 UI projection permits testing vertex bounds against pixel
+    /// scissors. Mirror UIRenderNode's scale choice and reject remapped views.
+    private func usesDevicePixels(_ world: World, _ view: Entity, overlay: Bool) -> Bool {
+        guard let target = world.get(RenderViewTarget.self, from: view.id),
+              let texture = overlay ? target.outputTexture : target.mainTexture else { return false }
+        if let camera = world.get(Camera.self, from: view.id) {
+            if overlay {
+                return camera.computedData.targetScaleFactor == 1
+            }
+            guard target.pixelPerfect == nil else {
+                return false
+            }
+            if camera.logicalViewport.rect.width > 0 {
+                return camera.logicalViewport.rect.size == camera.viewport.rect.size
+            }
+        }
+        return texture.scaleFactor == 1
+    }
+
+    private func renderRows(
+        _ slices: [UIClippedRows.Slice],
+        with encoder: RenderCommandEncoder,
+        item: UITransparentRenderItem,
+        parent: ScissorDecision,
+        labelScissor: (Rect) -> ScissorDecision
+    ) {
+        for (index, slice) in slices.enumerated() {
+            if index > 0, !slice.quads.isEmpty || !slice.lines.isEmpty, case let .apply(rect) = parent {
+                encoder.setScissorRect(rect)
+            }
+            if !slice.quads.isEmpty {
+                renderQuads(renderEncoder: encoder, item: item, range: slice.quads)
+            }
+            if !slice.lines.isEmpty {
+                encoder.setRenderPipelineState(item.renderPipeline.linePipeline)
+                renderLines(renderEncoder: encoder, uiDrawData: item.drawData, range: slice.lines)
+            }
+            guard !slice.glyphs.isEmpty else { continue }
+            switch labelScissor(slice.label) {
+            case .none: break
+            case let .apply(rect): encoder.setScissorRect(rect)
+            case .skipDraw: continue
+            }
+            renderGlyphs(renderEncoder: encoder, item: item, range: slice.glyphs)
+        }
+    }
 
     private func renderGlass(
         renderEncoder: RenderCommandEncoder,
@@ -466,51 +553,39 @@ public struct UIDrawPass: DrawPass {
         }
     }
 
-    private func renderQuads(
-        renderEncoder: RenderCommandEncoder,
-        uiDrawData: UIDrawData
-    ) {
+    private func renderQuads(renderEncoder: RenderCommandEncoder, item: UITransparentRenderItem, range: Range<Int>? = nil) {
         renderEncoder.pushDebugName("UI Quad Render")
         defer { renderEncoder.popDebugName() }
 
+        let uiDrawData = item.drawData
+        let draws = UITextureBatch(
+            pipeline: item.renderPipeline.quadPipeline,
+            indexed: item.texturePipelines?.quads,
+            textures: uiDrawData.textures,
+            batches: uiDrawData.quadBatches,
+            groupsImages: true
+        )
+        renderEncoder.setRenderPipelineState(draws.pipeline)
         let geometry = uiDrawData.quadGlyphGeometry
-        if let geometry {
+        // A recolored layer can override the vertices without rewriting the
+        // immutable page still used by its indices, glyphs and earlier frames.
+        if let geometry, uiDrawData.quadVertexBuffer.buffer == nil {
             renderEncoder.setVertexBuffer(geometry.storage, offset: geometry.quadVertices, slot: 0)
-            renderEncoder.setIndexBuffer(geometry.storage, indexFormat: .uInt32)
         } else {
             renderEncoder.setVertexBuffer(uiDrawData.quadVertexBuffer, offset: 0, slot: 0)
+        }
+        if let geometry {
+            renderEncoder.setIndexBuffer(geometry.storage, indexFormat: .uInt32)
+        } else {
             renderEncoder.setIndexBuffer(uiDrawData.quadIndexBuffer, indexFormat: .uInt32)
         }
 
-        for batch in uiDrawData.quadBatches {
-            guard uiDrawData.textures.indices.contains(batch.textureIndex) else {
-                continue
-            }
-
-            let texture = uiDrawData.textures[batch.textureIndex]
-            let resourceSet = RenderResourceSet(
-                bindings: [
-                    RenderResourceSet.Binding(
-                        binding: 0,
-                        shaderStages: .fragment,
-                        resource: .texture(texture)
-                    ),
-                    RenderResourceSet.Binding(
-                        binding: 1,
-                        shaderStages: .fragment,
-                        resource: .sampler(texture.sampler)
-                    ),
-                ]
-            )
-            renderEncoder.setResourceSet(resourceSet, index: 0)
-
-            let indexBufferOffset = (geometry?.quadIndices ?? 0) + batch.indexOffset * MemoryLayout<UInt32>.stride
-            renderEncoder.drawIndexed(
-                indexCount: batch.indexCount,
-                indexBufferOffset: indexBufferOffset,
-                instanceCount: 1
-            )
-        }
+        draws.draw(
+            with: renderEncoder,
+            count: uiDrawData.quadIndexBuffer.count,
+            byteOffset: geometry?.quadIndices ?? 0,
+            range: range
+        )
     }
 
     private func renderGradients(
@@ -657,7 +732,8 @@ public struct UIDrawPass: DrawPass {
 
     private func renderLines(
         renderEncoder: RenderCommandEncoder,
-        uiDrawData: UIDrawData
+        uiDrawData: UIDrawData,
+        range: Range<Int>? = nil
     ) {
         renderEncoder.pushDebugName("UI Line Render")
         defer { renderEncoder.popDebugName() }
@@ -672,19 +748,24 @@ public struct UIDrawPass: DrawPass {
 
         // Lines are rendered using line primitive type configured in the pipeline
         renderEncoder.drawIndexed(
-            indexCount: uiDrawData.lineIndexBuffer.count,
-            indexBufferOffset: uiDrawData.shapeGeometry?.lineIndices ?? 0,
+            indexCount: range?.count ?? uiDrawData.lineIndexBuffer.count,
+            indexBufferOffset: (uiDrawData.shapeGeometry?.lineIndices ?? 0) + (range?.lowerBound ?? 0) * MemoryLayout<UInt32>.stride,
             instanceCount: 1
         )
     }
 
-    private func renderGlyphs(
-        renderEncoder: RenderCommandEncoder,
-        uiDrawData: UIDrawData
-    ) {
+    private func renderGlyphs(renderEncoder: RenderCommandEncoder, item: UITransparentRenderItem, range: Range<Int>? = nil) {
         renderEncoder.pushDebugName("UI Glyph Render")
         defer { renderEncoder.popDebugName() }
 
+        let uiDrawData = item.drawData
+        let draws = UITextureBatch(
+            pipeline: item.renderPipeline.textPipeline,
+            indexed: item.texturePipelines?.glyphs,
+            textures: uiDrawData.fontAtlases,
+            batches: uiDrawData.glyphBatches
+        )
+        renderEncoder.setRenderPipelineState(draws.pipeline)
         let geometry = uiDrawData.quadGlyphGeometry
         if let geometry {
             renderEncoder.setVertexBuffer(geometry.storage, offset: geometry.glyphVertices, slot: 0)
@@ -694,35 +775,12 @@ public struct UIDrawPass: DrawPass {
             renderEncoder.setIndexBuffer(uiDrawData.glyphIndexBuffer, indexFormat: .uInt32)
         }
 
-        for batch in uiDrawData.glyphBatches {
-            guard uiDrawData.fontAtlases.indices.contains(batch.textureIndex) else {
-                continue
-            }
-
-            let texture = uiDrawData.fontAtlases[batch.textureIndex]
-            let resourceSet = RenderResourceSet(
-                bindings: [
-                    RenderResourceSet.Binding(
-                        binding: 0,
-                        shaderStages: .fragment,
-                        resource: .texture(texture)
-                    ),
-                    RenderResourceSet.Binding(
-                        binding: 1,
-                        shaderStages: .fragment,
-                        resource: .sampler(texture.sampler)
-                    ),
-                ]
-            )
-            renderEncoder.setResourceSet(resourceSet, index: 0)
-
-            let indexBufferOffset = (geometry?.glyphIndices ?? 0) + batch.indexOffset * MemoryLayout<UInt32>.stride
-            renderEncoder.drawIndexed(
-                indexCount: batch.indexCount,
-                indexBufferOffset: indexBufferOffset,
-                instanceCount: 1
-            )
-        }
+        draws.draw(
+            with: renderEncoder,
+            count: uiDrawData.glyphIndexBuffer.count,
+            byteOffset: geometry?.glyphIndices ?? 0,
+            range: range
+        )
     }
 
     private func resolveRenderBounds(world: World, view: Entity, windowOutput: Bool) -> Rect? {

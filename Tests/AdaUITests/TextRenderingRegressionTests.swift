@@ -35,14 +35,14 @@ struct TextRenderingRegressionTests {
         }
         context.draw(run)
         let before = context.commandQueue.snapshot()
-        #expect(before.commands.count <= 1)
+        #expect(before.entries.count == 1)
         #expect(!before.hasLayers)
         context.translateBy(x: 12, y: -3)
         layer.drawLayer(in: context)
         context.drawRect(.zero, color: .green)
         context.draw(run)
         let recording = context.commandQueue.snapshot()
-        #expect(recording.commands.count <= 3)
+        #expect(recording.entries.count == 4)
         let commands = context.getDrawCommands()
         try #require(commands.count == count * 3 + 4)
         guard case .beginLayer(_, _, true) = commands[count],
@@ -81,6 +81,8 @@ struct TextRenderingRegressionTests {
         context.draw(run)
         context.drawRect(.zero, color: .green)
 
+        let recordedCount = context.commandQueue.snapshot().entries.count
+        #expect(recordedCount == 3)
         let commands = context.getDrawCommands()
         try #require(commands.count == run.count + 2)
         guard case .drawQuad = commands.first, case .drawQuad = commands.last else {
@@ -93,10 +95,37 @@ struct TextRenderingRegressionTests {
                 return
             }
             #expect(glyph == expected)
+            #expect(glyph.attributes == expected.attributes)
+            #expect(glyph.sourceRange == expected.sourceRange)
             #expect(glyph.textureAtlas === expected.textureAtlas)
             #expect(transform == context.transform)
             #expect(opacity == context.opacity)
         }
+    }
+
+    @Test
+    func continuousResizeReusesRecentTextSizesAndExpiresOlderProposals() {
+        var environment = EnvironmentValues()
+        environment.font = .system(size: 13)
+        let inputs = _ViewInputs(parentNode: nil, environment: environment)
+        let node = TextViewNode(inputs: inputs, content: Text("Several words in the same paragraph"))
+        let oldProposal = ProposedViewSize(width: 112, height: 75)
+        let currentProposal = ProposedViewSize(width: 178, height: 75)
+        let first = node.sizeThatFits(.infinity)
+        let old = node.sizeThatFits(oldProposal)
+        for width in 113...149 {
+            _ = node.sizeThatFits(ProposedViewSize(width: Float(width), height: 75))
+        }
+        let current = node.sizeThatFits(currentProposal)
+        let revision = node.layoutManager.layoutRevision
+        #expect(node.sizeThatFits(currentProposal) == current)
+        #expect(node.layoutManager.layoutRevision == revision)
+        #expect(node.sizeThatFits(oldProposal) == old)
+        let refreshed = node.layoutManager.layoutRevision
+        #expect(refreshed > revision)
+        node.update(from: TextViewNode(inputs: inputs, content: Text("Hi")))
+        #expect(node.sizeThatFits(.infinity).width < first.width)
+        #expect(node.sizeThatFits(currentProposal).width < current.width)
     }
 
     @Test

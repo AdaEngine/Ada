@@ -31,6 +31,50 @@ final class ViewGraph {
     }
 }
 
+/// Only for built-ins whose direct stored properties cannot be state or
+/// environment wrappers. Child views still discover their own properties.
+private protocol NoDirectViewProperties {}
+
+extension ModifiedContent: NoDirectViewProperties {}
+extension _ModifiedContent: NoDirectViewProperties {}
+extension LazyVStack: NoDirectViewProperties {}
+extension HStack: NoDirectViewProperties {}
+extension VStack: NoDirectViewProperties {}
+extension ZStack: NoDirectViewProperties {}
+extension Canvas: NoDirectViewProperties {}
+extension Color: NoDirectViewProperties {}
+extension Text: NoDirectViewProperties {}
+extension Spacer: NoDirectViewProperties {}
+extension EmptyView: NoDirectViewProperties {}
+
+/// These wrappers expose their contained value directly. A view can itself
+/// be a property wrapper, in which case reflection must still discover its label.
+@MainActor
+private protocol DirectPropertyCheck {
+    var needsPropertyScan: Bool { get }
+}
+
+extension Optional: DirectPropertyCheck where Wrapped: View {
+    fileprivate var needsPropertyScan: Bool {
+        guard let value = self else {
+            return false
+        }
+        return value is PropertyStoragable
+    }
+}
+
+extension ViewTuple: DirectPropertyCheck {
+    fileprivate var needsPropertyScan: Bool {
+        value is PropertyStoragable || self is CustomReflectable
+    }
+}
+
+extension IDView: DirectPropertyCheck {
+    fileprivate var needsPropertyScan: Bool {
+        content is PropertyStoragable || id is PropertyStoragable || self is CustomReflectable
+    }
+}
+
 @MainActor
 public struct _ViewInputs {
     var layout: any Layout = VStackLayout()
@@ -52,54 +96,61 @@ public struct _ViewInputs {
         T._makeView(_ViewGraphNode(value: content), inputs: self).node
     }
 
-    /// Discover wrappers and allocate state only on the first binding in this view.
-    func resolveViewStorages<T: View>(in content: T) -> (inputs: Self, stateContainer: ViewStateContainer?) {
+    /// A new view owns its state. Create the container only at the first state
+    /// wrapper so a single traversal can discover and bind every property.
+    func resolveViewStorages<T>(in content: T) -> (Self, ViewStateContainer?) {
         var container: ViewStateContainer?
-        let inputs = resolveStorages(in: content) {
-            if let container {
-                return container
-            }
-            let created = ViewStateContainer()
-            container = created
-            return created
-        }
+        let inputs = resolveStorages(in: content, container: &container, createIfNeeded: true)
         return (inputs, container)
     }
 
-    /// Rebinding an existing node must use its original container. Styles can omit state.
+    /// Rebinding uses the mounted owner's container. Intermediate views that
+    /// have no owner may forward environment properties but cannot bind state.
     func resolveStorages<T>(in content: T, stateContainer: ViewStateContainer? = nil) -> Self {
-        resolveStorages(in: content) { stateContainer }
+        var container = stateContainer
+        return resolveStorages(in: content, container: &container, createIfNeeded: false)
     }
 
-    private func resolveStorages<T>(in content: T, getStateContainer: () -> ViewStateContainer?) -> Self {
-        var newSelf = self
+    private func resolveStorages<T>(
+        in content: T,
+        container: inout ViewStateContainer?,
+        createIfNeeded: Bool
+    ) -> Self {
+        if content is NoDirectViewProperties && !(content is CustomReflectable) {
+            return self
+        }
+        if let wrapper = content as? DirectPropertyCheck, !wrapper.needsPropertyScan {
+            return self
+        }
+        var inputs = self
         var stateOrdinal = 0
-
         for (label, property) in Mirror(reflecting: content).children {
-            guard let storagable = property as? PropertyStoragable else {
+            guard let wrapper = property as? PropertyStoragable else {
                 continue
             }
-
-            if let bindable = property as? ViewStateBindable {
-                guard let stateContainer = getStateContainer() else { continue }
+            if let bindable = wrapper as? ViewStateBindable {
+                if container == nil && createIfNeeded {
+                    container = ViewStateContainer()
+                }
+                guard let container else {
+                    continue
+                }
                 let key = ViewStatePropertyKey(
                     ordinal: stateOrdinal,
                     label: label ?? "",
                     valueType: bindable.stateValueType
                 )
                 stateOrdinal += 1
-
-                bindable.bind(to: stateContainer, key: key)
+                bindable.bind(to: container, key: key)
             }
-
-            let storage = storagable.storage
-            if let env = storage as? ViewContextStorage {
-                env.values = self.environment
+            let storage = wrapper.storage
+            if let context = storage as? ViewContextStorage {
+                context.values = environment
             }
             storage.propertyName = label ?? ""
-            newSelf.propertyStorages.append(storagable)
+            inputs.propertyStorages.append(wrapper)
         }
-        return newSelf
+        return inputs
     }
 
     /// Inflate all found storages to view node.

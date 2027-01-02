@@ -20,6 +20,44 @@ struct ViewIdentityTests {
     }
 
     @Test
+    func nestedIdentitiesKeepComponentBoundariesAndTypes() {
+        func leaf(_ parent: AnyHashable, _ child: AnyHashable) -> ViewNode {
+            let node = ViewNode(content: Color.blue)
+            node.prependStructuralIdentity(child)
+            node.prependStructuralIdentity(parent)
+            return node
+        }
+        let first = leaf("a|b", "c")
+        let second = leaf("a", "b|c")
+        let container = ViewContainerNode(content: EmptyView(), nodes: [first])
+        container.reconcileChildNodes(from: [leaf("a|b", "c")])
+        #expect(container.nodes.first === first)
+        container.reconcileChildNodes(from: [second])
+        #expect(container.nodes.first === second)
+        #expect(first.parent == nil)
+        #expect(second.parent === container)
+        #expect(leaf(1, "id").structuralIdentity != leaf("1", "id").structuralIdentity)
+    }
+
+    @Test
+    func updatingAPrefixBeforeReplacingTheMiddlePreservesTheSuffix() {
+        let start = ViewNode(content: Color.red)
+        let middle = ViewNode(content: Color.green)
+        let end = ViewNode(content: Color.blue)
+        let container = ViewContainerNode(content: EmptyView(), nodes: [start, middle, end])
+        let inserted = ViewNode(content: EmptyView())
+        let prefix = ViewNode(content: Color.blue)
+        prefix.accessibilityIdentifier = "changed"
+        container.reconcileChildNodes(from: [prefix, inserted, ViewNode(content: Color.green)])
+        #expect(container.nodes.count == 3)
+        #expect(container.nodes.first === start)
+        #expect(start.accessibilityIdentifier == "changed")
+        #expect(container.nodes.last === end)
+        #expect(inserted.parent === container)
+        #expect(middle.parent == nil)
+    }
+
+    @Test
     func changingExplicitIDThroughModifiersResetsState() throws {
         let selection = BindingBox("first")
         let recorder = IdentityRecorder()

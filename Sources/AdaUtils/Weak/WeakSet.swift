@@ -12,32 +12,30 @@ public struct WeakSet<T: AnyObject>: Sequence {
 
     var buffer: Set<WeakBox<T>>
 
+    /// False may include expired entries. True guarantees there is no work.
+    package var isKnownEmpty: Bool { buffer.isEmpty }
+
     public var count: Int {
         return self.buffer.count(where: { !$0.isEmpty })
     }
 
     @safe
     public final class WeakIterator: IteratorProtocol {
-        let buffer: [WeakBox<T>]
-        let currentIndex: UnsafeMutablePointer<Int>
+        private var entries: Set<WeakBox<T>>.Iterator
 
         init(buffer: Set<WeakBox<T>>) {
-            self.buffer = Array(buffer.filter { !$0.isEmpty })
-            unsafe self.currentIndex = UnsafeMutablePointer<Int>.allocate(capacity: 1)
-            unsafe self.currentIndex.pointee = -1
-        }
-
-        deinit {
-            unsafe self.currentIndex.deallocate()
+            // The set iterator keeps a copy-on-write membership snapshot.
+            // Check liveness at each step, including after an earlier yield.
+            entries = buffer.makeIterator()
         }
 
         public func next() -> Element? {
-            unsafe self.currentIndex.pointee += 1
-            if unsafe buffer.endIndex == self.currentIndex.pointee {
-                return nil
+            while let box = entries.next() {
+                if let value = box.value {
+                    return value
+                }
             }
-
-            return unsafe buffer[self.currentIndex.pointee].value
+            return nil
         }
     }
 
@@ -46,9 +44,10 @@ public struct WeakSet<T: AnyObject>: Sequence {
     }
 
     public mutating func insert(_ member: T) {
-        var buffer = self.buffer.filter { !$0.isEmpty }
+        if buffer.contains(where: { $0.isEmpty }) {
+            buffer = buffer.filter { !$0.isEmpty }
+        }
         buffer.insert(WeakBox(value: member))
-        self.buffer = buffer
     }
 
     mutating func remove(_ member: T) {
@@ -60,6 +59,6 @@ extension WeakSet: ExpressibleByArrayLiteral {
     public typealias ArrayLiteralElement = T
 
     public init(arrayLiteral elements: ArrayLiteralElement...) {
-        self.buffer = Set(elements.map { WeakBox(value: $0) })
+        self.buffer = elements.isEmpty ? [] : Set(elements.map { WeakBox(value: $0) })
     }
 }

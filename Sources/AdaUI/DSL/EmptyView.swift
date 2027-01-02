@@ -21,6 +21,8 @@ public struct EmptyView: View, ViewNodeBuilder {
 }
 
 final class EmptyViewNode: ViewNode {
+    override var requiresLayoutOnEveryUpdate: Bool { false }
+
     override func sizeThatFits(_: ProposedViewSize) -> Size {
         return .zero
     }

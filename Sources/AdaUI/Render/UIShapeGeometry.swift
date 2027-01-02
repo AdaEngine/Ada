@@ -132,22 +132,23 @@ struct UIQuadGlyphGeometry: Sendable {
             slices.removeAll(keepingCapacity: true)
         }
 
-        for index in indices {
-            let item = items[index]
+        func uploadSize(of item: borrowing UIDrawData) -> Int? {
             guard item.quadGlyphGeometry == nil, !item.quadIndexBuffer.isEmpty || !item.glyphIndexBuffer.isEmpty,
                 item.quadIndexBuffer.buffer == nil, item.glyphIndexBuffer.buffer == nil else {
-                continue
+                return nil
             }
-            let required = UIShapeGeometry.maximumBytes(item.quadVertexBuffer) + UIShapeGeometry.maximumBytes(item.quadIndexBuffer)
+            return UIShapeGeometry.maximumBytes(item.quadVertexBuffer) + UIShapeGeometry.maximumBytes(item.quadIndexBuffer)
                 + UIShapeGeometry.maximumBytes(item.glyphVertexBuffer) + UIShapeGeometry.maximumBytes(item.glyphIndexBuffer)
+        }
+
+        for index in indices {
+            guard let required = uploadSize(of: items[index]) else { continue }
             if required > pageSize {
-                items[index].quadVertexBuffer.write(to: device)
-                items[index].quadIndexBuffer.write(to: device)
-                items[index].glyphVertexBuffer.write(to: device)
-                items[index].glyphIndexBuffer.write(to: device)
+                items[index].uploadQuadAndGlyphBuffers(to: device, using: pool)
                 continue
             }
             if required > pageSize - bytes.count { flushPage() }
+            let item = items[index]
             slices.append((index, Self(
                 quadVertices: UIShapeGeometry.append(item.quadVertexBuffer.elements, to: &bytes),
                 quadIndices: UIShapeGeometry.append(item.quadIndexBuffer.elements, to: &bytes),

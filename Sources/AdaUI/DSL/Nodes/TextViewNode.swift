@@ -22,17 +22,29 @@ final class TextViewNode: ViewNode {
     var drawnTextOffset: Point = .zero
     var selectableText: String { textContainer.text.text }
     var selectionLayout: TextLayoutManager { drawLayoutManager }
-    var layoutManager: TextLayoutManager
-    private var drawLayoutManager: TextLayoutManager
+    // Reconciliation can consume a newly built node's content without ever
+    // measuring or drawing the temporary node.
+    lazy var layoutManager = makeLayoutManager()
+    private lazy var drawLayoutManager = makeLayoutManager()
+    private var drawingMetrics: DrawingMetrics?
+
+    private struct DrawingMetrics {
+        let revision: UInt64
+        let offset: Point
+        let clipsToBounds: Bool
+        let hasDecorations: Bool
+    }
+
     private var textContainer: TextContainer {
         didSet {
-            guard self.textContainer != oldValue else {
+            guard !self.textContainer.hasSameLayoutContent(as: oldValue) else {
                 return
             }
 
             self.layoutManager.setTextContainer(self.textContainer)
             self.drawLayoutManager.setTextContainer(self.textContainer)
             self.sizeCache = [:]
+            self.primaryMeasurement = nil
             Self.recordLayoutMutationRequiringAncestorPass()
             self.markNeedsLayout()
             self.invalidateNearestLayer()
@@ -49,10 +61,6 @@ final class TextViewNode: ViewNode {
 
     init(inputs: _ViewInputs, content: Text) {
         self.textContainer = Self.makeTextContainer(content: content, environment: inputs.environment)
-        self.layoutManager = TextLayoutManager()
-        self.layoutManager.setTextContainer(self.textContainer)
-        self.drawLayoutManager = TextLayoutManager()
-        self.drawLayoutManager.setTextContainer(self.textContainer)
         self.textRenderer = inputs.environment.textRenderer ?? DefaultRichTextRenderer()
         self.selectionEnabled = content.storage.selectionEnabled
         self.selectionAction = content.storage.selectionAction
@@ -61,11 +69,21 @@ final class TextViewNode: ViewNode {
         self.applyResolvedEnvironmentSilently(inputs.environment)
     }
 
-    // A continuous resize can propose thousands of distinct widths to one text node.
-    private static let maximumCachedSizes = 16
+    private func makeLayoutManager() -> TextLayoutManager {
+        let manager = TextLayoutManager()
+        manager.setTextContainer(textContainer)
+        return manager
+    }
+
+    // Single-proposal labels need no dictionary. Bound extra proposals on
+    // continuously resized text to the same working set as layout containers.
+    private var primaryMeasurement: (proposal: ProposedViewSize, size: Size)?
     private var sizeCache: [ProposedViewSize: Size] = [:]
 
     override func sizeThatFits(_ proposal: ProposedViewSize) -> Size {
+        if let primaryMeasurement, primaryMeasurement.proposal == proposal {
+            return primaryMeasurement.size
+        }
         if let size = sizeCache[proposal] {
             return size
         }
@@ -74,11 +92,12 @@ final class TextViewNode: ViewNode {
             proposal: proposal,
             text: Text.Proxy(layoutManager: self.layoutManager)
         )
-
-        if sizeCache.count >= Self.maximumCachedSizes {
-            sizeCache = sizeCache.filter { $0.key == .unspecified || $0.key == .zero || $0.key == .infinity }
+        if primaryMeasurement == nil {
+            primaryMeasurement = (proposal, size)
+        } else {
+            if sizeCache.count >= 7 { sizeCache.removeAll(keepingCapacity: true) }
+            sizeCache[proposal] = size
         }
-        self.sizeCache[proposal] = size
         return size
     }
 
@@ -86,7 +105,7 @@ final class TextViewNode: ViewNode {
         var context = context
         context.environment = environment
         super.draw(with: context)
-        self.drawLayoutManager.fitToSize(self.frame.size)
+        self.drawLayoutManager.fitToSize(self.frame.size, reusingShapingFrom: layoutManager)
 
         let scale = max(environment.scaleFactor, 1)
         func snapToPixel(_ value: Float) -> Float {
@@ -98,11 +117,28 @@ final class TextViewNode: ViewNode {
             y: -snapToPixel(self.frame.origin.y)
         )
 
+        // The layout revision includes the fitted size and any changed text or attributes.
+        // Pixel snapping, selection and the inherited transform still apply on every draw.
+        let metrics = resolvedDrawingMetrics()
+        drawLayout(
+            in: &context,
+            offset: Point(x: snapToPixel(metrics.offset.x), y: snapToPixel(metrics.offset.y)),
+            metrics: metrics
+        )
+    }
+
+    private func resolvedDrawingMetrics() -> DrawingMetrics {
+        let revision = drawLayoutManager.layoutRevision
+        if let drawingMetrics, drawingMetrics.revision == revision {
+            return drawingMetrics
+        }
+
         // Preserve the layout manager's horizontal alignment and side bearings.
         // Optical centering is only appropriate for explicitly centered text.
         var horizontalOffset: Float = 0
         var verticalOffset: Float = 0
         var exceedsBounds = self.drawLayoutManager.boundingSize().height > self.frame.height
+        var hasDecorations = false
         if !self.drawLayoutManager.textLines.isEmpty {
             var minX: Float = .infinity
             var maxX: Float = -.infinity
@@ -111,8 +147,9 @@ final class TextViewNode: ViewNode {
 
             for line in self.drawLayoutManager.textLines {
                 for run in line {
-                    for glyph in run {
+                    for glyph in run.glyphs {
                         exceedsBounds = exceedsBounds || glyph.advanceX > self.frame.width
+                        hasDecorations = hasDecorations || glyph.appearance.hasDecorations
                         minX = min(minX, glyph.position.x)
                         maxX = max(maxX, glyph.position.z)
                         maxTopY = max(maxTopY, glyph.position.w)
@@ -134,19 +171,22 @@ final class TextViewNode: ViewNode {
             }
         }
 
-        self.drawLayout(
-            in: &context,
-            offset: Point(x: snapToPixel(horizontalOffset), y: snapToPixel(verticalOffset)),
-            clipsToBounds: exceedsBounds
+        let metrics = DrawingMetrics(
+            revision: revision,
+            offset: Point(x: horizontalOffset, y: verticalOffset),
+            clipsToBounds: exceedsBounds,
+            hasDecorations: hasDecorations
         )
+        self.drawingMetrics = metrics
+        return metrics
     }
 
-    private func drawLayout(in context: inout UIGraphicsContext, offset: Point, clipsToBounds: Bool) {
+    private func drawLayout(in context: inout UIGraphicsContext, offset: Point, metrics: DrawingMetrics) {
         // A proposal can be smaller than one glyph or one line. Keep drawing
         // within that constraint without treating atlas padding as overflow.
         let clipBounds = Rect(origin: .zero, size: self.frame.size)
-        let usesClipRect = clipsToBounds && context.pushTransformedClipRect(clipBounds)
-        let usesClipPath = clipsToBounds && !usesClipRect
+        let usesClipRect = metrics.clipsToBounds && context.pushTransformedClipRect(clipBounds)
+        let usesClipPath = metrics.clipsToBounds && !usesClipRect
         if usesClipPath {
             context.pushClipPath(RectangleShape().path(in: clipBounds))
         }
@@ -154,8 +194,14 @@ final class TextViewNode: ViewNode {
         self.drawnTextOffset = offset
         self.drawSelection(in: &context)
 
-        let layout = Text.Layout(lines: self.drawLayoutManager.textLines)
-        self.textRenderer.draw(layout: layout, in: &context)
+        if !metrics.hasDecorations && textRenderer is DefaultRichTextRenderer {
+            for line in drawLayoutManager.textLines {
+                context.draw(line)
+            }
+        } else {
+            let layout = Text.Layout(lines: drawLayoutManager.textLines)
+            textRenderer.draw(layout: layout, in: &context)
+        }
         if usesClipRect {
             context.popClipRect()
         } else if usesClipPath {
@@ -173,12 +219,13 @@ final class TextViewNode: ViewNode {
         // A renderer measures the text, so a different kind of renderer can change its size.
         if type(of: self.textRenderer) != type(of: textNode.textRenderer) || !(textNode.textRenderer is DefaultRichTextRenderer) {
             self.sizeCache = [:]
+            self.primaryMeasurement = nil
             self.markNeedsLayout()
         }
         self.textRenderer = textNode.textRenderer
         self.selectionEnabled = textNode.selectionEnabled
         self.selectionAction = textNode.selectionAction
-        if self.selectableText != textNode.selectableText {
+        if !self.selectableText.utf8.elementsEqual(textNode.selectableText.utf8) {
             dismissSelectionAction()
             self.selectionAnchor = nil
             self.selectionHead = nil
@@ -283,7 +330,9 @@ final class TextViewNode: ViewNode {
     }
 
     func performSelectionCommand(_ command: UITextEditingCommand) -> Bool {
-        guard selectionEnabled, selectionIsFocused else { return false }
+        guard selectionEnabled, selectionIsFocused else {
+            return false
+        }
         switch command {
         case .selectAll:
             selectionAnchor = selectableText.startIndex

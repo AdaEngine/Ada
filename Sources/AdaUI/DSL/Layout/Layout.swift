@@ -119,13 +119,13 @@ struct CustomLayoutContainer<T: Layout, Content: View>: View {
     let content: () -> Content
 
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
-        let content = view[\.content]
-        let layout = AnyLayout(view[\.layout].value)
-
-        var inputs = inputs
-        inputs.layout = layout
-        let node = ObservedLayoutViewContainerNode(layout: layout, content: content.value)
-        node.geometryInvalidation = view[\.invalidation].value
+        let container = view.value
+        let node = ObservedLayoutViewContainerNode(
+            layout: AnyLayout(container.layout),
+            content: container.content,
+            buildsImmediately: true
+        )
+        node.geometryInvalidation = container.invalidation
         node.updateEnvironment(inputs.environment)
         node.invalidateContent()
         return _ViewOutputs(node: node)

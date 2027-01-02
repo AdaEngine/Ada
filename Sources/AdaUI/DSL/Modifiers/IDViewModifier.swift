@@ -5,6 +5,9 @@
 //  Created by Vladislav Prusakov on 26.07.2024.
 //
 
+import AdaUtils
+import Math
+
 extension View {
     /// Binds a view’s identity to the given proxy value.
     public func id<H: Hashable>(_ identifier: H) -> some View {
@@ -15,6 +18,43 @@ extension View {
 final class IDViewNodeModifier: ViewModifierNode {
     var identifier: AnyHashable?
 
+    private struct RowMeasurement {
+        let proposal: ProposedViewSize
+        let size: Size
+        let environmentVersion: UInt64
+        let stamp: UInt64
+    }
+
+    private var rowMeasurement: RowMeasurement?
+
+    var hasCurrentRowMeasurement: Bool {
+        guard let cached = rowMeasurement else {
+            return false
+        }
+        return !needsLayoutPass && cached.stamp > layoutMutationStamp
+            && cached.environmentVersion == environment.version && cached.size == frame.size
+    }
+
+    /// Only requested by an opted-in stack for rows with an explicit height.
+    /// Always place the node so moves, animation and geometry readers still run.
+    func placeKnownRow(in origin: Point, anchor: AnchorPoint, proposal: ProposedViewSize) {
+        let size: Size
+        if hasCurrentRowMeasurement, let cached = rowMeasurement, cached.proposal == proposal {
+            size = cached.size
+        } else {
+            let stamp = ViewNode.nextMeasurementStamp()
+            size = sizeThatFits(proposal)
+            rowMeasurement = RowMeasurement(
+                proposal: proposal, size: size, environmentVersion: environment.version, stamp: stamp
+            )
+        }
+        place(in: origin, anchor: anchor, proposal: proposal, measuredSize: size)
+    }
+
+    func discardRowMeasurement() {
+        rowMeasurement = nil
+    }
+
     override func canUpdate(_ node: ViewNode) -> Bool {
         guard let other = node as? IDViewNodeModifier else {
             return false
@@ -23,6 +63,7 @@ final class IDViewNodeModifier: ViewModifierNode {
     }
 
     override func update(from newNode: ViewNode) {
+        rowMeasurement = nil
         guard let other = newNode as? IDViewNodeModifier else {
             super.update(from: newNode)
             return

@@ -10,12 +10,59 @@ import Math
 @MainActor
 final class LayoutMeasurementCache {
     private struct Key: Hashable {
+        // The layout can retain its subviews across an in-pass mutation.
+        let stamp: UInt64
         let nodeID: ObjectIdentifier
         let proposal: ProposedViewSize
+
+        func replacingProposal(_ proposal: ProposedViewSize) -> Self {
+            Self(stamp: stamp, nodeID: nodeID, proposal: proposal)
+        }
     }
 
-    private var sizes: [Key: Probe] = [:]
-    private var previous: [Key: Probe] = [:]
+    /// Most small layouts need only a few probes. Keep the current pass
+    /// and the preceding pass independent, including their overflow storage.
+    private struct Probes {
+        var first: (Key, Probe)?
+        var second: (Key, Probe)?
+        var third: (Key, Probe)?
+        var overflow: [Key: Probe] = [:]
+
+        var count: Int {
+            guard first != nil else { return 0 }
+            guard second != nil else { return 1 }
+            return third == nil ? 2 : 3 + overflow.count
+        }
+
+        subscript(_ key: Key) -> Probe? {
+            if let first, first.0 == key { return first.1 }
+            if let second, second.0 == key { return second.1 }
+            if let third, third.0 == key { return third.1 }
+            return overflow.isEmpty ? nil : overflow[key]
+        }
+
+        mutating func insert(_ probe: Probe, for key: Key) {
+            if first == nil {
+                first = (key, probe)
+            } else if second == nil {
+                second = (key, probe)
+            } else if third == nil {
+                third = (key, probe)
+            } else {
+                overflow[key] = probe
+            }
+        }
+
+        mutating func clear() {
+            first = nil
+            second = nil
+            third = nil
+            overflow.removeAll(keepingCapacity: true)
+        }
+    }
+
+    private var sizes = Probes()
+    private var previous = Probes()
     private let limit: Int
 
     private struct Probe {
@@ -31,28 +78,28 @@ final class LayoutMeasurementCache {
     // small tables trade places so dragging never accumulates old widths.
     func finishPlacement() {
         swap(&previous, &sizes)
-        sizes.removeAll(keepingCapacity: true)
+        sizes.clear()
     }
 
     func size(for node: ViewNode, proposal: ProposedViewSize) -> Size {
-        let key = Key(nodeID: node.id, proposal: proposal)
+        let key = Key(stamp: node.layoutMutationStamp, nodeID: node.id, proposal: proposal)
         if let probe = sizes[key] {
             return probe.size
         }
 
         // A parent may probe many widths without ever placing the subtree.
-        if limit > 0, sizes.count >= limit { sizes.removeAll(keepingCapacity: true) }
+        if limit > 0, sizes.count >= limit { sizes.clear() }
         if let size = compatibleCachedSize(for: key) {
-            sizes[key] = Probe(size: size, exact: false)
+            sizes.insert(Probe(size: size, exact: false), for: key)
             return size
         }
 
         if let probe = previous[key], probe.exact {
-            sizes[key] = probe
+            sizes.insert(probe, for: key)
             return probe.size
         }
         let size = node.sizeThatFits(proposal)
-        sizes[key] = Probe(size: size, exact: true)
+        sizes.insert(Probe(size: size, exact: true), for: key)
         return size
     }
 
@@ -60,12 +107,12 @@ final class LayoutMeasurementCache {
     // specified size in the pass that asked for that single-axis probe.
     private func compatibleCachedSize(for key: Key) -> Size? {
         if let width = key.proposal.width, let height = key.proposal.height {
-            let widthOnly = Key(nodeID: key.nodeID, proposal: ProposedViewSize(width: width))
+            let widthOnly = key.replacingProposal(ProposedViewSize(width: width))
             if let size = sizes[widthOnly]?.size, size.height == height {
                 return size
             }
 
-            let heightOnly = Key(nodeID: key.nodeID, proposal: ProposedViewSize(height: height))
+            let heightOnly = key.replacingProposal(ProposedViewSize(height: height))
             if let size = sizes[heightOnly]?.size, size.width == width {
                 return size
             }

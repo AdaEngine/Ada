@@ -86,7 +86,7 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
         let branchIdentity = view.value.branchIdentity
         var output: _ViewOutputs
-        switch view[\.storage].value {
+        switch view.value.storage {
         case let .trueContent(trueContent):
             output = TrueContent._makeView(_ViewGraphNode(value: trueContent), inputs: inputs)
         case let .falseContent(falseContent):
@@ -100,7 +100,7 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
         let branchIdentity = view.value.branchIdentity
         var outputs: _ViewListOutputs
-        switch view[\.storage].value {
+        switch view.value.storage {
         case let .trueContent(trueContent):
             outputs = TrueContent._makeListView(_ViewGraphNode(value: trueContent), inputs: inputs)
         case let .falseContent(falseContent):
@@ -113,19 +113,30 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
     }
 
     private var branchIdentity: AnyHashable {
+        let isTrue: Bool
         switch storage {
-        case .trueContent:
-            return "_ConditionalContent.true:\(ObjectIdentifier(TrueContent.self)):\(ObjectIdentifier(FalseContent.self))"
-        case .falseContent:
-            return "_ConditionalContent.false:\(ObjectIdentifier(TrueContent.self)):\(ObjectIdentifier(FalseContent.self))"
+        case .trueContent: isTrue = true
+        case .falseContent: isTrue = false
         }
+        // The specialized type already includes both alternatives.
+        return BranchIdentity(type: ObjectIdentifier(Self.self), isTrue: isTrue)
     }
+}
+
+private struct BranchIdentity: Hashable {
+    let type: ObjectIdentifier
+    let isTrue: Bool
+}
+
+private struct NestedIdentity: Hashable {
+    let outer: AnyHashable
+    let inner: AnyHashable
 }
 
 extension ViewNode {
     func prependStructuralIdentity(_ identity: AnyHashable) {
         if let structuralIdentity {
-            self.structuralIdentity = "\(identity)|\(structuralIdentity)"
+            self.structuralIdentity = NestedIdentity(outer: identity, inner: structuralIdentity)
         } else {
             self.structuralIdentity = identity
         }

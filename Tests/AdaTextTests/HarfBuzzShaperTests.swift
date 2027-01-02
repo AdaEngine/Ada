@@ -6,6 +6,38 @@ import Testing
 
 struct HarfBuzzShaperTests {
     @Test
+    func repeatedGlyphLookupsShareMetricsWithinTheOwningFont() async throws {
+        try Self.setupHeadlessRenderEngineIfNeeded()
+        let handle = FontResource.system(weight: .regular, emFontScale: 52).handle
+        let scalar = UnicodeScalar("A").value
+        let first = try #require(handle.getGlyph(for: scalar))
+        let index = first.glyphIndex
+        let indexed = try #require(handle.getGlyph(forGlyphIndex: index))
+        #expect(indexed.advance == first.advance)
+        #expect(handle.getGlyph(for: scalar) === first)
+        #expect(handle.getGlyph(forGlyphIndex: index) === indexed)
+        #expect(handle.getGlyph(for: UnicodeScalar("B").value) !== first)
+        #expect(handle.getGlyph(for: UInt32.max) == nil)
+        #expect(handle.getGlyph(forGlyphIndex: -1) == nil)
+        let expected = ObjectIdentifier(indexed)
+        let observed = await withTaskGroup(of: ObjectIdentifier?.self) { tasks in
+            for _ in 0..<12 {
+                tasks.addTask { handle.getGlyph(forGlyphIndex: index).map(ObjectIdentifier.init) }
+            }
+            var identifiers: [ObjectIdentifier?] = []
+            for await result in tasks { identifiers.append(result) }
+            return identifiers
+        }
+        #expect(observed.count == 12)
+        #expect(observed.allSatisfy { $0 == expected })
+        let alternate = FontResource.system(weight: .bold, emFontScale: 52).handle
+        if handle !== alternate {
+            let other = try #require(alternate.getGlyph(for: scalar))
+            #expect(other !== first)
+        }
+    }
+
+    @Test
     func fontHandleCanResolveGlyphByGlyphIndex() throws {
         try Self.setupHeadlessRenderEngineIfNeeded()
 
@@ -75,6 +107,56 @@ struct HarfBuzzShaperTests {
         let expected = TextShaper.shape("A", font: systemFont)
         try #require(!expected.isEmpty)
         #expect(TextShaper.shape("A", font: font) == expected)
+    }
+
+    @Test
+    func commonShortRunsShareShapingOnlyForTheSameFontAndDirection() throws {
+        try Self.setupHeadlessRenderEngineIfNeeded()
+        let font = FontResource.system(weight: .regular, emFontScale: 52)
+        let other = FontResource.system(weight: .bold, emFontScale: 52)
+        let name = "  office_42  "
+        let first = TextShaper.shape(name, font: font)
+        let next = TextShaper.shape(name, font: font, writingDirection: .leftToRight)
+        try #require(!first.isEmpty)
+        #expect(first == next)
+        #expect(sameGlyphs(first, next))
+        let rtl = TextShaper.shape(name, font: font, writingDirection: .rightToLeft)
+        #expect(rtl.first?.cluster != first.first?.cluster)
+        #expect(!sameGlyphs(first, TextShaper.shape(name, font: other)))
+
+        // These strings compare equal in Swift, but the next cluster starts
+        // at a different UTF-8 byte in each one.
+        let ascii = TextShaper.shape("K7", font: font)
+        let kelvin = TextShaper.shape("\u{212A}7", font: font)
+        #expect(ascii.last?.cluster == 1)
+        #expect(kelvin.last?.cluster == 3)
+        #expect(!sameGlyphs(ascii, kelvin))
+    }
+
+    @Test
+    func shortRunStorageIsBoundedWhileOlderResultsStayUsable() throws {
+        try Self.setupHeadlessRenderEngineIfNeeded()
+        let font = FontResource.system(weight: .regular, emFontScale: 52)
+        let long = String(repeating: "123 ", count: 100)
+        let paragraph = TextShaper.shape(long, font: font)
+        try #require(!paragraph.isEmpty)
+        #expect(!sameGlyphs(paragraph, TextShaper.shape(long, font: font)))
+        let first = TextShaper.shape("Before", font: font)
+        for index in 0..<600 {
+            _ = TextShaper.shape("id\(index)", font: font)
+        }
+        let fresh = TextShaper.shape("Before", font: font)
+        #expect(first == fresh)
+        #expect(!sameGlyphs(first, fresh))
+        #expect(sameGlyphs(fresh, TextShaper.shape("Before", font: font)))
+    }
+
+    private func sameGlyphs(_ lhs: [ShapedGlyph], _ rhs: [ShapedGlyph]) -> Bool {
+        lhs.withUnsafeBufferPointer { left in
+            rhs.withUnsafeBufferPointer { right in
+                unsafe left.baseAddress == right.baseAddress && left.count == right.count
+            }
+        }
     }
 
     @Test
