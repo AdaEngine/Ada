@@ -292,7 +292,8 @@ struct EditorInspectorRefreshTests {
         viewport.configure(sceneContent: try scene.encodedYAML(), onSelectionChanged: { inspector.selectEntity($0) }, onDocumentContentChanged: { _ in })
 
         let container = UIContainerView(rootView: EditorInspectorSidebar(viewModel: inspector))
-        container.frame = Rect(x: 0, y: 0, width: 360, height: 450)
+        let width: Float = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 220 : 360
+        container.frame = Rect(x: 0, y: 0, width: width, height: 450)
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
 
@@ -302,11 +303,17 @@ struct EditorInspectorRefreshTests {
                 _ = try container.uiScrollToNode(matching: selector)
                 container.update(1.0 / 60.0)
                 container.layoutIfNeeded()
+                let frame = try container.uiNode(matching: selector).absoluteFrame
+                #expect(frame.maxY <= container.bounds.maxY)
                 let context = UIGraphicsContext()
                 container.draw(with: context)
-                let expectedColor = axis == "Y"
-                    ? Color(red: 0.24, green: 0.60, blue: 0.31)
-                    : Color(red: 0.22, green: 0.43, blue: 0.82)
+                let expectedColor: Color
+                if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+                    let colors = EditorThemeColors.dark
+                    expectedColor = (axis == "Y" ? colors.controlPositive : colors.controlInfo).opacity(0.16)
+                } else {
+                    expectedColor = EditorNumericField.axisColor(axis, fallback: EditorThemeColors.dark.muted)
+                }
                 #expect(context.getDrawCommands().contains { command in
                     if case let .drawPath(_, _, .fill(color)) = command {
                         return color == expectedColor

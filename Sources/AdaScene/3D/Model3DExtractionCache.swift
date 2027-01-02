@@ -42,6 +42,11 @@ struct Model3DExtractionCache: Resource {
     private var materialRevisions: [RID: UInt64] = [:]
     private var materialSlots: [RID: [MaterialSlot]] = [:]
     private var canApplyTransformChanges = false
+    private var plainMeshes = false
+    private var settlingDenseTransforms = false
+    private var hadMotion = false
+    private var batchRevision: RID?
+    private var skinCount = 0
     private var usesMaterialSnapshots = false
     private var decalStorageRevision: RID?
     private var settlingTransforms: Set<Entity.ID> = []
@@ -86,11 +91,31 @@ struct Model3DExtractionCache: Resource {
         skinning.beginFrame(device: device)
         morphUniforms.beginFrame()
         materials.beginFrame()
-        if let sourceWorld, let changes, canApplyTransformChanges, !decalsChanged,
-            usesMaterialSnapshots == snapshotsMaterials,
-            let update = applyTransformChanges(changes, from: sourceWorld) {
+        let previousBatch = batchRevision
+        batchRevision = nil
+        if case .poses = changes, !decalsChanged, usesMaterialSnapshots == snapshotsMaterials,
+           applyPoses(query: query, skins: skins, bounds: &animatedBounds, skinning: &skinning, device: device) {
+            skinning.finishPackedWrites()
+            animatedBounds.finishFrame()
             sources.meshes = storage
-            if !update.changedMaterials { sources.transformChanges = update.indices }
+            return
+        }
+        skinCount = 0
+        if case .allTransforms = changes, !decalsChanged, usesMaterialSnapshots == snapshotsMaterials,
+           let indices = applyAllTransforms(query: query) {
+            sources.meshes = storage
+            publishTransforms(indices, previousBatch: previousBatch, into: &sources)
+            skinning.finishPackedWrites()
+            animatedBounds.finishFrame()
+            return
+        }
+        if let sourceWorld, case .rows(let rows) = changes, canApplyTransformChanges, !decalsChanged,
+            usesMaterialSnapshots == snapshotsMaterials,
+            let update = applyTransformChanges(rows, from: sourceWorld) {
+            sources.meshes = storage
+            if !update.changedMaterials {
+                publishTransforms(update.indices, previousBatch: previousBatch, into: &sources)
+            }
             skinning.finishPackedWrites()
             animatedBounds.finishFrame()
             return
@@ -117,9 +142,6 @@ struct Model3DExtractionCache: Resource {
         var hidden: Set<Entity.ID> = []
         visibility.batched().forEach { entity, value in if value == .hidden { hidden.insert(entity.id) } }
         var parents: [Entity.ID: Entity.ID] = [:]
-        if !hidden.isEmpty {
-            hierarchy.batched().forEach { entity, relationship in parents[entity.id] = relationship.parent }
-        }
         var roleComponents: [Entity.ID: PathTracingGeometry3D] = [:]
         pathTracingRoles?.batched().forEach { entity, role in roleComponents[entity.id] = role }
         // Whether an entity blocks light and whether it lights its neighbours; both come from the nearest opt-out.
@@ -127,7 +149,7 @@ struct Model3DExtractionCache: Resource {
         occluders?.batched().forEach { entity, value in
             occluderComponents[entity.id] = (value.isOccluder, value.contributesLight)
         }
-        if !roleComponents.isEmpty || !occluderComponents.isEmpty, parents.isEmpty {
+        if !hidden.isEmpty || !roleComponents.isEmpty || !occluderComponents.isEmpty {
             hierarchy.batched().forEach { entity, relationship in parents[entity.id] = relationship.parent }
         }
         var inheritedRoles = Model3DInheritedValues(roleComponents)
@@ -211,7 +233,8 @@ struct Model3DExtractionCache: Resource {
                 }
             }
             var morphBuffers: [UInt64: any UniformBuffer] = [:]
-            if mesh.hasMorphTargets, let weights = morphByEntity[entity.id] {
+            let morphWeights = mesh.hasMorphTargets ? morphByEntity[entity.id] : nil
+            if let weights = morphWeights {
                 var displacement: Float = 0
                 for (key, buffer) in morphUniforms.write(weights: weights, mesh: mesh, for: entity.id, device: device) {
                     morphBuffers[Mesh3DRenderSource.morphKey(model: key.model, part: key.part)] = buffer
@@ -233,7 +256,8 @@ struct Model3DExtractionCache: Resource {
                 materials: component.materials,
                 transform: matrix,
                 bounds: bounds.map { MeshVisibility3DMath.transformed($0, by: matrix) },
-                alternatives: mask == nil && allowsLOD && morphBuffers.isEmpty
+                // Keep the same topology across morph transitions, including the neutral pose.
+                alternatives: mask == nil && allowsLOD && morphWeights == nil
                     && (palette == nil || lod?.skeletonCompatible == true && bounds != nil) ? lod?.alternatives ?? [] : [],
                 thresholds: lod?.screenThresholds ?? [],
                 hysteresis: lod?.hysteresis ?? 0.15,
@@ -248,6 +272,7 @@ struct Model3DExtractionCache: Resource {
                 skinningOffset: skinning.packedOffset(for: entity.id)
             )
             source.decals = decalState?.draws ?? [:]
+            source.hasMorphWeights = morphWeights != nil
             source.pathTracing = pathTracing
             source.occludes = occluding
             source.contributesLight = contributing
@@ -312,13 +337,6 @@ struct Model3DExtractionCache: Resource {
             let index = entries[key]?.index ?? storage.count
             let previousTransform = index < storage.count ? storage[index].transform : matrix
             let oldInstances = index < storage.count ? storage[index].instances : nil
-            var previousByID: [UInt64: Transform3D] = [:]
-            for instance in oldInstances ?? [] { previousByID[instance.id] = instance.transform }
-            let previousInstances = component.instances.map { instance -> Mesh3DInstance in
-                var previous = instance
-                previous.transform = previousByID[instance.id] ?? instance.transform
-                return previous
-            }
             var source = Mesh3DRenderSource(
                 entity: entity.id,
                 drawPass: drawPass,
@@ -337,7 +355,7 @@ struct Model3DExtractionCache: Resource {
                 previousTransform: previousTransform
             )
             source.instances = component.instances
-            source.previousInstances = previousInstances
+            source.previousInstances = Self.history(for: component.instances, previous: oldInstances)
             source.pathTracing = pathTracing
             source.occludes = occluding
             source.contributesLight = contributing
@@ -399,32 +417,72 @@ struct Model3DExtractionCache: Resource {
         if snapshotsMaterials { Self.useRenderSnapshots(in: &storage) }
         usesMaterialSnapshots = snapshotsMaterials
         settlingTransforms = Set(storage.lazy.filter { $0.transform != $0.previousTransform }.map(\.entity))
+        settlingDenseTransforms = false
         materialRevisions.removeAll(keepingCapacity: true)
-        materialSlots.removeAll(keepingCapacity: true)
         for (id, material) in uniqueMaterials {
             if let pbr = material as? PBRMaterial, type(of: pbr) == PBRMaterial.self, pbr.graphMaterial == nil {
                 materialRevisions[id] = pbr.stateRevision
             }
         }
+        let simpleGeometry = storage.count == meshCount && lodByEntity.isEmpty && masks.isEmpty
+            && morphByEntity.isEmpty && hidden.isEmpty && !roles && materialRevisions.count == uniqueMaterials.count
+            && !storage.contains(where: { $0.instances != nil || !$0.decals.isEmpty || $0.mesh.hasMorphTargets })
+        if hasSkins, simpleGeometry {
+            skinCount = entries.values.reduce(into: 0) { if !$1.isStatic { $0 += 1 } }
+        }
         canApplyTransformChanges =
             masks.isEmpty && !hasSkins && morphByEntity.isEmpty
             && hidden.isEmpty && !roles && materialRevisions.count == uniqueMaterials.count
             && !entries.values.contains(where: \.settlesInstances)
-        if canApplyTransformChanges, snapshotsMaterials {
-            for (index, source) in storage.enumerated() {
-                for (slot, material) in source.materials.enumerated() {
-                    let id = (material as? PBRMaterial)?.snapshotSource?.rid ?? material.rid
-                    materialSlots[id, default: []].append(MaterialSlot(source: index, slot: slot))
-                }
-            }
-        }
+        plainMeshes = canApplyTransformChanges && simpleGeometry
+        indexSnapshotMaterials()
         publish(into: &sources, roles: roles)
         animatedBounds.finishFrame()
     }
 
+    private mutating func indexSnapshotMaterials() {
+        materialSlots.removeAll(keepingCapacity: true)
+        guard canApplyTransformChanges, usesMaterialSnapshots else {
+            return
+        }
+        for (index, source) in storage.enumerated() {
+            for (slot, material) in source.materials.enumerated() {
+                let id = (material as? PBRMaterial)?.snapshotSource?.rid ?? material.rid
+                materialSlots[id, default: []].append(MaterialSlot(source: index, slot: slot))
+            }
+        }
+    }
+
+    // Motion uses the previous pose but the current tint. Sorted, aligned IDs prove
+    // uniqueness without a hash table, so a transform-only update can share storage.
+    private static func history(for current: [Mesh3DInstance], previous: [Mesh3DInstance]?) -> [Mesh3DInstance] {
+        guard let previous else {
+            return current
+        }
+        if previous.count == current.count && current.indices.allSatisfy({ index in
+            current[index].id == previous[index].id && current[index].color == previous[index].color
+                && (index == 0 || current[index - 1].id < current[index].id)
+        }) {
+            return previous
+        }
+        var previousByID = [UInt64: Transform3D](minimumCapacity: previous.count)
+        for instance in previous { previousByID[instance.id] = instance.transform }
+        return current.map { instance in
+            var result = instance
+            result.transform = previousByID[instance.id] ?? instance.transform
+            return result
+        }
+    }
+
+    private enum Changes {
+        case poses
+        case allTransforms
+        case rows([ComponentChangeJournal.Change])
+    }
+
     /// Ordinary retained geometry uses the stream to read only changed transforms.
     /// The full extractor still owns structural changes and specialized geometry.
-    private mutating func synchronizeSourceWorld(_ sourceWorld: World?) -> [ComponentChangeJournal.Change]? {
+    private mutating func synchronizeSourceWorld(_ sourceWorld: World?) -> Changes? {
         if worldID != sourceWorld?.id {
             entries.removeAll(keepingCapacity: true)
             storage.removeAll(keepingCapacity: true)
@@ -435,17 +493,47 @@ struct Model3DExtractionCache: Resource {
             cursor = nil
             canApplyTransformChanges = false
         }
-        var changes: [ComponentChangeJournal.Change]?
-        if let sourceWorld {
-            if let cursor {
-                let batch = sourceWorld.componentChanges.read(after: cursor)
-                changes = batch.changes
-                self.cursor = batch.cursor
-            } else {
-                cursor = sourceWorld.componentChanges.observe(Self.observedComponents)
-            }
+        guard let sourceWorld else {
+            return nil
         }
-        return changes
+        let journal = sourceWorld.componentChanges
+        guard let cursor else {
+            self.cursor = journal.observe(Self.observedComponents)
+            return nil
+        }
+        if skinCount > 0 {
+            // applyPoses reads every current transform and palette. A list of all
+            // the individual bone writes would duplicate work and can overflow.
+            let batch = journal.changedComponents(after: cursor)
+            self.cursor = batch.cursor
+            guard let types = batch.components,
+                  types.allSatisfy({ $0 == GlobalTransform.identifier || $0 == SkinnedMesh3DComponent.identifier }) else {
+                return nil
+            }
+            return .poses
+        }
+        if plainMeshes {
+            let batch = journal.changedComponents(after: cursor)
+            self.cursor = batch.cursor
+            guard let types = batch.components, types.allSatisfy({ $0 == GlobalTransform.identifier }) else {
+                return nil
+            }
+            if settlingDenseTransforms || batch.cursor &- cursor > UInt64(denseThreshold) {
+                return .allTransforms
+            }
+            if types.isEmpty {
+                return .rows([])
+            }
+            // Even a small fraction of a very large scene can exceed the ring.
+            let rows = journal.read(after: cursor)
+            guard rows.cursor == batch.cursor else {
+                return nil
+            }
+            return rows.changes.map(Changes.rows) ?? .allTransforms
+        }
+        let batch = journal.read(after: cursor)
+        self.cursor = batch.cursor
+        return batch.changes.map(Changes.rows)
     }
 
     private func prepareSkinning(
@@ -475,7 +563,9 @@ struct Model3DExtractionCache: Resource {
             let lod = lodByEntity[entity.id]
             let meshes = lod?.skeletonCompatible == true ? [mesh] + (lod?.alternatives ?? []) : [mesh]
             posedBounds[entity.id] = bounds.bounds(meshes: meshes, matrices: skin.matrices, revision: revision)
-            guard mesh.hasMorphTargets, morphByEntity[entity.id] != nil else {
+            guard mesh.hasMorphTargets, let weights = morphByEntity[entity.id],
+                weights.contains(where: { $0.isFinite && $0 != 0 })
+            else {
                 return
             }
             var largest: Float = 1
@@ -484,6 +574,143 @@ struct Model3DExtractionCache: Resource {
         }
         skinning.finishPackedWrites()
         return (posedBounds, skinScale, hasSkins)
+    }
+
+    /// Keep mesh, material snapshots and membership when only skin palettes and global
+    /// transforms can have changed. Membership and component types were checked under the journal lock.
+    private mutating func applyPoses(
+        query: Query<Entity, Mesh3DComponent, GlobalTransform>,
+        skins: Query<Entity, SkinnedMesh3DComponent>,
+        bounds: inout AnimatedBounds3D,
+        skinning: inout Skinning3DUniforms,
+        device: RenderDevice
+    ) -> Bool {
+        guard materialsUnchanged else {
+            return false
+        }
+
+        // Check the skin set before uploading anything. A component may sit on a non-mesh
+        // entity, or have been replaced by an incompatible palette in the same tick.
+        var poses: [(Int, SkinnedMesh3DComponent)] = []
+        poses.reserveCapacity(skinCount)
+        var valid = true
+        skins.batched().readByID(SkinnedMesh3DComponent.self) { id, pose in
+            guard let entry = entries[Key(entity: id, instanced: false)], !entry.isStatic,
+                  !pose.matrices.isEmpty, pose.matrices.count <= Skinning3DUniforms.maximumJoints else {
+                valid = false
+                return
+            }
+            poses.append((entry.index, pose))
+        }
+        guard valid, poses.count == skinCount else {
+            return false
+        }
+
+        query.batched().readByID(requiring: Mesh3DComponent.self, GlobalTransform.self) { id, transform in
+            guard let entry = entries[Key(entity: id, instanced: false)] else {
+                return
+            }
+            let index = entry.index
+            let previous = storage[index].transform
+            storage[index].previousTransform = previous
+            storage[index].transform = transform.matrix
+            if entry.isStatic, previous != transform.matrix {
+                storage[index].bounds = entry.localBounds.map { MeshVisibility3DMath.transformed($0, by: transform.matrix) }
+            }
+        }
+        for (index, pose) in poses {
+            let id = storage[index].entity
+            let revision = SkinningPoseRevision(id: pose.paletteID, generation: pose.poseGeneration)
+            storage[index].skinningBuffer = skinning.writePacked(pose.matrices, for: id, device: device, revision: revision)
+            storage[index].skinningOffset = skinning.packedOffset(for: id)
+            let local = bounds.bounds(mesh: storage[index].mesh, matrices: pose.matrices, revision: revision)
+            let matrix = storage[index].transform
+            storage[index].bounds = local.map { MeshVisibility3DMath.transformed($0, by: matrix) }
+        }
+        sourceVisitCount &+= storage.count
+        return true
+    }
+
+    private mutating func publishTransforms(
+        _ indices: [Int], previousBatch: RID?, into sources: inout ExtractedMesh3DSources
+    ) {
+        sources.transformChanges = indices
+        guard plainMeshes else {
+            return
+        }
+        // A camera can skip the entire motion, including the frame that settles
+        // previous matrices. Never carry a static token across that interval.
+        let moving = !indices.isEmpty
+        batchRevision = moving == hadMotion ? (previousBatch ?? RID()) : RID()
+        hadMotion = moving
+        sources.batchRevision = batchRevision
+    }
+
+    // At low density, fetching a few rows by ID avoids reading the whole column.
+    private var denseThreshold: Int { max(128, storage.count / 8) }
+
+    private var materialsUnchanged: Bool {
+        for (id, material) in uniqueMaterials {
+            guard let pbr = material as? PBRMaterial, pbr.graphMaterial == nil,
+                  materialRevisions[id] == pbr.stateRevision else { return false }
+        }
+        return true
+    }
+
+    /// The bounded journal can wrap before extraction. Its component summary still
+    /// proves membership and geometry are unchanged, so read just the transform column.
+    private mutating func applyAllTransforms(
+        query: Query<Entity, Mesh3DComponent, GlobalTransform>
+    ) -> [Int]? {
+        guard materialsUnchanged else {
+            return nil
+        }
+        // Validate the entire mapping before touching motion history. An unrelated
+        // archetype move can reorder a query without changing the array's source IDs.
+        var matrices: [Transform3D] = []
+        matrices.reserveCapacity(storage.count)
+        var remap: [Int] = []
+        query.batched().readByID(requiring: Mesh3DComponent.self, GlobalTransform.self) { id, transform in
+            let row = matrices.count
+            if row >= storage.count || storage[row].entity != id {
+                guard let entry = entries[Key(entity: id, instanced: false)] else {
+                    return
+                }
+                if remap.isEmpty { remap = Array(storage.indices) }
+                remap[entry.index] = row
+            }
+            matrices.append(transform.matrix)
+        }
+        guard matrices.count == storage.count else {
+            return nil
+        }
+        sourceVisitCount &+= storage.count
+        settlingTransforms.removeAll(keepingCapacity: true)
+        var changed: [Int] = []
+        changed.reserveCapacity(storage.count)
+        var moved = 0
+        for index in storage.indices {
+            let matrix = matrices[remap.isEmpty ? index : remap[index]]
+            let previous = storage[index].transform
+            if previous != matrix {
+                storage[index].previousTransform = previous
+                storage[index].transform = matrix
+                storage[index].bounds = MeshVisibility3DMath.transformed(storage[index].mesh.bounds, by: matrix)
+                moved += 1
+            } else if storage[index].previousTransform != matrix {
+                storage[index].previousTransform = matrix
+            } else {
+                continue
+            }
+            changed.append(index)
+        }
+        settlingDenseTransforms = moved > denseThreshold
+        if !settlingDenseTransforms, moved > 0 {
+            for index in changed where storage[index].previousTransform != storage[index].transform {
+                settlingTransforms.insert(storage[index].entity)
+            }
+        }
+        return changed
     }
 
     private mutating func applyTransformChanges(

@@ -9,7 +9,12 @@ extension UICatalog {
 
     private init(builtinViews: [UINativeViewDescriptor], builtinModifiers: [UINativeModifierDescriptor]) {
         views = Dictionary(uniqueKeysWithValues: builtinViews.map { ($0.signature.id, $0) })
-        modifiers = Dictionary(uniqueKeysWithValues: builtinModifiers.map { ($0.signature.id, $0) })
+        modifiers = Dictionary(uniqueKeysWithValues: builtinModifiers.map { descriptor in
+            var builtin = descriptor
+            let id = builtin.signature.id
+            builtin.isBuiltinGeometry = id == "frame" || id == "offset"
+            return (id, builtin)
+        })
     }
 
     static func number(_ name: String, _ value: Double? = nil) -> UIParameter {

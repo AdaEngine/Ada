@@ -36,9 +36,11 @@ private struct EditorAgentMessageRowLayout: Layout {
 }
 
 struct EditorAgentEventCard: View {
+    @Environment(\.userInterfaceIdiom) private var idiom
     let event: EditorAgentEvent
     let viewModel: EditorAgentViewModel?
     var a2uiPresentation: EditorAgentA2UIPresentation?
+    var workflowPresentation: EditorAgentWorkflowPresentation?
     var compactMessages = false
 
     @Environment(\.theme) private var theme
@@ -53,6 +55,14 @@ struct EditorAgentEventCard: View {
     }
 
     var body: some View {
+        if let record = event.workflow {
+            EditorAgentWorkflowCard(record: record, presentation: workflowPresentation)
+        } else {
+            messageRow
+        }
+    }
+
+    private var messageRow: some View {
         EditorAgentMessageRowLayout(isUser: isUser && !isCompactUser) {
             if isCompactUser {
                 cardContent.accessibilityIdentifier("AdaEditor.Agent.UserMessage.\(event.id)")
@@ -71,13 +81,13 @@ struct EditorAgentEventCard: View {
                     HStack(spacing: 5) {
                         Text(isExpanded ? "\u{E5CF}" : "\u{E5CC}")
                             .font(AdaEditorMaterialSymbolFont.font(size: 15))
-                        Text(event.message == nil ? eventTitle : "Thinking")
-                            .font(.system(size: 10, weight: .semibold))
+                        Text(event.message == nil ? eventTitle : L10n.text("Thinking"))
+                            .font(.system(size: idiom == .phone ? 13 : 10, weight: .semibold))
                             .lineLimit(1)
                         Spacer()
                     }
                     .foregroundColor(eventColor)
-                    .frame(height: 24)
+                    .frame(height: idiom == .phone ? 44 : 24)
                 }
                 .buttonStyle(DefaultButtonStyle())
                 .accessibilityIdentifier("AdaEditor.Agent.ToggleEvent.\(event.id)")
@@ -203,7 +213,7 @@ struct EditorAgentEventCard: View {
                     .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
                 Spacer()
-                Text(toolStatusTitle(toolCall.status))
+                Text(L10n.tr(toolStatusTitle(toolCall.status)))
                     .font(.system(size: 9))
                     .foregroundColor(toolStatusColor(toolCall.status))
             }
@@ -262,13 +272,13 @@ struct EditorAgentEventCard: View {
     private func permissionView(_ permission: EditorAgentPermissionRequest) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Text(permission.state == .pending ? "APPROVAL REQUIRED" : "APPROVAL")
-                    .font(.system(size: 9))
+                Text(permission.state == .pending ? L10n.text("Approval required") : L10n.text("Approval"))
+                    .font(.system(size: idiom == .phone ? 12 : 9))
                     .foregroundColor(permission.state == .pending ? theme.editorColors.purple : theme.editorColors.muted)
                 Spacer()
                 if permission.state != .pending {
-                    Text(permission.state == .selected ? "Resolved" : L10n.text("Cancelled"))
-                        .font(.system(size: 9))
+                    Text(permission.state == .selected ? L10n.text("Resolved") : L10n.text("Cancelled"))
+                        .font(.system(size: idiom == .phone ? 12 : 9))
                         .foregroundColor(theme.editorColors.muted)
                 }
             }
@@ -315,7 +325,10 @@ struct EditorAgentEventCard: View {
     }
 
     private var eventTitle: String {
-        event.title ?? event.message?.role.rawValue.uppercased() ?? event.kind.rawValue
+        if let title = event.title ?? event.toolCall?.title {
+            return L10n.tr(title)
+        }
+        return event.message?.role.rawValue.uppercased() ?? event.kind.rawValue
     }
 
     private var eventColor: Color {
@@ -327,6 +340,7 @@ struct EditorAgentEventCard: View {
             .permission:
             theme.editorColors.blue
         case .message,
+            .workflow,
             .runStatus:
             theme.editorColors.muted
         }

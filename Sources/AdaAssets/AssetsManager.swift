@@ -83,10 +83,6 @@ public struct AssetsManager: Resource {
 
     private static let scopeConfigurations = Mutex(AssetsScopeConfigurations())
 
-    static var projectDirectories: ProjectDirectories! {
-        currentProjectDirectories
-    }
-
     // MARK: - LOADING -
 
     /// Load a resource. We use `@res://` prefix to link to assets folder.
@@ -407,8 +403,9 @@ public struct AssetsManager: Resource {
     }
 
     public static func registerAssetType<T: Asset>(_ type: T.Type) {
+        let name = _typeName(type, qualified: true)
         registeredTypes.withLock { types in
-            types[String(reflecting: type)] = T.self
+            types[name] = T.self
         }
     }
 
@@ -667,20 +664,6 @@ public struct AssetsManager: Resource {
     // MARK: - Private
 
     @AssetActor
-    private static func updateHotReloadingAssets() {
-        let state = self.scopeState
-        do {
-            if state.isHotReloadingEnabled {
-                try state.fileWatcher?.start()
-            } else {
-                state.fileWatcher?.stop()
-            }
-        } catch {
-            logger.error("Error updating hot reloading assets: \(error)")
-        }
-    }
-
-    @AssetActor
     private static func loadAndUpdateInternal(
         assetType: any Asset.Type,
         oldResource: any AnyAssetHandle,
@@ -886,11 +869,6 @@ extension AssetsManager {
     @_spi(AdaEngine)
     public static func resolveAssetURL(at path: String) -> URL {
         self.processPath(path).url
-    }
-
-    @AssetActor
-    static func isAssetExistsInCache<A: Asset>(_ type: A.Type, at path: String) -> Bool {
-        self.getHandlingResource(path: path, resourceType: type)?.value != nil
     }
 }
 

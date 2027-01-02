@@ -13,12 +13,13 @@ public struct DefaultAppWindow: AppScene {
     /// The file path to use for the `AssetsPlugin`.
     let filePath: StaticString
     let assetBundle: Bundle?
+    var configurePlugins: @Sendable (DefaultPlugins) -> DefaultPlugins = { $0 }
 
     public var body: some AppScene {
         EmptyWindow()
             .transformAppWorlds { world in
                 world.insertPlugin(
-                    DefaultPlugins(filePath: filePath, assetBundle: assetBundle),
+                    configurePlugins(DefaultPlugins(filePath: filePath, assetBundle: assetBundle)),
                     after: MainSchedulerPlugin.self
                 )
                 #if os(macOS) || os(Windows) || os(Linux)

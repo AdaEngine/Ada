@@ -8,7 +8,7 @@
 		<string>ru</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Find AdaPlayer devices to test your game over Wi-Fi.</string>
+	<string>Find Ada Mirror devices to test your game over Wi-Fi.</string>
 	<key>NSBonjourServices</key>
 	<array><string>_adaplayer._tcp</string></array>
     <key>AdaCloudAPIURL</key>

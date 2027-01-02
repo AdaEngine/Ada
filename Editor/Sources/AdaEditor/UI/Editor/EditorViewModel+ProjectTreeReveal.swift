@@ -3,7 +3,7 @@ extension EditorViewModel {
         guard let path = workbench.activeDocumentRelativePath else {
             return false
         }
-        return projectSidebar.items.contains { !$0.isFolder && $0.relativePath == path }
+        return projectSidebar.revealableItem(relativePath: path) != nil
     }
 
     func revealActiveDocumentInProjectTree() {

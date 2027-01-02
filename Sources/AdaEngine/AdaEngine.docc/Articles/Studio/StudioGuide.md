@@ -1,15 +1,33 @@
 # Ada Studio guide
 
-Use the [Shader Editor](doc:StudioShaderEditor) to write Godot or WESL shaders below the scene and edit sprite and camera parameters.
+Open **Tools** beside **Build** to use the [Audio Mixer](doc:StudioAudioMixer),
+[Shader Editor](doc:StudioShaderEditor) or [Terrain](doc:StudioTerrain) in the lower dock.
 
 Create a project, edit its scenes and run your game on desktop or in the browser.
+
+On Windows, see <doc:StudioCLI#Install-Ada-Studio-with-Windows-Setup> to install or update Ada Studio with Setup.
 
 On desktop, [Playtest a game](doc:StudioPlaytesting) shows how to use Stats,
 pause, change game speed, and inspect live objects.
 
+On iPhone and Android, [edit a game on your phone](doc:StudioMobileWorkspace) to work with scenes, files, Ada AI and Play.
+
 ## Open or create a project
 
-Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.
+On the desktop welcome screen, open **Projects** and search **Recent Projects**
+by name or folder path. When two projects share a name, check the path under
+each one. If you moved a project, choose **Open Existing Package** and select
+its new folder or `.adaproject` package. You can also use **File > Open Project**.
+
+Choose **Create new project** to start from scratch, or open **Templates**
+and select a project type. AdaScript projects use `.ada` source files.
+Projects with native Swift code also use Swift Package Manager. Enter a
+name and choose the parent folder with **Browse…**. Select **Create Project**
+to create the project inside that folder.
+
+To try a sample, open **Samples** and search by title or tag. Select a result
+to read its description, then choose **Download example** and pick a folder.
+Studio opens an editable copy there.
 
 In the browser, [Ada Studio Web](doc:StudioWeb) explains how to walk, run, and customize the Playground 3D starter, and how to watch Ada AI edit your level.
 
@@ -23,6 +41,11 @@ See [Edit numeric fields](doc:StudioNumericFields) for precise keyboard entry an
 adjustment in the Inspector and other Studio panels.
 
 The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.
+
+In desktop Studio, switch the Project Navigator to **Files** and expand **Dependencies**
+to browse the AdaScript libraries used by your project. Select a source to read it in the code editor.
+Use **Project > Project Dependencies** to install, update, or restore libraries.
+[Install and browse an example library](https://docs.adaengine.org/adascripting/adascriptlibraries/#Browse-installed-sources).
 
 On desktop, roll the mouse wheel over the code editor or a list to scroll it. You can also drag a visible scrollbar thumb to reach the start or end. In the code editor, dragging the thumb keeps the current caret and text selection. Source reference counts stay clickable while you scroll through the file.
 
@@ -76,7 +99,11 @@ commands. Right-click a file or entity to see its actions or focus its row
 and press **Shift+F10**. In the hierarchy, **F2** renames the focused entity.
 
 See the [Agent Interface guide](doc:StudioAgentInterface) for the conversation
-layout and its keyboard controls.
+layout, keyboard controls and [offline prompt dictation](doc:StudioAgentInterface#Dictate-a-prompt-offline)
+with the optional TinyASR extension on Windows and Linux.
+On iPad, [choose TinyASR or Apple Speech](doc:StudioAgentInterface#Dictate-on-iPad).
+To download, publish or update a package, see
+[Ada Asset Store in the terminal](doc:StudioCLI#Use-Ada-Asset-Store-from-the-terminal).
 
 Set launch arguments and environment variables for a local ACP agent in [Agent Settings](doc:StudioAgentCatalog#ACP-connection-arguments-and-environment).
 
@@ -214,6 +241,13 @@ license permits, use Unity glTFast to export the selected model as glTF-Binary (
 attach it as a local model. See [Studio Tools](doc:StudioTools) for plugin installation
 and [Ada AI](doc:StudioCloudAI) for enabling AI search of the saved library.
 
+See [Native runtime extensions](doc:StudioNativeRuntimeExtensions) to install a
+Windows x64, Linux x64 or Android arm64 game extension and call its API from AdaScript.
+
+To write a plugin that calls a local model, opens a socket or starts a developer-selected
+program, follow [Desktop system plugins](doc:StudioSystemPlugins). The guide includes
+a source ZIP walkthrough and a C++ buffer example.
+
 ## Import and place a 3D model
 
 To create and export a Blender model with Ada AI on Windows, see the
@@ -343,11 +377,29 @@ openings in a 3D scene.
 
 ## Build and run
 
-Choose **Build > Build Project** to build the project. **Build > Run** runs the active scene inside the editor when a scene is selected; otherwise it runs the selected target. **Build > Stop** stops the current operation. Build Output and Problems show progress and diagnostics.
+Choose **Build > Build Project** to build the project. Use **Play** in the
+toolbar to run the selected target. The separate **Scene Play** command tests
+the open scene inside Studio where available. **Build > Stop** stops the
+current operation. Build Output and Problems show progress and diagnostics.
+
+In desktop Studio, drag across a line in **Problems** or **Build Output** and
+press **Ctrl+C** on Windows or Linux, or **Command+C** on macOS, to copy the
+highlighted text. Use the copy button on the right to copy every line in the
+current panel, including lines outside the visible area.
+
+Use **Run Destination** beside **Play** to choose where the current build runs.
+On a phone or tablet, open an AdaScript sample, choose **This device**, and tap
+**Play** to open its local preview. In Studio Web, select **This browser** and
+choose **Run**. For connected devices, simulators, and setup instructions, see
+[Build & Export](doc:StudioBuildExport).
 
 ## Settings
 
 Open **Settings** for editor preferences and **Project > Project Settings** for project configuration. Project Dependencies and Swift Package Tasks are available in the Project menu.
+
+In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to
+set the executable path and check its version. See [Ada Studio CLI](doc:StudioCLI)
+to install the command or use an existing copy.
 
 ## Read documentation offline
 

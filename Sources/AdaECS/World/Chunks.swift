@@ -6,9 +6,8 @@
 //
 
 import AdaUtils
-import Foundation
+import Atomics
 import Logging
-import OrderedCollections
 
 // TODO: A lot of unsafe code. What we can do? Use Span?
 
@@ -279,6 +278,16 @@ public struct Chunk: Sendable {
         var data: BlobArray
         var addedTicks: BlobArray
         var changeTicks: BlobArray
+
+        // Copies of a column share tick storage. Count mutable borrows once per
+        // binding, even if a writer ultimately touches no rows. The revision is
+        // only a hint to skip cold columns; ticks still decide which rows changed.
+        let writes = ManagedAtomic<UInt64>(0)
+
+        fileprivate func noteWrite() {
+            writes.wrappingIncrement(ordering: .relaxed)
+        }
+
         let componentType: any Component.Type
 
         init<T: Component>(capacity: Int, component: T.Type) {
@@ -294,6 +303,21 @@ public struct Chunk: Sendable {
             self.addedTicks = unsafe BlobArray(count: capacity, of: Tick.self)
             self.changeTicks = unsafe BlobArray(count: capacity, of: Tick.self)
             self.componentType = component
+        }
+
+        func ticks(count: Int) -> ChangeTickSlices {
+            unsafe ChangeTickSlices(
+                added: UnsafeBufferPointer(start: addedTicks.getMutablePointer(at: 0, as: Tick.self), count: count),
+                changed: UnsafeBufferPointer(start: changeTicks.getMutablePointer(at: 0, as: Tick.self), count: count)
+            )
+        }
+
+        func mutableTicks() -> ChangeMutableTickSlices {
+            noteWrite()
+            return unsafe ChangeMutableTickSlices(
+                added: addedTicks.getMutablePointer(at: 0, as: Tick.self),
+                changed: changeTicks.getMutablePointer(at: 0, as: Tick.self)
+            )
         }
 
         public var description: String {
@@ -585,9 +609,7 @@ public struct Chunk: Sendable {
         guard let index = self.row(of: entity) else {
             return nil
         }
-        return unsafe self.componentsData[T.identifier]?
-            .changeTicks
-            .getMutablePointer(at: index, as: Tick.self)
+        return unsafe self.componentsData[T.identifier]?.mutableTicks().changed.advanced(by: index)
     }
 
     public func insert<T: Component>(
@@ -603,6 +625,7 @@ public struct Chunk: Sendable {
             initialize(consume component, at: entityIndex, lastTick: lastTick)
             return
         }
+        componentData.noteWrite()
         componentData.changeTicks.replace(lastTick, at: entityIndex)
         componentData.data.replace(consume component, at: entityIndex)
     }
@@ -652,6 +675,7 @@ public struct Chunk: Sendable {
             initializeRuntimeComponent(consume component, at: entityIndex, lastTick: lastTick)
             return
         }
+        componentData.noteWrite()
         componentData.changeTicks.replace(lastTick, at: entityIndex)
         componentData.data.replace(consume component, at: entityIndex)
     }
@@ -685,20 +709,14 @@ public struct Chunk: Sendable {
         guard let componentData = self.componentsData[T.identifier], !self.isEmpty else {
             return nil
         }
-        return unsafe ChangeTickSlices(
-            added: UnsafeBufferPointer(start: componentData.addedTicks.getMutablePointer(at: 0, as: Tick.self), count: self.count),
-            changed: UnsafeBufferPointer(start: componentData.changeTicks.getMutablePointer(at: 0, as: Tick.self), count: self.count)
-        )
+        return componentData.ticks(count: count)
     }
 
     public func getMutableComponentTicksSlice<T: Component>(for _: T.Type) -> ChangeMutableTickSlices? {
         guard let componentData = self.componentsData[T.identifier], !self.isEmpty else {
             return nil
         }
-        return unsafe ChangeMutableTickSlices(
-            added: componentData.addedTicks.getMutablePointer(at: 0, as: Tick.self),
-            changed: componentData.changeTicks.getMutablePointer(at: 0, as: Tick.self)
-        )
+        return componentData.mutableTicks()
     }
 }
 

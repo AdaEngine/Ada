@@ -1,3 +1,4 @@
+import AdaScriptCompilerCore
 import Foundation
 import GravityLanguageCore
 import Testing
@@ -159,5 +160,147 @@ struct GravityModuleImportDiagnosticsTests {
         #expect(!combat.contains("secret"))
         #expect(labels("UI.ada", column: 11) == ["Text"])
         #expect(labels("Engine.ada", column: 11) == ["Input"])
+    }
+
+    @Test("The editor diagnoses the active module and keeps unsaved UTF-16 locations", arguments: ["dynamic", "strict"])
+    func activeTargetAndUnsavedAvailability(_ mode: String) throws {
+        let settings = """
+        {"paths":{"sources":"Game"},"build":{"adaScriptTypeChecking":"\(mode)"},
+         "activeBuildTargetID":"demo","buildTargets":[
+         {"id":"demo","run":{"destination":"ipados"},
+          "build":{"configuration":"release","adaScriptTypeChecking":"\(mode)","adaScriptDefines":["DEMO"]}}]}
+        """
+        let source = """
+        #if DEBUG || !DEMO || !os(iOS)
+        import { missing } from "./Missing";
+        #else
+        import { old as legacy, modern } from "./Kit";
+        func run() {
+            if #os(iOS) { if #available(iOS, 27, *) { return modern(); } }
+            return legacy();
+        }
+        #endif
+        """
+        let root = try makeProject([
+            ".ada/project.json": settings,
+            "Game/Kit.ada": """
+            @deprecated(message: "Use the updated API", renamed: "modern")
+            func old() { return 1; }
+            @available(iOS, 27, *)
+            func modern() { return 2; }
+            """,
+            "Game/Run.ada": source
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = GravityWorkspace()
+        workspace.configure(rootURIs: [root.absoluteString])
+        let uri = root.appendingPathComponent("Game/Run.ada").absoluteString
+        let diagnostics = try #require(workspace.analysis(for: uri)?.diagnostics)
+        #expect(diagnostics.count == 1)
+        let warning = try #require(diagnostics.first { $0.message.contains("Use the updated API") })
+        #expect(warning.severity == .warning)
+        #expect(warning.range.start.line == 6)
+        #expect(warning.range.start.utf16Column == 11)
+        #expect(warning.message.contains("modern"))
+        let edit = source.replacingOccurrences(of: "return legacy();", with: "/*🚀*/ return modern();")
+        workspace.open(uri: uri, text: edit, version: 1)
+        let errors = try #require(workspace.analysis(for: uri)?.diagnostics)
+        #expect(errors.count == 1)
+        let error = try #require(errors.first { $0.message.contains("#available(iOS, 27") })
+        #expect(error.severity == .error)
+        #expect(error.range.start.line == 6)
+        #expect(error.range.start.utf16Column == "    /*🚀*/ return ".utf16.count)
+        #expect(workspace.text(for: uri) == edit)
+
+        let metadata = root.appendingPathComponent(".ada/project.json")
+        try Data(settings.replacingOccurrences(of: "release", with: "debug").utf8).write(to: metadata)
+        workspace.refreshFile(uri: metadata.absoluteString)
+        let other = try #require(workspace.analysis(for: uri)?.diagnostics)
+        #expect(other.contains { $0.message.contains("Missing") })
+        #expect(!other.contains { $0.message.contains("modern") })
+        #expect(workspace.text(for: uri) == edit)
+    }
+
+    @Test
+    func installedLibraryUsesConsumerFlagsInDiagnostics() throws {
+        let directory = UUID().uuidString
+        let script = """
+        #if DEMO && !available(AdaStudio, 0, *)
+        @deprecated(renamed: "updated")
+        #endif
+        func original() { return 7; }
+        """
+        let root = try makeProject([
+            ".ada/project.json": #"{"paths":{"sources":"Sources"},"build":{"adaScriptDefines":["DEMO"]}}"#,
+            "Sources/Main.ada": "import { original as read } from \"@test.compat/Kit\";\nfunc run() { return read(); }",
+            ".ada/libraries/\(directory)/Kit.ada": script
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let lock = AdaScriptLibraryLock(roots: ["test.compat"], libraries: [
+            .init(
+                manifest: .init(id: "test.compat", version: "1.0.0", sources: ["Kit.ada"]),
+                source: .init(provider: "fixture", location: "test/compat", revision: "release"),
+                directory: directory
+            )
+        ])
+        let pin = root.appendingPathComponent(AdaScriptLibraryLock.relativePath)
+        let bytes = try JSONEncoder().encode(lock)
+        try bytes.write(to: pin)
+        let workspace = GravityWorkspace()
+        workspace.configure(rootURIs: [root.absoluteString])
+        let uri = root.appendingPathComponent("Sources/Main.ada").absoluteString
+        let warnings = try #require(workspace.analysis(for: uri)?.diagnostics)
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.message.contains("updated") == true)
+        #expect(warnings.first?.severity == .warning)
+        #expect(try Data(contentsOf: pin) == bytes)
+        let settings = root.appendingPathComponent(".ada/project.json")
+        try Data(#"{"paths":{"sources":"Sources"},"build":{}}"#.utf8).write(to: settings)
+        workspace.refreshProjectSettings()
+        #expect(workspace.analysis(for: uri)?.diagnostics.isEmpty == true)
+        let library = root.appendingPathComponent(".ada/libraries/\(directory)/Kit.ada")
+        #expect(try String(contentsOf: library, encoding: .utf8) == script)
+    }
+
+    @Test
+    func studioRoleAffectsToolBuffersOnly() throws {
+        let source = """
+        #if available(AdaStudio, 2.1, *)
+        func label() { return "modern"; }
+        #else
+        import { legacy } from "./Missing";
+        #endif
+        """
+        let root = try makeProject(["Tools/Panel/Main.ada": source, "Sources/Main.ada": source, "Commands/Build.ada": source])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = GravityWorkspace()
+        workspace.configure(rootURIs: [root.absoluteString])
+        func hasMissing(_ path: String) -> Bool {
+            let item = workspace.analysis(for: root.appendingPathComponent(path).absoluteString)
+            return item?.diagnostics.contains { $0.message.contains("Missing") } == true
+        }
+        for (version, available) in [(AdaScriptVersion(2), false), (.init(2, 1), true), (.init(1), false)] {
+            workspace.setStudioContext(.init(target: .init(host: .studio(version: version))))
+            #expect(hasMissing("Commands/Build.ada") == !available)
+            #expect(hasMissing("Tools/Panel/Main.ada") == !available)
+            #expect(hasMissing("Sources/Main.ada"))
+        }
+    }
+
+    @Test
+    func singleBufferConditionsPreserveOrdinaryIdentifiersAndReportMalformedGroups() {
+        let service = GravityLanguageService()
+        let input = """
+        #if DEBUG
+        import { missing } from "./Missing";
+        #endif
+        func demo() { if #os(macOS) { return os(iOS); } }
+        """
+        let result = service.analyze(text: input, context: .init(configuration: .release))
+        #expect(result.imports.isEmpty)
+        #expect(result.diagnostics.map(\.message) == ["Unknown value 'iOS'"])
+        let unbalanced = service.analyze(text: "func demo() {}\n    #else")
+        #expect(unbalanced.symbols.isEmpty)
+        #expect(unbalanced.diagnostics.first?.range.start.utf16Column == 4)
     }
 }

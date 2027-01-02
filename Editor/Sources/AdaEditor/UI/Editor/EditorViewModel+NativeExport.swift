@@ -30,6 +30,7 @@ extension EditorViewModel {
             }
             do {
                 let settings = try ProjectSystem.loadProject(at: projectURL)
+                try await EditorWindowsGameExportError.validateOtherPlatform(at: projectURL)
                 let sdk = try EditorBuildSDK.locate()
                 let toolchain = await SwiftToolchainLocator.locate()
                 let buildSettings = EditorBuildExportConfiguration.load()
@@ -50,7 +51,8 @@ extension EditorViewModel {
                     buildEnvironment: buildSettings.environment(for: web ? .web : .macOS),
                     swiftSDK: ProcessInfo.processInfo.environment["ADA_WEB_SWIFT_SDK"]
                         ?? buildSettings.values[EditorBuildPlatform.web.rawValue]?["ADA_WEB_SWIFT_SDK"] ?? "swift-6.3.2-RELEASE_wasm",
-                    configuration: settings.build.configuration == "debug" ? .debug : .release
+                    configuration: settings.build.configuration == "debug" ? .debug : .release,
+                    engineVersion: sdk.engineVersion
                 )
                 var output = projectURL.appendingPathComponent("Exports/\(web ? "Web" : "macOS")")
                 if let directory = settings.buildTargetExportSubdirectory { output.appendPathComponent(directory) }
@@ -88,6 +90,64 @@ extension EditorViewModel {
         appendOutput("Native export requires standalone macOS AdaEditor with Gravity AOT.")
         #endif
     }
+
+    #if os(Windows) || os(Linux)
+    func exportPortableDesktopGame() {
+        guard workspaceTask == nil, let projectURL else {
+            return
+        }
+        guard workbench.saveAllDocuments() else {
+            appendOutput(L10n.tr("Save project documents before exporting."))
+            return
+        }
+        #if os(Linux)
+        let title = L10n.tr("Export AdaScript to Linux")
+        #else
+        let title = L10n.tr("Export AdaScript to Windows")
+        #endif
+        let activity = beginWorkspaceActivity(title: title, source: .build, supportsCancellation: false)
+        workspaceStatus = .running(title)
+        buildActivity = EditorBuildActivity(title: title)
+        footer.setWorkspaceFooterTitle(title)
+        workspaceTask = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                footer.setWorkspaceFooterTitle(workspaceStatus.title)
+                workspaceTask = nil
+            }
+            do {
+                let project = try ProjectSystem.loadProject(at: projectURL)
+                guard project.build.system.isAdaScript else { throw EditorWindowsGameExportError.requiresAdaScript }
+                let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+                var output = projectURL.appendingPathComponent("Exports/" + EditorDesktopGameExport.destinationName)
+                if let directory = project.buildTargetExportSubdirectory { output.appendPathComponent(directory) }
+                let result = try await EditorDesktopGameExport.export(
+                    project: project, at: projectURL, to: output, studioExecutable: executable
+                )
+                appendOutput(L10n.tr("Game export is ready."))
+                appendOutput(result.path)
+                workspaceStatus = .ready
+                buildActivity?.finish(succeeded: true)
+                finishWorkspaceActivity(activity, succeeded: true)
+                _ = EditorPlatformFileActions.reveal(result)
+            } catch is CancellationError {
+                workspaceStatus = .cancelled
+                buildActivity?.finish(succeeded: false)
+                EditorNotificationCenter.shared.activities.finish(activity, state: .cancelled, detail: L10n.tr("Cancelled"))
+                if notificationWorkspaceRunID == activity { notificationWorkspaceRunID = nil }
+            } catch {
+                let message = (error as? EditorWindowsGameExportError).map { L10n.tr($0.rawValue) } ?? error.localizedDescription
+                appendOutput(message)
+                workspaceStatus = .failed(message)
+                buildActivity?.finish(succeeded: false)
+                finishWorkspaceActivity(activity, succeeded: false, detail: message)
+            }
+        }
+    }
+
+    #endif
 
     #if os(Windows)
     private func serveWindowsWebExport(at directory: URL, engine: URL, runner: EditorProcessRunner) async throws {

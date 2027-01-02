@@ -1,4 +1,5 @@
 import AdaECS
+import AdaUtils
 import Foundation
 import Testing
 
@@ -34,6 +35,171 @@ struct SkippingEntityTarget: QueryTarget {
 
 @Suite("Query iteration regressions")
 struct QueryIterationRegressionTests {
+    @Test("An inout mutation that throws still invalidates subscribers")
+    func throwingComponentWrite() throws {
+        enum Stop: Error { case requested }
+        func edit(_ value: inout IterationVelocity) throws {
+            value.value = 42
+            throw Stop.requested
+        }
+        let world = World()
+        let row = world.spawn { IterationPosition(value: 0); IterationVelocity(value: 1) }
+        world.clearTrackers()
+        world.clearTrackers()
+        let cursor = world.componentChanges.observe([IterationVelocity.identifier])
+        do {
+            try Query<Ref<IterationPosition>, Ref<IterationVelocity>>(from: world).forEach { _, velocity in
+                try edit(&velocity.wrappedValue)
+            }
+            Issue.record("Expected an early exit")
+        } catch Stop.requested {}
+        #expect(row.components[IterationVelocity.self]?.value == 42)
+        let writes = try #require(world.componentChanges.read(after: cursor).changes)
+        #expect(writes.map(\.entity) == [row.id], "Throwing mutation was absent from the journal")
+        #expect(FilterQuery<Entity, Changed<IterationVelocity>>(from: world).map(\.id) == [row.id])
+    }
+
+    @Test("Replacing a tick box in a copied reference keeps both leases independent")
+    func replaceTickBox() {
+        let owned = ChangeDetectionTick(
+            added: UnsafeBox(Tick(value: 1)),
+            change: UnsafeBox(Tick(value: 2)),
+            lastTick: Tick(value: 5),
+            currentTick: Tick(value: 6)
+        )
+        let original = unsafe Ref<IterationVelocity>(pointer: nil, changeTick: owned)
+        var copy = original
+        copy.changeTick.change = UnsafeBox(Tick(value: 4))
+        copy.changeTick.added = nil
+        copy.setChanged()
+        #expect(copy.changeTick.change?.wrappedValue.value == 6)
+        #expect(copy.changeTick.added == nil)
+        #expect(original.changeTick.added?.wrappedValue.value == 1)
+        #expect(original.changeTick.change?.wrappedValue.value == 2)
+        original.setChanged()
+        #expect(owned.change?.wrappedValue.value == 6)
+        copy.changeTick.change = nil
+        copy.setChanged()
+        #expect(!copy.isChanged)
+    }
+
+    @Test("Journal IDs come from live rows even after an immediate swap")
+    func swapDuringTrackedWrites() throws {
+        let world = World()
+        let entities = (0..<40).map { index in
+            world.spawn { IterationPosition(value: index); IterationVelocity(value: index) }
+        }
+        let journal = world.componentChanges
+        let cursor = journal.observe([IterationVelocity.identifier])
+        var expected: [Entity.ID] = []
+        Query<Ref<IterationPosition>, Ref<IterationVelocity>>(from: world).forEach { position, velocity in
+            if position.value == 0 { world.removeEntity(entities[6]) }
+            expected.append(entities[position.value].id)
+            velocity.value += 1
+        }
+        let writes = try #require(journal.read(after: cursor).changes)
+        #expect(writes.filter { $0.component == IterationVelocity.identifier }.map(\.entity) == expected)
+        let start = journal.observe([IterationVelocity.identifier])
+        var next: [Entity.ID] = []
+        FilterQuery<Ref<IterationVelocity>, With<IterationPosition>>(from: world).forEach { velocity in
+            if next.isEmpty { world.removeEntity(entities[14]) }
+            next.append(entities[velocity.value - 1].id)
+            velocity.value += 1
+        }
+        let updated = try #require(journal.read(after: start).changes)
+        #expect(updated.filter { $0.component == IterationVelocity.identifier }.map(\.entity) == next)
+    }
+
+    @Test("Mutable pairs see the current rows when a callback swaps, appends or clears them")
+    func liveMutablePairs() {
+        let world = World()
+        func spawn(_ n: Int) -> Entity {
+            world.spawn {
+                IterationPosition(value: n)
+                IterationVelocity(value: n + 1)
+            }
+        }
+        let initial = (0..<300).map(spawn)
+        var seen: [Int] = []
+        let pairs = Query<Ref<IterationPosition>, Ref<IterationVelocity>>(from: world)
+        pairs.forEach { position, velocity in
+            seen.append(position.value)
+            #expect(velocity.value == position.value + 1)
+            if seen.count == 1 {
+                world.removeEntity(initial[73])
+                _ = spawn(999)
+                _ = spawn(1_000)
+            }
+        }
+        #expect(seen.sorted() == (0..<300).filter { $0 != 73 } + [999, 1_000])
+        var visited = 0
+        pairs.forEach { _, _ in
+            visited += 1
+            world.clear()
+        }
+        #expect(visited == 1)
+    }
+
+    @Test("Mutable pairs preserve conditional writes, throws and journal order")
+    func mutablePairTracking() throws {
+        enum Stop: Error { case requested }
+        let (world, entities) = fixture(2_400)
+        world.clearTrackers()
+        world.clearTrackers()
+        let pairs = Query<Ref<IterationPosition>, Ref<IterationVelocity>>(from: world)
+        let journal = world.componentChanges
+        let cursor = journal.observe([IterationPosition.identifier, IterationVelocity.identifier])
+        var written: [Entity.ID] = []
+        var count = 0
+        do {
+            try pairs.forEach { position, velocity in
+                if count == 1_103 { throw Stop.requested }
+                if count.isMultiple(of: 3) {
+                    written.append(entities[position.value].id)
+                    velocity.value += position.value
+                }
+                count += 1
+            }
+            Issue.record("Expected an early exit")
+        } catch Stop.requested {}
+        let changes = try #require(journal.read(after: cursor).changes)
+        #expect(count == 1_103)
+        #expect(changes.map(\.entity) == written)
+        #expect(changes.allSatisfy { $0.component == IterationVelocity.identifier })
+        #expect(FilterQuery<Entity, Changed<IterationVelocity>>(from: world).map(\.id) == written)
+        #expect(FilterQuery<Entity, Changed<IterationPosition>>(from: world).map(\.id).isEmpty)
+    }
+
+    @Test("Two mutable columns track only actual writes up to a throwing callback")
+    func partialRefUpdates() throws {
+        enum Stop: Error { case requested }
+        let (world, _) = fixture(2_400)
+        world.clearTrackers()
+        world.clearTrackers()
+        let journal = world.componentChanges
+        let cursor = journal.observe([IterationPosition.identifier, IterationVelocity.identifier])
+        var expected: [Entity.ID] = []
+        var visits = 0
+        do {
+            try Query<Entity, Ref<IterationPosition>, Ref<IterationVelocity>>(from: world).forEach { entity, position, velocity in
+                visits += 1
+                if visits == 1_103 { throw Stop.requested }
+                if visits.isMultiple(of: 3) {
+                    expected.append(entity.id)
+                    position.value += velocity.value
+                }
+            }
+            Issue.record("The callback did not stop traversal")
+        } catch Stop.requested {}
+        let changes = try #require(journal.read(after: cursor).changes)
+        #expect(visits == 1_103)
+        #expect(changes.map(\.entity) == expected)
+        #expect(changes.allSatisfy { $0.component == IterationPosition.identifier })
+        let changed = FilterQuery<Entity, Changed<IterationPosition>>(from: world).map(\.id)
+        #expect(changed == expected)
+        #expect(FilterQuery<Entity, Changed<IterationVelocity>>(from: world).map(\.id).isEmpty)
+    }
+
     @Test("Chunk traversal agrees with ordinary iteration after migration, deletion and empty archetypes")
     func batchedReadEquivalence() {
         let (world, entities) = fixture(2_400)
@@ -78,8 +244,10 @@ struct QueryIterationRegressionTests {
         #expect(Query<IterationPosition>(from: world).count == 1_200)
     }
 
-    /// Opt-in CPU measurement; speed is reported, never asserted in CI.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_PERF"] == "1"))
+    private static let performanceEnabled = ProcessInfo.processInfo.environment["ADAENGINE_PERF"] == "1"
+
+    /// Opt-in CPU measurement. Speed is reported and never asserted in CI.
+    @Test(.enabled(if: QueryIterationRegressionTests.performanceEnabled))
     func batchedTraversalCost() {
         let (world, _) = fixture(17_500)
         let query = Query<Entity, IterationPosition, IterationVelocity>(from: world)

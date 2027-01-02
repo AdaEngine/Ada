@@ -104,14 +104,26 @@ final class EditorAnimationAuthoringService {
         else {
             throw AnimationAuthoringError(.conflict, itemID: path, message: "Project resources changed during import; retry.")
         }
+        return try publish(imported, at: path, to: existing, expectedRevision: expectedRevision ?? "")
+    }
+
+    /// Keep publication synchronous and outside the import coroutine. Inlining the document
+    /// mutation into extract also triggers a CoroFrame assertion in Swift 6.3.1 on Windows.
+    @inline(never)
+    private func publish(
+        _ imported: AnimationLibrary,
+        at path: String,
+        to existing: EditorAnimationLibraryDocument?,
+        expectedRevision: String
+    ) throws -> EditorAnimationLibraryDocument {
         if let existing {
-            try existing.checkRevision(expectedRevision ?? "")
+            try existing.checkRevision(expectedRevision)
             guard existing.library.binding == imported.binding else {
                 throw AnimationAuthoringError(.incompatibleRig, itemID: path, message: "Source rig differs from this library; remap explicitly.")
             }
             var draft = existing.library
             draft.clips.append(contentsOf: imported.clips)
-            try existing.commit(draft, expectedRevision: expectedRevision ?? "")
+            try existing.commit(draft, expectedRevision: expectedRevision)
             return existing
         }
         return try create(path, library: imported)
@@ -121,6 +133,40 @@ final class EditorAnimationAuthoringService {
         let document = try open(path)
         try document.apply(operations, expectedRevision: expectedRevision)
         return document
+    }
+
+    private func requireOpen(_ document: EditorAnimationLibraryDocument) throws {
+        let url = try resolve(document.relativePath, extensions: ["animlib"])
+        guard documents[url.path] === document else { throw invalidPath(document.relativePath) }
+    }
+
+    func moveKeys(
+        in document: EditorAnimationLibraryDocument,
+        clipID: String,
+        expectedRevision: String,
+        selection: [String: Set<String>],
+        by offset: Double
+    ) throws -> EditorAnimationKeyMove {
+        try requireOpen(document)
+        return try document.moveKeys(in: clipID, selection: selection, by: offset, expectedRevision: expectedRevision)
+    }
+
+    /// One local timeline gesture publishes one validated revision. The public
+    /// command batch limit applies to tool requests, including their intermediate states.
+    func editTracks(
+        in document: EditorAnimationLibraryDocument,
+        clipID: String,
+        expectedRevision: String,
+        change: (inout [AnimationLibraryTrack]) throws -> Void
+    ) throws {
+        try requireOpen(document)
+        try document.checkEditableRevision(expectedRevision)
+        var draft = document.library
+        guard let index = draft.clips.firstIndex(where: { $0.id == clipID }) else {
+            throw AnimationAuthoringError(.missingClip, itemID: clipID, message: "Clip does not exist.")
+        }
+        try change(&draft.clips[index].tracks)
+        try document.commit(draft, expectedRevision: expectedRevision)
     }
 
     func close(_ path: String) throws {

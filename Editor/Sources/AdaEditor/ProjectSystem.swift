@@ -240,6 +240,7 @@ public enum ProjectSystem {
         try validatePathArray(project.build.targets, keyPath: "build.targets")
         try validatePathArray(project.build.includedFiles, keyPath: "build.includedFiles")
         try validatePathArray(project.build.excludedFiles, keyPath: "build.excludedFiles")
+        try project.build.validateAdaScriptDefines()
         try validateBuildTargets(project)
         try validatePathArray(project.ai.mcp.allowedResourceRoots, keyPath: "ai.mcp.allowedResourceRoots")
         try validateRelativePath(project.ai.agent.target.cwd, keyPath: "ai.agent.target.cwd")
@@ -288,7 +289,15 @@ public enum ProjectSystem {
         guard project.build.system.isAdaScript else {
             return
         }
+        try validateAdaScriptSources(of: project, at: projectURL, platform: destination.rawValue, fileManager: fileManager)
+    }
 
+    static func validateAdaScriptSources(
+        of project: AdaProject,
+        at projectURL: URL,
+        platform: String,
+        fileManager: FileManager = .default
+    ) throws(ProjectSystemError) {
         let sourceRoot = project.paths.sources ?? "Sources"
         let sourceURL = projectURL.appendingPathComponent(sourceRoot, isDirectory: true)
         guard
@@ -307,7 +316,7 @@ public enum ProjectSystem {
                 filePath.hasPrefix(rootPath + "/")
                 ? String(filePath.dropFirst(rootPath.count + 1))
                 : fileURL.lastPathComponent
-            throw .unsupportedSourceLanguage(platform: destination.rawValue, path: relativePath)
+            throw .unsupportedSourceLanguage(platform: platform, path: relativePath)
         }
     }
 
@@ -397,6 +406,25 @@ public enum ProjectSystemPath {
     public static let runtimeManifestFile = ".ada/runtime-manifest.json"
 }
 
+struct ProjectOpenXR: Codable, Equatable, Sendable {
+    enum Profile: String, Codable, CaseIterable, Sendable { case quest, pico }
+
+    var enabled = false
+    var profile = Profile.quest
+    var handTracking = true
+    var handGrab = true
+    var haptics = true
+
+    var arguments: [String] {
+        guard enabled else { return [] }
+        var result = ["--openxr", profile.rawValue]
+        if !handTracking { result.append("--no-hand-tracking") }
+        if !handTracking || !handGrab { result.append("--no-hand-grab") }
+        if !haptics { result.append("--no-haptics") }
+        return result
+    }
+}
+
 public struct AdaProject: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var project: AdaProjectMetadata
@@ -405,6 +433,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
     public var build: AdaProjectBuild
     public var run: AdaProjectRun
     public var inputActions: [InputAction]
+    var openXR = ProjectOpenXR()
     public var runtime: AdaProjectRuntime
     public var editor: AdaProjectEditor
     public var ai: AdaProjectAI
@@ -436,7 +465,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, project, engine, paths, build, run, runtime, editor, ai, inputActions, buildTargets, activeBuildTargetID
+        case schemaVersion, project, engine, paths, build, run, runtime, openXR, editor, ai, inputActions, buildTargets, activeBuildTargetID
         case legacyBuildSystem = "buildSystem"
     }
 
@@ -455,6 +484,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
         }
         run = try container.decodeIfPresent(AdaProjectRun.self, forKey: .run) ?? AdaProjectRun()
         inputActions = try container.decodeIfPresent([InputAction].self, forKey: .inputActions) ?? []
+        openXR = try container.decodeIfPresent(ProjectOpenXR.self, forKey: .openXR) ?? ProjectOpenXR()
         runtime = try container.decodeIfPresent(AdaProjectRuntime.self, forKey: .runtime) ?? AdaProjectRuntime()
         editor = try container.decodeIfPresent(AdaProjectEditor.self, forKey: .editor) ?? AdaProjectEditor()
         ai = try container.decodeIfPresent(AdaProjectAI.self, forKey: .ai) ?? AdaProjectAI()
@@ -473,6 +503,7 @@ public struct AdaProject: Codable, Equatable, Sendable {
         if !inputActions.isEmpty {
             try container.encode(inputActions, forKey: .inputActions)
         }
+        if openXR != ProjectOpenXR() { try container.encode(openXR, forKey: .openXR) }
         if runtime != AdaProjectRuntime() {
             try container.encode(runtime, forKey: .runtime)
         }
@@ -575,6 +606,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     public var system: AdaProjectBuildSystem
     public var adaScriptContracts: AdaScriptContractMode
     public var adaScriptTypeChecking: AdaScriptTypeCheckingMode
+    public var adaScriptDefines: [String]
     public var configuration: String?
     public var targets: [String]
     /// Project-relative files or directories explicitly included in the selected SwiftPM target.
@@ -586,6 +618,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         system: AdaProjectBuildSystem = .swiftpm,
         adaScriptTypeChecking: AdaScriptTypeCheckingMode = .dynamic,
         adaScriptContracts: AdaScriptContractMode = .auto,
+        adaScriptDefines: [String] = [],
         configuration: String? = nil,
         targets: [String] = [],
         includedFiles: [String] = [],
@@ -594,6 +627,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         self.system = system
         self.adaScriptContracts = adaScriptContracts
         self.adaScriptTypeChecking = adaScriptTypeChecking
+        self.adaScriptDefines = adaScriptDefines
         self.configuration = configuration
         self.targets = targets
         self.includedFiles = includedFiles
@@ -601,7 +635,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case adaScriptContracts, adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
+        case adaScriptContracts, adaScriptDefines, adaScriptTypeChecking, configuration, excludedFiles, includedFiles, system, targets
     }
 
     public init(from decoder: Decoder) throws {
@@ -609,6 +643,7 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         system = try container.decodeIfPresent(AdaProjectBuildSystem.self, forKey: .system) ?? .swiftpm
         adaScriptContracts = container.contains(.adaScriptContracts) ? try container.decode(AdaScriptContractMode.self, forKey: .adaScriptContracts) : .auto
         adaScriptTypeChecking = try container.decodeIfPresent(AdaScriptTypeCheckingMode.self, forKey: .adaScriptTypeChecking) ?? .dynamic
+        adaScriptDefines = container.contains(.adaScriptDefines) ? try container.decode([String].self, forKey: .adaScriptDefines) : []
         configuration = try container.decodeIfPresent(String.self, forKey: .configuration)
         targets = try container.decodeIfPresent([String].self, forKey: .targets) ?? []
         includedFiles = try container.decodeIfPresent([String].self, forKey: .includedFiles) ?? []
@@ -621,6 +656,9 @@ public struct AdaProjectBuild: Codable, Equatable, Sendable {
         if adaScriptContracts != .auto { try container.encode(adaScriptContracts, forKey: .adaScriptContracts) }
         if adaScriptTypeChecking != .dynamic {
             try container.encode(adaScriptTypeChecking, forKey: .adaScriptTypeChecking)
+        }
+        if !adaScriptDefines.isEmpty {
+            try container.encode(adaScriptDefines, forKey: .adaScriptDefines)
         }
         try container.encodeIfPresent(configuration, forKey: .configuration)
         try container.encode(targets, forKey: .targets)

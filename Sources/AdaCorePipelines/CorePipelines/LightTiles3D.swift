@@ -76,8 +76,8 @@ enum LightTiles3DMath {
         return masks
     }
 
-    /// Pixel bounds of the sphere's view-space bounding box, or `nil` when it may reach the camera plane and so
-    /// can cover any pixel.
+    /// Project the sphere itself. The corners of an enclosing box overestimate the
+    /// footprint of a nearby light, making many tiles run the entire lighting loop.
     private static func screenBounds(
         of sphere: (center: Vector3, range: Float),
         projection: Transform3D,
@@ -86,23 +86,36 @@ enum LightTiles3DMath {
         guard sphere.center.z - sphere.range > nearDepth else {
             return nil
         }
-        var bounds = (minX: Float.infinity, minY: Float.infinity, maxX: -Float.infinity, maxY: -Float.infinity)
-        for corner in 0..<8 {
-            let point = Vector4(
-                sphere.center.x + (corner & 1 == 0 ? -sphere.range : sphere.range),
-                sphere.center.y + (corner & 2 == 0 ? -sphere.range : sphere.range),
-                sphere.center.z + (corner & 4 == 0 ? -sphere.range : sphere.range),
-                1
-            )
-            let clip = projection * point
-            guard clip.w > 0.0001 else {
-                return nil
-            }
-            let pixelX = viewport.origin.x + (clip.x / clip.w * 0.5 + 0.5) * viewport.size.width
-            let pixelY = viewport.origin.y + (0.5 - clip.y / clip.w * 0.5) * viewport.size.height
-            bounds = (min(bounds.minX, pixelX), min(bounds.minY, pixelY), max(bounds.maxX, pixelX), max(bounds.maxY, pixelY))
+        let clip = projection * Vector4(sphere.center, 1)
+        // A light almost touching the camera can have a very large projected
+        // center and extent. Subtract them in Double before rounding to pixels.
+        let w = SIMD3<Double>(Double(projection.x.w), Double(projection.y.w), Double(projection.z.w))
+        let clipW = Double(clip.w)
+        let radiusSquared = Double(sphere.range) * Double(sphere.range)
+        let denominator = clipW * clipW - radiusSquared * (w * w).sum()
+        guard clipW > 0.0001, denominator > 0.000001 * clipW * clipW else { return nil }
+
+        // For a projected coordinate t, the plane clip.axis - t * clip.w = 0
+        // touches the sphere at the two extrema. Solve the tangency equation
+        // in center/extent form, including off-center and orthographic projections.
+        func interval(_ row: Vector3, _ coordinate: Float) -> (Float, Float) {
+            let axis = SIMD3<Double>(Double(row.x), Double(row.y), Double(row.z))
+            let value = Double(coordinate)
+            let center = (value * clipW - radiusSquared * (axis * w).sum()) / denominator
+            let normal = axis - w * center
+            let offset = value - center * clipW
+            let extent = ((radiusSquared * (normal * normal).sum() - offset * offset) / denominator).squareRoot()
+            return (Float(center - extent), Float(center + extent))
         }
-        return bounds
+        let x = interval(Vector3(projection.x.x, projection.y.x, projection.z.x), clip.x)
+        let y = interval(Vector3(projection.x.y, projection.y.y, projection.z.y), clip.y)
+        guard x.0.isFinite, x.1.isFinite, y.0.isFinite, y.1.isFinite else { return nil }
+        return (
+            viewport.origin.x + (x.0 * 0.5 + 0.5) * viewport.size.width,
+            viewport.origin.y + (0.5 - y.1 * 0.5) * viewport.size.height,
+            viewport.origin.x + (x.1 * 0.5 + 0.5) * viewport.size.width,
+            viewport.origin.y + (0.5 - y.0 * 0.5) * viewport.size.height
+        )
     }
 }
 

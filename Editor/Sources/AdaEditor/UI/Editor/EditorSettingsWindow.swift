@@ -93,6 +93,14 @@ final class EditorSettingsWindowViewModel {
         selectedSection == .general && selectedPage == EditorSettingsPage.graphics
     }
 
+    var showsStudioCLI: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        EditorDistribution.current == .standalone && selectedSection == .general && selectedPage == EditorSettingsPage.studioCLI
+        #else
+        false
+        #endif
+    }
+
     static func loadQuality(from defaults: UserDefaults) -> SceneViewQuality {
         SceneViewQuality(
             mode: SceneViewQuality.Mode(rawValue: defaults.string(forKey: qualityKey) ?? "") ?? .auto,
@@ -118,6 +126,9 @@ final class EditorSettingsWindowViewModel {
     var runtimeDraft: EditorRuntimeSettingsDraft
     var runtimeSettings: AdaProjectRuntime
     var runtimeSettingsStatusMessage = ""
+    #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+    var nativeExtensionReview: EditorNativeExtensionReview?
+    #endif
     var buildSystemDraft: String
 
     init(
@@ -168,9 +179,13 @@ final class EditorSettingsWindowViewModel {
         selectedSection == .agent && !showsPage(EditorSettingsPage.imageGeneration)
     }
 
+    var showsGlobalScope: Bool {
+        showsGraphics || showsStudioCLI || usesGlobalAgentSettings || selectedSection == .buildExport
+    }
+
     var scopeTitle: String {
         if showsGraphics { return L10n.text("All Projects") }
-        if selectedSection == .buildExport {
+        if selectedSection == .buildExport || showsStudioCLI {
             return L10n.text("This Computer")
         }
         return usesGlobalAgentSettings ? L10n.text("All Projects") : projectName
@@ -181,6 +196,9 @@ final class EditorSettingsWindowViewModel {
         selectedSection: EditorSettingsSection,
         selectedPage: String? = nil
     ) {
+        #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+        nativeExtensionReview = nil
+        #endif
         self.editorViewModel = editorViewModel
         self.selectedSection = selectedSection
         let availablePages = pages(in: selectedSection)
@@ -540,6 +558,16 @@ struct EditorSettingsWindowView: View {
         .foregroundColor(theme.editorColors.text)
         .accessibilityIdentifier(Self.accessibilityIdentifier)
         .modifier(EditorStudioToolPermissionPresentation(host: viewModel.editorViewModel?.studioTools, presentation: .settings))
+        #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+        .fullScreenCover(isPresented: Binding(
+            get: { viewModel.nativeExtensionReview != nil },
+            set: { if !$0 { viewModel.nativeExtensionReview = nil } }
+        )) {
+            if let review = viewModel.nativeExtensionReview {
+                EditorNativeExtensionReviewDialog(review: review) { viewModel.nativeExtensionReview = nil }
+            }
+        }
+        #endif
     }
 
     private var sidebar: some View {
@@ -585,7 +613,7 @@ struct EditorSettingsWindowView: View {
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(viewModel.showsGraphics || viewModel.usesGlobalAgentSettings || viewModel.selectedSection == .buildExport ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
+                Text(viewModel.showsGlobalScope ? L10n.text("APPLIES TO") : L10n.text("CURRENT PROJECT"))
                     .font(.system(size: 9))
                     .foregroundColor(theme.editorColors.muted)
                 Text(viewModel.scopeTitle)
@@ -610,7 +638,7 @@ struct EditorSettingsWindowView: View {
                 if (viewModel.showsGraphics || viewModel.editorViewModel != nil || viewModel.selectedSection == .buildExport || showsACPConnection),
                    viewModel.selectedSection != .achievements,
                    viewModel.selectedPage != EditorSettingsPage.movieMaker,
-                   !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP) {
+                   !viewModel.showsPage(EditorSettingsPage.studioTools), !viewModel.showsPage(EditorSettingsPage.localMCP), !viewModel.showsStudioCLI {
                     if !viewModel.showsPage(EditorSettingsPage.imageGeneration) {
                         settingsFooter
                     }
@@ -685,7 +713,11 @@ struct EditorSettingsWindowView: View {
 
     @ViewBuilder
     private var selectedSectionContent: some View {
-        if viewModel.showsGraphics {
+        if viewModel.showsStudioCLI {
+            #if os(macOS) || os(Windows) || os(Linux)
+                EditorCLISettingsView()
+            #endif
+        } else if viewModel.showsGraphics {
             EditorGraphicsSettings(model: viewModel)
         } else if viewModel.selectedSection == .buildExport {
             if let platform = viewModel.selectedPage.flatMap(EditorBuildPlatform.init(rawValue:)) {
@@ -862,6 +894,12 @@ struct EditorSettingsWindowView: View {
                     viewModel: viewModel
                 )
             }
+            #if os(Windows) || os(macOS)
+            if EditorDistribution.current.supportsSwiftProjects, viewModel.showsPage(EditorSettingsPage.openXR) {
+                EditorOpenXRSettings(model: editorViewModel)
+                    .accessibilityIdentifier("AdaEditor.Settings.Group." + EditorSettingsPage.openXR)
+            }
+            #endif
             if viewModel.showsPage("INPUT BINDINGS") {
                 EditorInputBindingsSettings(draft: viewModel.inputBindingsDraft)
             }
@@ -878,10 +916,11 @@ struct EditorSettingsWindowView: View {
             }
             settingsGroup("RUN DESTINATION") {
                 HStack(spacing: 8) {
-                    ForEach(EditorRunDestination.toolbarDestinations, id: \.self) { destination in
-                        selectionButton(destination.rawValue, selected: editorViewModel.selectedRunDestination == destination) {
+                    ForEach(editorViewModel.pickerDestinations, id: \.self) { destination in
+                        selectionButton(destination == .player ? destination.pickerLabel : destination.rawValue, selected: editorViewModel.selectedRunDestination == destination) {
                             editorViewModel.selectRunDestination(destination)
                         }
+                        .disabled(!editorViewModel.canChangeBuildTarget)
                     }
                 }
             }

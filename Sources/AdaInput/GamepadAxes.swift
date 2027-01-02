@@ -14,14 +14,14 @@ public enum GamepadAxis: String, Codable, CaseIterable, Hashable, Sendable {
     /// Typically, negative values represent left, and positive values represent right.
     case leftStickX
     /// The vertical (Y) axis of the left analog stick.
-    /// Typically, negative values represent up, and positive values represent down (this can vary).
+    /// Positive values represent up, and negative values represent down.
     case leftStickY
 
     /// The horizontal (X) axis of the right analog stick.
     /// Typically, negative values represent left, and positive values represent right.
     case rightStickX
     /// The vertical (Y) axis of the right analog stick.
-    /// Typically, negative values represent up, and positive values represent down (this can vary).
+    /// Positive values represent up, and negative values represent down.
     case rightStickY
 
     /// The analog input from the left trigger.

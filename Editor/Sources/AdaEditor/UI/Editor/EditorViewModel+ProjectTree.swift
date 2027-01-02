@@ -27,8 +27,15 @@ extension EditorViewModel {
     }
 
     nonisolated static func document(for item: EditorProjectSidebarViewModel.Item) -> EditorWorkbenchDocument {
+        document(for: item, content: nil)
+    }
+
+    nonisolated static func document(
+        for item: EditorProjectSidebarViewModel.Item,
+        content existing: (value: String, errorMessage: String?)?
+    ) -> EditorWorkbenchDocument {
         if URL(fileURLWithPath: item.title).pathExtension.lowercased() == "ui" {
-            let content = textFileContent(for: item)
+            let content = existing ?? textFileContent(for: item)
             return .ui(
                 EditorTextDocument(
                     id: "ui:\(item.relativePath)",
@@ -45,9 +52,17 @@ extension EditorViewModel {
         }
         switch item.kind {
         case .scene:
-            let content = sceneFileContent(for: item)
+            let content = existing ?? sceneFileContent(for: item)
             let defersDecode = content.errorMessage == nil && content.value.utf8.count > 256 * 1_024
-            let sceneModel = defersDecode ? nil : EditorSceneFileLoader.model(from: content.value)
+            let sceneModel: EditorSceneModel?
+            let summary: EditorSceneLoadSummary
+            do {
+                sceneModel = defersDecode ? nil : try EditorSceneModel.decode(from: content.value)
+                summary = sceneModel.map { EditorSceneLoadSummary(entityCount: $0.entities.count, warnings: []) } ?? .empty
+            } catch {
+                sceneModel = nil
+                summary = EditorSceneLoadSummary(entityCount: 0, warnings: [error.localizedDescription])
+            }
             return .scene(
                 EditorSceneDocument(
                     id: "scene:\(item.relativePath)",
@@ -62,12 +77,11 @@ extension EditorViewModel {
                     errorMessage: content.errorMessage,
                     isDirty: false,
                     statusMessage: item.isSymbolicLink ? "Read-only: symbolic link" : content.errorMessage == nil ? "Loaded" : nil,
-                    loadSummary: sceneModel.map { EditorSceneLoadSummary(entityCount: $0.entities.count, warnings: []) }
-                        ?? (defersDecode ? .empty : EditorSceneFileLoader.summary(from: content.value))
+                    loadSummary: summary
                 )
             )
         case let .text(language):
-            let content = textFileContent(for: item)
+            let content = existing ?? textFileContent(for: item)
             return .text(
                 EditorTextDocument(
                     id: "text:\(item.relativePath)",

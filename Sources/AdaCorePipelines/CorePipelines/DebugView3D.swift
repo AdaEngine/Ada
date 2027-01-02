@@ -34,7 +34,7 @@ public enum DebugView3D: String, Codable, Sendable, CaseIterable {
     public var showsWireframe: Bool { self == .wireframe || self == .shadedWireframe }
     /// Base color (texture times factor) before lighting, sRGB encoded.
     case albedo
-    /// Directional-shadow cascade each pixel samples: red, green and blue for cascades 0 to 2, dark gray
+    /// Directional-shadow cascade each pixel samples: red, green, blue and cyan for cascades 0 to 3, dark gray
     /// beyond the shadow distance and mid gray where shadows are off or the mesh does not receive them.
     case cascades
     /// Number of lights reaching each pixel as a blue-to-red ramp (eight or more lights is red).

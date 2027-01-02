@@ -9,6 +9,55 @@ import Testing
 @MainActor
 @Suite("Headless audio", .serialized)
 struct HeadlessAudioTests {
+    @Test("Game restarts replace only the game mixer on a live host output")
+    func hostedGameAudioReusesOutputAndStopsOnRestart() throws {
+        let previousServer = unsafe AudioServer.shared
+        let previousBackend = unsafe RenderEngine.configurations.preferredBackend
+        defer {
+            unsafe AudioServer.shared = previousServer
+            unsafe RenderEngine.configurations.preferredBackend = previousBackend
+        }
+        unsafe RenderEngine.configurations.preferredBackend = .headless
+        let host = try OfflineAudioRenderer()
+        unsafe AudioServer.shared = host.server
+        var spec = SoundSpec()
+        spec.voices = [SoundVoice(wave: .sine, frequency: 440, duration: 0.1)]
+        let resource = try AudioResource.create(from: WAVWriter().encode(SoundSynth.render(spec)))
+        func audible() throws -> Bool {
+            try host.render(frameCount: 1024).contains { abs($0) > 0.001 }
+        }
+
+        for _ in 0..<4 {
+            let game = try AudioServer.serverForPlugin(isolatedOutput: true, sharingOutputOf: host.server)
+            let engine = try #require(game.engine as? MiniAudioEngine)
+            #expect(unsafe ma_engine_get_device(engine.engine.enginePtr) == nil)
+            #expect(unsafe AudioServer.shared === host.server)
+            #expect(game !== host.server)
+            #expect(game.masterVolume == 1)
+            try game.start()
+            let voice = game.prepareAudio(resource).setLoop(true)
+            voice.spatializationEnabled = false
+            voice.play()
+            try #require(try audible(), "Hosted audio must reach the existing output")
+            game.masterVolume = 0
+            #expect(try !audible())
+            #expect(host.server.masterVolume == 1)
+            game.masterVolume = 0.5
+            #expect(try audible())
+            try game.stop()
+            #expect(try !audible())
+            try game.start()
+            #expect(try audible())
+            try game.stop()
+            voice.stop()
+        }
+        let hostVoice = host.server.prepareAudio(resource).setLoop(true)
+        hostVoice.spatializationEnabled = false
+        hostVoice.play()
+        #expect(try audible())
+        hostVoice.stop()
+    }
+
     @Test("Headless rendering keeps audio resources usable without a playback device")
     func headlessPluginDoesNotOpenPlaybackDevice() throws {
         let previousBackend = unsafe RenderEngine.configurations.preferredBackend

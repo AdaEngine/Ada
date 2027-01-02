@@ -9,11 +9,29 @@ public enum AdaScriptSchemaParser {
         public internal(set) var systemCapabilities: [AdaScriptSystemCapabilities] = []
     }
 
-    public static func runtimeMetadata(sources: [AdaScriptCompilerSource]) throws -> RuntimeMetadata {
-        let enums = try collectEnums(sources)
+    /// All projections must collect enum definitions from the same active lines they parse.
+    private struct Projection {
+        let sources: [AdaScriptCompilerSource]
+        let enums: [String: [String]]
+
+        init(_ inputs: [AdaScriptCompilerSource], context: AdaScriptBuildContext) throws {
+            sources = try AdaScriptConditionalCompilation(sources: inputs, context: context).sources.sorted { $0.path < $1.path }
+            enums = try collectEnums(sources)
+        }
+
+        func values<Value>(_ key: KeyPath<Parser.Output, [Value]>) throws -> [Value] {
+            try sources.flatMap { source in
+                var parser = Parser(source: source.source, path: source.path, enums: enums)
+                return try parser.parse()[keyPath: key]
+            }
+        }
+    }
+
+    public static func runtimeMetadata(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> RuntimeMetadata {
+        let projection = try Projection(sources, context: context)
         var metadata = RuntimeMetadata()
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
+        for source in projection.sources {
+            var parser = Parser(source: source.source, path: source.path, enums: projection.enums)
             let output = try parser.parse()
             metadata.schemas += output.schemas
             metadata.networkCommands += output.networkCommands
@@ -50,13 +68,9 @@ public enum AdaScriptSchemaParser {
         return result
     }
 
-    public static func parse(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptDataSchema] {
-        var schemas: [AdaScriptDataSchema] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            schemas += try parser.parse().schemas
-        }
+    public static func parse(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptDataSchema] {
+        let projection = try Projection(sources, context: context)
+        let schemas = try projection.values(\.schemas)
 
         try validateSchemas(schemas)
         return schemas
@@ -84,23 +98,15 @@ public enum AdaScriptSchemaParser {
         }
     }
 
-    public static func parseResourceBindings(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptResourceBinding] {
-        var bindings: [AdaScriptResourceBinding] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            bindings += try parser.parse().resourceBindings
-        }
+    public static func parseResourceBindings(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptResourceBinding] {
+        let projection = try Projection(sources, context: context)
+        let bindings = try projection.values(\.resourceBindings)
         return bindings
     }
 
-    public static func parseNetworkCommands(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptNetworkCommandSchema] {
-        var schemas: [AdaScriptNetworkCommandSchema] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            schemas += try parser.parse().networkCommands
-        }
+    public static func parseNetworkCommands(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptNetworkCommandSchema] {
+        let projection = try Projection(sources, context: context)
+        let schemas = try projection.values(\.networkCommands)
         try validateCommands(schemas)
         return schemas
     }
@@ -118,33 +124,21 @@ public enum AdaScriptSchemaParser {
         }
     }
 
-    public static func parseRemoteCommandBindings(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptRemoteCommandBinding] {
-        var bindings: [AdaScriptRemoteCommandBinding] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            bindings += try parser.parse().remoteCommandBindings
-        }
+    public static func parseRemoteCommandBindings(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptRemoteCommandBinding] {
+        let projection = try Projection(sources, context: context)
+        let bindings = try projection.values(\.remoteCommandBindings)
         return bindings
     }
 
-    public static func parseRPCMethodBindings(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptRPCMethodBinding] {
-        var bindings: [AdaScriptRPCMethodBinding] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            bindings += try parser.parse().rpcMethodBindings
-        }
+    public static func parseRPCMethodBindings(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptRPCMethodBinding] {
+        let projection = try Projection(sources, context: context)
+        let bindings = try projection.values(\.rpcMethodBindings)
         return bindings
     }
 
-    public static func parseScriptables(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptableSchema] {
-        var schemas: [AdaScriptableSchema] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            schemas += try parser.parse().scriptables
-        }
+    public static func parseScriptables(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptableSchema] {
+        let projection = try Projection(sources, context: context)
+        let schemas = try projection.values(\.scriptables)
 
         var ids = Set<String>()
         var names = Set<String>()
@@ -159,23 +153,15 @@ public enum AdaScriptSchemaParser {
         return schemas
     }
 
-    public static func parseSystemCapabilities(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptSystemCapabilities] {
-        var capabilities: [AdaScriptSystemCapabilities] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            capabilities += try parser.parse().systemCapabilities
-        }
+    public static func parseSystemCapabilities(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptSystemCapabilities] {
+        let projection = try Projection(sources, context: context)
+        let capabilities = try projection.values(\.systemCapabilities)
         return capabilities
     }
 
-    public static func parseTools(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptToolSchema] {
-        var schemas: [AdaScriptToolSchema] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            schemas += try parser.parse().tools
-        }
+    public static func parseTools(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptToolSchema] {
+        let projection = try Projection(sources, context: context)
+        let schemas = try projection.values(\.tools)
 
         var ids = Set<String>()
         for schema in schemas {
@@ -186,14 +172,10 @@ public enum AdaScriptSchemaParser {
         return schemas
     }
 
-    public static func parseViews(sources: [AdaScriptCompilerSource]) throws -> [AdaScriptViewSchema] {
-        var schemas: [AdaScriptViewSchema] = []
-        let enums = try collectEnums(sources)
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            var parser = Parser(source: source.source, path: source.path, enums: enums)
-            schemas += try parser.parse().views
-        }
-        schemas += try AdaScriptViewProgram.parse(sources).map(\.schema)
+    public static func parseViews(sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptViewSchema] {
+        let projection = try Projection(sources, context: context)
+        var schemas = try projection.values(\.views)
+        schemas += try AdaScriptViewProgram.parse(projection.sources).map(\.schema)
 
         var ids = Set<String>()
         var names = Set<String>()

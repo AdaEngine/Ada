@@ -148,6 +148,36 @@ struct EditorWorkspaceResizeTests {
         }
     }
 
+    @Test("A captured divider uses the final release position", arguments: ["Left", "Right", "Bottom"], [false, true])
+    func dividerAppliesReleasePosition(panel: String, touch: Bool) async throws {
+        let model = EditorViewModel(project: nil)
+        model.showLeftPanel = true
+        model.showRightPanel = true
+        model.showBottomPanel = true
+        let container = makeContainer(model)
+        let selector = UINodeSelector.accessibilityIdentifier("AdaEditor.Workspace.Resize\(panel)")
+        let original = try container.uiNode(matching: selector)
+        let start = Point(original.absoluteFrame.midX, original.absoluteFrame.midY)
+        let offset = panel == "Left" ? Point(18, 0) : panel == "Right" ? Point(-18, 0) : Point(0, -18)
+        let target = start + offset + offset
+        if touch {
+            container.onTouchesEvent([TouchEvent(window: .empty, location: start, phase: .began, time: 0)])
+            container.onTouchesEvent([TouchEvent(window: .empty, location: start + offset, phase: .moved, time: 0)])
+            await settle(container)
+            container.onTouchesEvent([TouchEvent(window: .empty, location: target, phase: .ended, time: 0)])
+        } else {
+            for (phase, point) in [(MouseEvent.Phase.began, start), (.changed, start + offset), (.ended, target)] {
+                container.onMouseEvent(MouseEvent(window: RID(), button: .left, mousePosition: point, phase: phase, modifierKeys: [], time: 0))
+                await settle(container)
+            }
+        }
+        await settle(container)
+        let final = try container.uiNode(matching: selector)
+        #expect(final.runtimeId == original.runtimeId)
+        #expect(abs(final.absoluteFrame.midX - target.x) <= 1)
+        #expect(abs(final.absoluteFrame.midY - target.y) <= 1)
+    }
+
     @Test("divider drag collapses the panel and it can be reopened", arguments: ["Left", "Right", "Bottom"])
     func dragAndReopen(panel: String) async throws {
         let model = EditorViewModel(project: nil)

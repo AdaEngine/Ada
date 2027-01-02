@@ -49,55 +49,36 @@ struct EditorBottomPanel: View {
                 .padding(.vertical, 6)
             }
 
-            #if os(macOS) || os(Windows) || os(Linux)
-                let showsShader = viewModel.activeOutputTab == "Shader Editor"
-                if showsShader || viewModel.shaderSession.document != nil {
-                    GeometryReader { area in
-                        EditorShaderEditor(viewModel: viewModel, width: area.size.width)
-                            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .frame(height: showsShader ? nil : 0)
-                    .disabled(!showsShader)
-                    .opacity(showsShader ? 1 : 0)
-                    .mask(RectangleShape())
-                }
-            #endif
-            if viewModel.activeOutputTab == "Shader Editor" {
-                EmptyView()
-            } else if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
+            if viewModel.activeOutputTab == "Terminal", EditorDistribution.current == .standalone {
                 EditorTerminalPanel(viewModel: viewModel)
             } else if viewModel.activeOutputTab == "Performance" {
                 EditorPerformancePanel(model: viewModel.performance)
             } else {
-                GeometryReader { geometry in
-                    ScrollViewReader { proxy in
-                        HStack(spacing: 0) {
-                            ScrollView([.horizontal, .vertical]) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    RectangleShape()
-                                        .fill(Color.clear)
-                                        .frame(width: 1, height: 1)
-                                        .id(ScrollTarget.top)
-                                    panelContent
-                                    RectangleShape()
-                                        .fill(Color.clear)
-                                        .frame(width: 1, height: 1)
-                                        .id(ScrollTarget.bottom)
-                                }
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
+                ScrollViewReader { proxy in
+                    HStack(spacing: 0) {
+                        ScrollView([.horizontal, .vertical]) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                RectangleShape()
+                                    .fill(Color.clear)
+                                    .frame(width: 1, height: 1)
+                                    .id(ScrollTarget.top)
+                                panelContent
+                                RectangleShape()
+                                    .fill(Color.clear)
+                                    .frame(width: 1, height: 1)
+                                    .id(ScrollTarget.bottom)
                             }
-
-                            if showsOutputControls {
-                                outputControlRail(proxy)
-                            }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
                         }
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+
+                        if showsOutputControls {
+                            outputControlRail(proxy)
+                        }
                     }
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .background {
@@ -149,14 +130,14 @@ struct EditorBottomPanel: View {
 
     private var outputLog: some View {
         LazyVStack(
-            viewModel.activeOutputTab == "Output" && viewModel.activeLogSource == "Game" ? viewModel.gameLogLines : (viewModel.recoveryLog ?? viewModel.outputLines),
+            visibleLogLines,
             alignment: .leading,
             spacing: 6,
             estimatedRowHeight: 19,
             overscan: 12,
             reuseRowsWithStableIDs: true
         ) { line in
-            outputLine(line.text, color: logColor(for: line.text))
+            outputLine(line.text, selectable: viewModel.activeOutputTab == "Build")
         }
     }
 
@@ -171,14 +152,28 @@ struct EditorBottomPanel: View {
             reuseRowsWithStableIDs: true
         ) { problem in
             outputLine(
-                "\(problem.severity.rawValue.uppercased()) \(problem.filePath):\(problem.range.start.line + 1):\(problem.range.start.character + 1) \(problem.displayMessage)",
-                color: diagnosticColor(for: problem.severity)
+                problemText(problem),
+                color: diagnosticColor(for: problem.severity),
+                selectable: true
             )
         }
     }
 
-    private func outputLine(_ line: String, color: Color? = nil) -> some View {
+    private var visibleLogLines: [EditorWorkspaceLogLine] {
+        if viewModel.activeOutputTab == "Output", viewModel.activeLogSource == "Game" {
+            return viewModel.gameLogLines
+        }
+        return viewModel.recoveryLog ?? viewModel.outputLines
+    }
+
+    private func problemText(_ problem: EditorDiagnostic) -> String {
+        let location = problem.range.start
+        return "\(problem.severity.rawValue.uppercased()) \(problem.filePath):\(location.line + 1):\(location.character + 1) \(problem.displayMessage)"
+    }
+
+    private func outputLine(_ line: String, color: Color? = nil, selectable: Bool = false) -> some View {
         Text(line)
+            .textSelection(selectable && supportsPanelCopy ? .enabled : .disabled)
             .font(.system(size: 13))
             .foregroundColor(color ?? logColor(for: line))
             .lineLimit(1)
@@ -328,31 +323,59 @@ struct EditorBottomPanel: View {
     }
 
     private var showsOutputControls: Bool {
-        viewModel.activeOutputTab == "Build" || viewModel.activeOutputTab == "Output"
+        viewModel.activeOutputTab == "Build" || viewModel.activeOutputTab == "Output" ||
+            (supportsPanelCopy && viewModel.activeOutputTab == "Problems")
+    }
+
+    private var supportsPanelCopy: Bool {
+        #if os(macOS) || os(Windows) || os(Linux)
+        true
+        #else
+        false
+        #endif
+    }
+
+    private var copyOutputButton: some View {
+        let isProblems = viewModel.activeOutputTab == "Problems"
+        let title = isProblems ? "Copy All Problems" : "Copy All Build Output"
+        return outputControlButton(glyph: "\u{E14D}", identifier: "AdaEditor.Output.CopyAll") {
+            let lines = isProblems ? viewModel.problems.map { problemText($0) } : visibleLogLines.map(\.text)
+            if !lines.isEmpty {
+                UIClipboard.setString(lines.joined(separator: "\n"))
+            }
+        }
+        .disabled(isProblems ? viewModel.problems.isEmpty : visibleLogLines.isEmpty)
+        .accessibilityLabel(L10n.tr(title))
+        .modifier(EditorPlaytestTooltip(title: title))
     }
 
     private func outputControlRail(_ proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 6) {
-            outputControlButton(
-                glyph: "\u{E25A}",
-                identifier: "AdaEditor.Output.ScrollToTop"
-            ) {
-                proxy.scrollTo(ScrollTarget.top, anchor: .top)
+            if supportsPanelCopy && viewModel.activeOutputTab != "Output" {
+                copyOutputButton
             }
-            outputControlButton(
-                glyph: "\u{E258}",
-                identifier: "AdaEditor.Output.ScrollToBottom"
-            ) {
-                proxy.scrollTo(ScrollTarget.bottom, anchor: .bottom)
-            }
-            RectangleShape()
-                .fill(theme.editorColors.border.opacity(0.55))
-                .frame(width: 20, height: 1)
-            outputControlButton(
-                glyph: "\u{E872}",
-                identifier: "AdaEditor.Output.Clear"
-            ) {
-                viewModel.clearVisibleLog()
+            if viewModel.activeOutputTab != "Problems" {
+                outputControlButton(
+                    glyph: "\u{E25A}",
+                    identifier: "AdaEditor.Output.ScrollToTop"
+                ) {
+                    proxy.scrollTo(ScrollTarget.top, anchor: .top)
+                }
+                outputControlButton(
+                    glyph: "\u{E258}",
+                    identifier: "AdaEditor.Output.ScrollToBottom"
+                ) {
+                    proxy.scrollTo(ScrollTarget.bottom, anchor: .bottom)
+                }
+                RectangleShape()
+                    .fill(theme.editorColors.border.opacity(0.55))
+                    .frame(width: 20, height: 1)
+                outputControlButton(
+                    glyph: "\u{E872}",
+                    identifier: "AdaEditor.Output.Clear"
+                ) {
+                    viewModel.clearVisibleLog()
+                }
             }
             Spacer()
         }
@@ -380,10 +403,12 @@ struct EditorBottomPanel: View {
 
 private struct EditorOutputControlButtonStyle: ButtonStyle {
     let theme: Theme
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundColor(configuration.state.isHighlighted ? theme.editorColors.text : theme.editorColors.muted)
+            .opacity(isEnabled ? 1 : 0.45)
             .background(
                 RoundedRectangleShape(cornerRadius: 5)
                     .fill(configuration.state.isHighlighted ? theme.editorColors.surfaceElevated : Color.clear)
@@ -397,25 +422,21 @@ struct EditorAuthoringDock: View {
     @Environment(\.metrics) private var metrics
     @Environment(\.theme) private var theme
     private var tool: String { viewModel.toolStrip.activeLeftBottomTool }
-    private var viewport: EditorSceneViewportModel? {
-        _ = viewModel.inspectorSidebar.numericViewportID
-        return viewModel.inspectorSidebar.numericViewport
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 0) {
-                        tab("Terrain", "\u{E564}", active: tool == "terrain") {
-                            if let viewport { viewModel.showTerrainDock(viewport) }
-                        }.disabled(viewport == nil)
                         tab("Animation", "\u{E02C}", active: tool == "animator") {
                             viewModel.openCinematicPanel()
                         }
                         ForEach(["Output", "Problems"] + metrics.outputTabs.filter { !["Output", "Problems"].contains($0) }, id: \.self) { name in
-                            tab(name, name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
-                                active: tool != "terrain" && tool != "animator" && viewModel.activeOutputTab == name) {
+                            tab(
+                                name,
+                                name == "Output" ? "\u{E89E}" : name == "Problems" ? "\u{E001}" : "",
+                                active: tool != "animator" && viewModel.activeOutputTab == name
+                            ) {
                                 viewModel.leaveAuthoringTool()
                                 viewModel.toolStrip.activeLeftBottomTool = "build"
                                 viewModel.selectOutputTab(name)
@@ -427,16 +448,7 @@ struct EditorAuthoringDock: View {
                     viewModel.showBottomPanel = false
                 }
             }.frame(height: 32).background(theme.editorColors.surfaceElevated)
-            if tool == "terrain" {
-                if let viewport {
-                    EditorTerrainDockPanel(state: viewport.terrainEditing, onChange: viewport.invalidatePreviewFrame, viewport: viewport) {
-                        viewModel.showBottomPanel = false
-                    }
-                    .id(ObjectIdentifier(viewport))
-                } else {
-                    Text(L10n.tr("Select a terrain")).padding(10)
-                }
-            } else if tool == "animator" {
+            if tool == "animator" {
                 EditorAnimationPanel(viewModel: viewModel)
             } else {
                 EditorBottomPanel(viewModel: viewModel, showsTabs: false)
@@ -460,4 +472,105 @@ struct EditorAuthoringDock: View {
         .modifier(EditorWorkspaceTabChrome(isSelected: active))
         .accessibilityIdentifier("AdaEditor.Output.Tab.\(title)")
     }
+}
+
+enum EditorStudioAuthoringTool: String, CaseIterable {
+    case audioMixer = "Audio Mixer"
+    case shaderEditor = "Shader Editor"
+    case terrain = "Terrain"
+}
+
+struct EditorStudioToolsDock: View {
+    let viewModel: EditorViewModel
+    @Environment(\.theme) private var theme
+    @State private var shaderGraphChoice = ""
+
+    var body: some View {
+        GeometryReader { area in
+            let contentHeight = max(0, area.size.height - 32)
+            VStack(alignment: .leading, spacing: 0) {
+                tabs
+                toolBody(width: area.size.width, height: contentHeight)
+                    .frame(width: area.size.width, height: contentHeight, alignment: .topLeading)
+            }
+            .frame(width: area.size.width, height: area.size.height, alignment: .topLeading)
+        }
+        .background(theme.editorColors.background)
+        .accessibilityIdentifier("AdaEditor.Tools.Dock")
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    Text(L10n.tr("Tools"))
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.editorColors.muted)
+                        .padding(.horizontal, 12)
+                    ForEach(EditorStudioAuthoringTool.allCases, id: \.self) { tool in
+                        let selected = tool == viewModel.studioAuthoringTool
+                        Button(action: { viewModel.showStudioTools(tool) }) {
+                            Text(L10n.tr(tool.rawValue))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(selected ? theme.editorColors.text : theme.editorColors.muted)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 12)
+                                .frame(height: 32)
+                        }
+                        .buttonStyle(EditorChromeHoverButtonStyle(theme: theme, cornerRadius: 0))
+                        .modifier(EditorWorkspaceTabChrome(isSelected: selected))
+                        .accessibilityIdentifier("AdaEditor.Tools.Tab.\(tool.rawValue)")
+                    }
+                }
+            }
+            EditorSceneToolbarButton(title: "Close", symbol: "\u{E5CD}", identifier: "AdaEditor.Tools.Close", isSelected: false, compact: true) {
+                viewModel.showBottomPanel = false
+            }
+        }
+        .frame(height: 32)
+        .background(theme.editorColors.surfaceElevated)
+    }
+
+    @ViewBuilder private func toolBody(width: Float, height: Float) -> some View {
+        switch viewModel.studioAuthoringTool {
+        case .audioMixer:
+            EditorAudioMixerPanel(viewModel: viewModel)
+        case .shaderEditor:
+            #if os(macOS) || os(Windows) || os(Linux)
+                let graphs = viewModel.projectSidebar.items.filter { !$0.isFolder && $0.title.hasSuffix(".shadergraph") }
+                let pickerHeight: Float = graphs.isEmpty ? 0 : 34
+                VStack(alignment: .leading, spacing: 0) {
+                    if !graphs.isEmpty {
+                        shaderGraphPicker(graphs)
+                            .frame(height: pickerHeight)
+                    }
+                    EditorShaderEditor(viewModel: viewModel, width: width, height: max(0, height - pickerHeight))
+                }
+            #endif
+        case .terrain:
+            if let viewport = viewModel.inspectorSidebar.numericViewport {
+                EditorTerrainDockPanel(state: viewport.terrainEditing, onChange: viewport.invalidatePreviewFrame, viewport: viewport) {
+                    viewModel.showBottomPanel = false
+                }
+                .id(ObjectIdentifier(viewport))
+            } else {
+                Text(L10n.tr("Open a scene to edit its terrain.")).padding(12)
+            }
+        }
+    }
+
+    #if os(macOS) || os(Windows) || os(Linux)
+        private func shaderGraphPicker(_ graphs: [EditorProjectSidebarViewModel.Item]) -> some View {
+            EditorEnumField(cases: [""] + graphs.map(\.relativePath), selection: Binding(
+                get: { shaderGraphChoice }, set: { path in
+                    guard let item = graphs.first(where: { $0.relativePath == path }) else { return }
+                    viewModel.workbench.open(.asset(EditorViewModel.assetDocument(for: item)))
+                    shaderGraphChoice = ""
+                }
+            ), accessibilityID: "AdaEditor.Tools.OpenShaderGraph", labels: ["": L10n.tr("Open Shader Graph")], localizesValues: false)
+            .frame(width: 235)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+        }
+    #endif
 }

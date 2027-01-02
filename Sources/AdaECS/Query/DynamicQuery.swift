@@ -1,4 +1,5 @@
 import AdaUtils
+import Atomics
 
 /// A query whose component types are resolved at runtime.
 ///
@@ -90,6 +91,14 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         let data: UnsafeMutableRawPointer
         let stride: Int
         let changedTicks: UnsafeMutablePointer<Tick>
+        let writes: ManagedAtomic<UInt64>
+
+        // Dynamic cursors resolve the current tick at the write, which
+        // need not be the same tick at which the column was bound.
+        func markChanged(row: Int, tick: Tick) {
+            writes.wrappingIncrement(ordering: .relaxed)
+            unsafe changedTicks[row] = tick
+        }
     }
 
     private let componentIDs: [ComponentId]
@@ -97,6 +106,7 @@ public final class DynamicQueryCursor: @unchecked Sendable {
     private let state: QueryState
     private var archetypePosition = 0
     private var chunkPosition = 0
+    private var chunkStart = 0
     private var rowPosition = -1
     /// One entry per fetched component; `nil` where an optional component is absent from the chunk.
     private var columns: [Column?] = []
@@ -116,6 +126,7 @@ public final class DynamicQueryCursor: @unchecked Sendable {
     public func reset() {
         archetypePosition = 0
         chunkPosition = 0
+        chunkStart = 0
         rowPosition = -1
         columns.removeAll(keepingCapacity: true)
         changedTicks.removeAll(keepingCapacity: true)
@@ -134,7 +145,10 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         guard let world = state.world else {
             return false
         }
+        return advance(in: world)
+    }
 
+    private func advance(in world: World) -> Bool {
         while archetypePosition < state.archetypeIndecies.count {
             let archetypeIndex = state.archetypeIndecies[archetypePosition]
             guard world.storageArchetypes.archetypes.indices.contains(archetypeIndex) else {
@@ -148,6 +162,7 @@ public final class DynamicQueryCursor: @unchecked Sendable {
             }
             let chunk = archetype.chunks.chunks[chunkPosition]
             if rowPosition + 1 >= chunk.count {
+                chunkStart += chunk.count
                 chunkPosition += 1
                 rowPosition = -1
                 columnsAreBound = false
@@ -161,14 +176,19 @@ public final class DynamicQueryCursor: @unchecked Sendable {
 
             rowPosition += 1
             let candidateID = chunk.entities[rowPosition]
-            guard
-                let location = state.entities.entities[candidateID],
-                archetype.entities.indices.contains(location.archetypeRow),
-                archetype.entities[location.archetypeRow].isActive
-            else {
+            // On dense appends the two orders match. Deletion or migration
+            // can swap different rows in the archetype and in the chunk.
+            // Only use the direct index when the actual entity ID agrees.
+            let denseIndex = chunkStart + rowPosition
+            let entityIndex: Int
+            if archetype.entities.indices.contains(denseIndex), archetype.entities[denseIndex].id == candidateID {
+                entityIndex = denseIndex
+            } else if let location = world.entities.entities[candidateID], archetype.entities.indices.contains(location.archetypeRow) {
+                entityIndex = location.archetypeRow
+            } else {
                 continue
             }
-            guard passesTickFilters() else {
+            guard archetype.entities[entityIndex].isActive, passesTickFilters(in: world) else {
                 continue
             }
             entityID = candidateID
@@ -203,22 +223,23 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         let world: World = state.world
         let pointer = unsafe column.data.advanced(by: row * column.stride).assumingMemoryBound(to: C.self)
         defer {
-            unsafe column.changedTicks.advanced(by: row).pointee = world.currentTick
+            column.markChanged(row: row, tick: world.currentTick)
             world.componentChanges.record(entity: entity, component: type.identifier)
         }
         try unsafe update(&pointer.pointee)
         return true
     }
 
-    private func passesTickFilters() -> Bool {
+    private func passesTickFilters(in world: World) -> Bool {
         guard !changedTicks.isEmpty || !addedTicks.isEmpty || !options.changed.isEmpty || !options.added.isEmpty else {
             return true
         }
-        let world = state.world!
         let lastTick = state.lastTick
         let currentTick = world.currentTick
         func anyNewer(_ ticks: [UnsafeMutablePointer<Tick>], required: Bool) -> Bool {
-            guard required else { return true }
+            guard required else {
+                return true
+            }
             return ticks.contains { unsafe $0.advanced(by: rowPosition).pointee.isNewerThan(lastTick: lastTick, currentTick: currentTick) }
         }
         return anyNewer(changedTicks, required: !options.changed.isEmpty)
@@ -246,6 +267,18 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         field: ReflectedComponentField,
         value: ReflectedFieldValue
     ) -> Bool {
+        guard let world = state.world else {
+            return false
+        }
+        return write(componentAt: componentIndex, field: field, value: value, in: world)
+    }
+
+    func write(
+        componentAt componentIndex: Int,
+        field: borrowing ReflectedComponentField,
+        value: ReflectedFieldValue,
+        in world: World
+    ) -> Bool {
         guard
             columns.indices.contains(componentIndex), rowPosition >= 0,
             let column = columns[componentIndex],
@@ -257,14 +290,83 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         guard unsafe writePointer(pointer, value) else {
             return false
         }
-        unsafe column.changedTicks.advanced(by: rowPosition).pointee = state.world.currentTick
-        state.world.componentChanges.record(entity: entityID, component: componentIDs[componentIndex])
+        column.markChanged(row: rowPosition, tick: world.currentTick)
+        world.componentChanges.record(entity: entityID, component: componentIDs[componentIndex])
+        return true
+    }
+
+    // Keep the unowned query world's strong borrow local to this traversal.
+    // This is the ordinary advance/write path, including every filter and tick.
+    func execute(_ program: QueryFieldProgram, fuel: Int64, unorderedIsLess: Bool) -> QueryFieldProgram.Result {
+        guard let world = state.world,
+              program.payloads.isEmpty || acceptsPayloads(program, in: world, fuel: fuel) else {
+            return .declined
+        }
+        reset()
+        var ticks: Int64 = 0
+        while ticks < fuel {
+            ticks += 1
+            guard advance(in: world) else {
+                return .finished(ticks: ticks)
+            }
+            if let condition = program.condition {
+                guard let matches = condition.matches(self, unorderedIsLess: unorderedIsLess) else {
+                    return .invalid(ticks: ticks, store: nil)
+                }
+                if !matches { continue }
+            }
+            for index in program.stores.indices where !program.stores[index].apply(to: self, in: world) {
+                return .invalid(ticks: ticks, store: index)
+            }
+        }
+        return .exhausted
+    }
+
+    // A runtime field's default does not establish its tag on every entity.
+    // Validate all involved columns before the first write, including later
+    // chunks. This only inspects plain storage, never calls custom getters.
+    // Inactive or filtered rows can conservatively cause an iterator fallback.
+    private func acceptsPayloads(_ program: QueryFieldProgram, in world: World, fuel: Int64) -> Bool {
+        var remaining = fuel
+        for index in state.archetypeIndecies {
+            guard world.storageArchetypes.archetypes.indices.contains(index) else {
+                return false
+            }
+            for chunk in world.storageArchetypes.archetypes[index].chunks.chunks where !chunk.isEmpty {
+                guard remaining > Int64(chunk.count) else {
+                    return false
+                }
+                remaining -= Int64(chunk.count)
+                for (column, indices) in program.payloads {
+                    guard componentIDs.indices.contains(column),
+                          let data = chunk.componentsData[componentIDs[column]],
+                          data.componentType == RuntimeComponentPayload.self else {
+                        return false
+                    }
+                    for row in 0..<chunk.count {
+                        guard data.data.isInitialized(at: row) else {
+                            return false
+                        }
+                        let payload = data.data.get(at: row, as: RuntimeComponentPayload.self)
+                        guard payload.componentID == componentIDs[column] else {
+                            return false
+                        }
+                        for field in indices {
+                            guard payload.values.indices.contains(field), case .double = payload.values[field] else {
+                                return false
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return true
     }
 
     private func moveToNextArchetype() {
         archetypePosition += 1
         chunkPosition = 0
+        chunkStart = 0
         rowPosition = -1
         columnsAreBound = false
     }
@@ -276,9 +378,10 @@ public final class DynamicQueryCursor: @unchecked Sendable {
         guard !chunk.isEmpty else {
             return false
         }
+        let columnsByID: SparseSet<ComponentId, Chunk.ComponentsData> = chunk.componentsData
         for componentID in componentIDs {
             guard
-                let componentData = chunk.componentsData[componentID],
+                let componentData = columnsByID[componentID],
                 let data = unsafe componentData.data.buffer.pointer.baseAddress,
                 let changed = unsafe componentData.changeTicks.buffer.pointer.baseAddress?
                     .assumingMemoryBound(to: Tick.self)
@@ -294,18 +397,19 @@ public final class DynamicQueryCursor: @unchecked Sendable {
                 Column(
                     data: data,
                     stride: componentData.data.layout.size,
-                    changedTicks: changed
+                    changedTicks: changed,
+                    writes: componentData.writes
                 )
             )
         }
         for componentID in options.changed {
-            if let ticks = unsafe chunk.componentsData[componentID]?.changeTicks.buffer.pointer.baseAddress?
+            if let ticks = unsafe columnsByID[componentID]?.changeTicks.buffer.pointer.baseAddress?
                 .assumingMemoryBound(to: Tick.self) {
                 unsafe changedTicks.append(ticks)
             }
         }
         for componentID in options.added {
-            if let ticks = unsafe chunk.componentsData[componentID]?.addedTicks.buffer.pointer.baseAddress?
+            if let ticks = unsafe columnsByID[componentID]?.addedTicks.buffer.pointer.baseAddress?
                 .assumingMemoryBound(to: Tick.self) {
                 unsafe addedTicks.append(ticks)
             }

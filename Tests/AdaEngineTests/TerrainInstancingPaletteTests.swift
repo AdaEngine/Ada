@@ -76,8 +76,8 @@ extension TerrainSourceRuntimeTests {
         try Model3DDrawPass().render(with: encoder, world: render, view: view, item: item)
         #expect(encoder.drawCount == 1)
         let identity = try #require(skins.identityBuffer)
-        #expect(encoder.uniforms[14] === identity)
-        #expect(encoder.uniforms[24] === identity)
+        #expect(encoder.storage[14] === identity)
+        #expect(encoder.storage[24] === identity)
         let animated = Opaque3DRenderItem(
             entity: item.entity,
             drawPass: item.drawPass,
@@ -90,14 +90,16 @@ extension TerrainSourceRuntimeTests {
             batchRange: item.batchRange,
             skinningBuffer: skins.buffer(for: source.entity)
         )
+        encoder.storage.removeAll()
         try Model3DDrawPass().render(with: encoder, world: render, view: view, item: animated)
         #expect(encoder.drawCount == 2)
-        #expect(encoder.uniforms[24] === skins.previousBuffer(for: source.entity))
+        #expect(encoder.storage[14] === skins.buffer(for: source.entity))
+        #expect(encoder.storage[24] === skins.previousBuffer(for: source.entity))
     }
 }
 
 private final class TerrainPaletteRecordingEncoder: RenderCommandEncoder {
-    var uniforms: [Int: any UniformBuffer] = [:]
+    var storage: [Int: any Buffer] = [:]
     var drawCount = 0
     func pushDebugName(_: String) {}
     func popDebugName() {}
@@ -113,7 +115,9 @@ private final class TerrainPaletteRecordingEncoder: RenderCommandEncoder {
     func setFragmentSamplerState(_: Sampler, slot _: Int) {}
     func setResourceSet(_ resourceSet: RenderResourceSet, index _: Int) {
         for binding in resourceSet.bindings {
-            if case .uniformBuffer(let buffer, _) = binding.resource { uniforms[binding.binding] = buffer }
+            if case .storageBuffer(let buffer) = binding.resource {
+                storage[binding.binding] = buffer
+            }
         }
     }
     func setViewport(_: Rect) {}

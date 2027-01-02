@@ -4,11 +4,13 @@
 //
 
 #if SAGA_RENDER && canImport(SAGACompiler)
+    import AdaUtils
     import Math
     import SAGA
     import SAGACore
     import SAGATypes
     import Synchronization
+    import Tracing
 
     /// Hands out the windows of a SAGA render backend to its device.
     protocol SAGAWindowProvider: AnyObject {
@@ -20,6 +22,7 @@
         let context: SAGAContext
         let windowId: WindowID
         let pixelFormat: PixelFormat
+        let usesBufferedPresentation: Bool
         private let waitsForPresentation: Bool
         private let limitsQueuedPresentations: Bool
         struct PresentationCallbacks: Sendable {
@@ -36,6 +39,7 @@
             var size: SizeInt
             var scaleFactor: Float
             var backbuffer: SAGAGPUTexture?
+            var buffered: SAGAWindowBackbuffers?
             var lastPresentation: SubmissionTicket?
             var queuedPresentations = 0
             var presentationNeedsRetry = false
@@ -45,6 +49,11 @@
             #endif
             var isPresenting = false
             var isRetired = false
+
+            mutating func takePresentationWaiters() -> [AsyncStream<Bool>.Continuation] {
+                defer { presentationWaiters.removeAll(keepingCapacity: true) }
+                return presentationWaiters
+            }
         }
 
         private let state: Mutex<State>
@@ -58,16 +67,20 @@
             surfaceID: UInt32? = 0,
             waitsForPresentation: Bool = false,
             limitsQueuedPresentations: Bool = false,
+            usesBufferedPresentation: Bool = false,
             presentationCallbacks: PresentationCallbacks? = nil
         ) {
             self.context = context
             self.windowId = windowId
             self.pixelFormat = pixelFormat
             self.waitsForPresentation = waitsForPresentation
+            self.usesBufferedPresentation = usesBufferedPresentation
             self.limitsQueuedPresentations = limitsQueuedPresentations
             self.presentationCallbacks = presentationCallbacks
             if let surfaceID { surface.fulfill(surfaceID) }
-            self.state = Mutex(State(size: size, scaleFactor: scaleFactor, backbuffer: nil))
+            self.state = Mutex(State(
+                size: size, scaleFactor: scaleFactor, buffered: usesBufferedPresentation ? SAGAWindowBackbuffers() : nil
+            ))
         }
 
         #if SAGA_NATIVE
@@ -86,28 +99,48 @@
             }
         #endif
 
-        /// Wait only at the next acquisition. A single-buffered Metal window must
-        /// finish its previous present before the backbuffer can be written again.
-        func pacePendingPresentation() async -> Bool {
-            guard waitsForPresentation || limitsQueuedPresentations else {
+        /// Wait only when the next frame has no reusable color attachment.
+        func pacePendingPresentation(preservingColor: Bool = false) async -> Bool {
+            guard usesBufferedPresentation || waitsForPresentation || limitsQueuedPresentations else {
                 return false
             }
-            let (stream, pending) = state.withLock { state -> (AsyncStream<Bool>?, Bool) in
-                guard !state.isRetired, state.isPresenting || state.queuedPresentations > 0 else {
-                    return (nil, false)
+            var waited = false
+            while !Task.isCancelled {
+                let (stream, pending) = state.withLock { state -> (AsyncStream<Bool>?, Bool) in
+                    guard !state.isRetired else {
+                        return (nil, false)
+                    }
+                    if let buffered = state.buffered {
+                        guard !buffered.hasCapacity(preservingColor: preservingColor) else {
+                            return (nil, waited)
+                        }
+                    } else {
+                        guard state.isPresenting || state.queuedPresentations > 0 else {
+                            return (nil, false)
+                        }
+                        guard state.isPresenting || state.queuedPresentations >= Self.presentationLimit else {
+                            return (nil, true)
+                        }
+                    }
+                    let (stream, waiter) = AsyncStream<Bool>.makeStream()
+                    state.presentationWaiters.append(waiter)
+                    return (stream, true)
                 }
-                guard state.isPresenting || state.queuedPresentations >= Self.presentationLimit else {
-                    return (nil, true)
+                guard let stream else {
+                    return pending
                 }
-                let (stream, waiter) = AsyncStream<Bool>.makeStream()
-                state.presentationWaiters.append(waiter)
-                return (stream, true)
+                let span = usesBufferedPresentation ? AdaTrace.startSpan("Window backbuffer wait") : nil
+                defer { span?.end() }
+                var iterator = stream.makeAsyncIterator()
+                guard await iterator.next() == true else {
+                    return false
+                }
+                guard usesBufferedPresentation else {
+                    return true
+                }
+                waited = true
             }
-            guard let stream else {
-                return pending
-            }
-            var iterator = stream.makeAsyncIterator()
-            return await iterator.next() ?? false
+            return false
         }
 
         func updatePresentationRetry(_ needed: Bool) {
@@ -135,40 +168,94 @@
         }
 
         func resize(to size: SizeInt, scaleFactor: Float? = nil) {
-            state.withLock {
-                $0.size = size
-                if let scaleFactor { $0.scaleFactor = scaleFactor }
-                $0.backbuffer = nil
+            let waiters = state.withLock { state -> [AsyncStream<Bool>.Continuation] in
+                let scaleFactor = scaleFactor ?? state.scaleFactor
+                if state.buffered != nil, state.size == size, state.scaleFactor == scaleFactor {
+                    return []
+                }
+                state.size = size
+                state.scaleFactor = scaleFactor
+                state.backbuffer = nil
+                state.buffered?.invalidate()
+                return state.buffered?.hasCapacity() == true ? state.takePresentationWaiters() : []
+            }
+            Self.resume(waiters, available: true)
+        }
+
+        func acquireDrawable(preservingColor: Bool = false) -> SAGADrawable? {
+            guard usesBufferedPresentation else {
+                return currentBackbuffer().map { SAGADrawable(texture: $0, window: self) }
+            }
+            return state.withLock { state in
+                guard !state.isRetired, presentationCallbacks?.canAcquire() != false else {
+                    return nil
+                }
+                let size = state.size
+                let scale = state.scaleFactor
+                guard let lease = state.buffered?.acquire(
+                    preservingColor: preservingColor,
+                    makeTexture: { makeBackbuffer(size: size, scaleFactor: scale) }
+                ) else {
+                    return nil
+                }
+                return SAGADrawable(texture: lease.texture, window: self, reservation: lease.id)
             }
         }
 
-        /// Returns the texture for the current frame, creating it after a resize.
+        /// Legacy backends share one color attachment and apply their existing presentation policy.
         func currentBackbuffer() -> SAGAGPUTexture? {
             state.withLock { state in
-                guard !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit,
+                guard !usesBufferedPresentation, !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit,
                       presentationCallbacks?.canAcquire() != false else {
                     return nil
                 }
                 if let backbuffer = state.backbuffer {
                     return backbuffer
                 }
-                let width = max(1, Int(Float(state.size.width) * state.scaleFactor))
-                let height = max(1, Int(Float(state.size.height) * state.scaleFactor))
-                let descriptor = TextureDescriptor(
-                    width: width,
-                    height: height,
-                    pixelFormat: pixelFormat,
-                    textureUsage: [.renderTarget, .read],
-                    textureType: .texture2D,
-                    debugLabel: "Window backbuffer"
-                )
-                state.backbuffer = try? SAGAGPUTexture(context: context, descriptor: descriptor)
+                state.backbuffer = makeBackbuffer(size: state.size, scaleFactor: state.scaleFactor)
                 return state.backbuffer
             }
         }
 
-        func present(_ backbuffer: SAGAGPUTexture) {
+        private func makeBackbuffer(size: SizeInt, scaleFactor: Float) -> SAGAGPUTexture? {
+            let descriptor = TextureDescriptor(
+                width: max(1, Int(Float(size.width) * scaleFactor)),
+                height: max(1, Int(Float(size.height) * scaleFactor)),
+                pixelFormat: pixelFormat,
+                textureUsage: [.renderTarget, .read],
+                textureType: .texture2D,
+                debugLabel: "Window backbuffer"
+            )
+            return try? SAGAGPUTexture(context: context, descriptor: descriptor)
+        }
+
+        private func enqueueReadyPresentations(_ state: inout State) {
+            while let lease = state.buffered?.takeNextPresentation() {
+                enqueuePresentation(lease.texture, reservation: lease.id)
+            }
+        }
+
+        func abandonDrawable(_ id: UInt64) {
+            let waiters = state.withLock { state -> [AsyncStream<Bool>.Continuation] in
+                guard state.buffered?.abandon(id) == true else {
+                    return []
+                }
+                enqueueReadyPresentations(&state)
+                return state.takePresentationWaiters()
+            }
+            Self.resume(waiters, available: true)
+        }
+
+        func present(_ backbuffer: SAGAGPUTexture, reservation: UInt64? = nil) {
             state.withLock { state in
+                if let reservation {
+                    guard !state.isRetired else {
+                        return
+                    }
+                    state.buffered?.markReady(reservation)
+                    enqueueReadyPresentations(&state)
+                    return
+                }
                 guard !state.isRetired, !state.isPresenting, state.queuedPresentations < Self.presentationLimit else {
                     return
                 }
@@ -181,61 +268,80 @@
                 state.isPresenting = waitsForPresentation
                 state.presentationNeedsRetry = false
                 if limitsQueuedPresentations { state.queuedPresentations += 1 }
-                context.queue.enqueue(onUnavailable: { [self] in finishPresentation() }) { [self] device in
-                    var waitsOffQueue = false
-                    defer { if !waitsOffQueue { finishPresentation() } }
-                    let texture = try backbuffer.slot.get()
-                    let surfaceID = try surface.get()
-                    guard presentationCallbacks?.prepare() != false else {
-                        self.state.withLock { $0.presentationNeedsRetry = !$0.isRetired }
-                        return
+                enqueuePresentation(backbuffer, reservation: nil)
+            }
+        }
+
+        private func enqueuePresentation(_ backbuffer: SAGAGPUTexture, reservation: UInt64?) {
+            context.queue.enqueue(onUnavailable: { [self] in finishPresentation(reservation: reservation) }) { [self] device in
+                var waitsOffQueue = false
+                defer { if !waitsOffQueue { finishPresentation(reservation: reservation) } }
+                let texture = try backbuffer.slot.get()
+                let surfaceID = try surface.get()
+                guard presentationCallbacks?.prepare() != false else {
+                    self.state.withLock { $0.presentationNeedsRetry = !$0.isRetired }
+                    return
+                }
+                let ticket: SubmissionTicket
+                do {
+                    ticket = try await device.present(texture, surface: surfaceID)
+                } catch {
+                    if presentationCallbacks != nil { updatePresentationRetry(true) }
+                    throw error
+                }
+                self.state.withLock {
+                    if let reservation {
+                        $0.buffered?.record(ticket, for: reservation)
+                    } else {
+                        $0.lastPresentation = ticket
                     }
-                    let ticket: SubmissionTicket
+                }
+                #if os(macOS) && SAGA_METAL
+                let deferPresentation = waitsForPresentation && !context.debugErrors
+                #else
+                let deferPresentation = false
+                #endif
+                if (reservation != nil && !context.debugErrors) || limitsQueuedPresentations || deferPresentation {
+                    waitsOffQueue = true
+                    context.queue.enqueueRetirement(ordered: false) { [self] in
+                        let span = reservation != nil ? AdaTrace.startSpan("SAGA presentation retirement") : nil
+                        defer { span?.end() }
+                        defer { finishPresentation(reservation: reservation) }
+                        try await ticket.wait()
+                    }
+                } else if waitsForPresentation || reservation != nil {
                     do {
-                        ticket = try await device.present(texture, surface: surfaceID)
+                        try await ticket.wait()
                     } catch {
-                        if presentationCallbacks != nil { updatePresentationRetry(true) }
+                        updatePresentationRetry(true)
                         throw error
-                    }
-                    self.state.withLock { $0.lastPresentation = ticket }
-                    #if os(macOS) && SAGA_METAL
-                    let deferPresentation = waitsForPresentation && !context.debugErrors
-                    #else
-                    let deferPresentation = false
-                    #endif
-                    if limitsQueuedPresentations || deferPresentation {
-                        waitsOffQueue = true
-                        context.queue.enqueueRetirement(ordered: false) { [self] in
-                            defer { finishPresentation() }
-                            try await ticket.wait()
-                        }
-                    } else if waitsForPresentation {
-                        do {
-                            try await ticket.wait()
-                        } catch {
-                            updatePresentationRetry(true)
-                            throw error
-                        }
                     }
                 }
             }
         }
 
-        private func finishPresentation() {
-            guard waitsForPresentation || limitsQueuedPresentations else {
+        private func finishPresentation(reservation: UInt64?) {
+            guard reservation != nil || waitsForPresentation || limitsQueuedPresentations else {
                 return
             }
             let waiters = state.withLock { state -> [AsyncStream<Bool>.Continuation] in
-                state.isPresenting = false
-                if limitsQueuedPresentations { state.queuedPresentations -= 1 }
-                guard state.queuedPresentations < Self.presentationLimit else {
-                    return []
+                if let reservation {
+                    state.buffered?.complete(reservation)
+                } else {
+                    state.isPresenting = false
+                    if limitsQueuedPresentations { state.queuedPresentations -= 1 }
+                    guard state.queuedPresentations < Self.presentationLimit else {
+                        return []
+                    }
                 }
-                defer { state.presentationWaiters.removeAll(keepingCapacity: true) }
-                return state.presentationWaiters
+                return state.takePresentationWaiters()
             }
+            Self.resume(waiters, available: true)
+        }
+
+        private static func resume(_ waiters: [AsyncStream<Bool>.Continuation], available: Bool) {
             for waiter in waiters {
-                waiter.yield(true)
+                if available { waiter.yield(true) }
                 waiter.finish()
             }
         }
@@ -246,23 +352,37 @@
                     return []
                 }
                 state.isRetired = true
+                state.buffered?.invalidate()
                 context.queue.enqueueCleanup { [self] in
                     guard let id = try? surface.get() else {
                         return
                     }
-                    let ticket = self.state.withLock { $0.lastPresentation }
-                    do {
-                        try await ticket?.wait()
-                    } catch {
-                        await removeSurface(id)
-                        throw error
+                    let tickets = self.state.withLock { state in
+                        state.buffered?.pendingTickets ?? (state.lastPresentation.map { [$0] } ?? [])
                     }
-                    await removeSurface(id)
+                    let removeAfterRetirement: @Sendable () async throws -> Void = {
+                        var firstError: (any Error)?
+                        for ticket in tickets {
+                            do {
+                                try await ticket.wait()
+                            } catch {
+                                firstError = firstError ?? error
+                            }
+                        }
+                        await removeSurface(id)
+                        if let firstError {
+                            throw firstError
+                        }
+                    }
+                    if usesBufferedPresentation {
+                        context.queue.enqueueRetirement(ordered: false, removeAfterRetirement)
+                    } else {
+                        try await removeAfterRetirement()
+                    }
                 }
-                defer { state.presentationWaiters.removeAll(keepingCapacity: true) }
-                return state.presentationWaiters
+                return state.takePresentationWaiters()
             }
-            for waiter in waiters { waiter.finish() }
+            Self.resume(waiters, available: false)
         }
     }
 
@@ -276,10 +396,11 @@
         var drawablePixelFormat: PixelFormat { window.pixelFormat }
 
         func getNextDrawable(_: RenderDevice) -> (any Drawable)? {
-            guard let texture = window.currentBackbuffer() else {
-                return nil
-            }
-            return SAGADrawable(texture: texture, window: window)
+            window.acquireDrawable()
+        }
+
+        func getNextDrawable(preservingColor: Bool) -> (any Drawable)? {
+            window.acquireDrawable(preservingColor: preservingColor)
         }
     }
 
@@ -288,14 +409,23 @@
         private let backbuffer: SAGAGPUTexture
         private let window: SAGAWindow
 
-        init(texture: SAGAGPUTexture, window: SAGAWindow) {
+        private let reservation: UInt64?
+
+        init(texture: SAGAGPUTexture, window: SAGAWindow, reservation: UInt64? = nil) {
             self.texture = texture
             self.backbuffer = texture
             self.window = window
+            self.reservation = reservation
+        }
+
+        deinit {
+            if let reservation {
+                window.abandonDrawable(reservation)
+            }
         }
 
         func present() throws {
-            window.present(backbuffer)
+            window.present(backbuffer, reservation: reservation)
         }
     }
 #endif

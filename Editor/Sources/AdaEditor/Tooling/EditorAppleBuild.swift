@@ -20,6 +20,7 @@ struct EditorAppleBuild: Sendable {
 
     /// Keep Xcode's derived products separate from each published export.
     func build() async throws -> URL {
+        try await EditorWindowsGameExportError.validateOtherPlatform(at: root)
         let fm = FileManager.default
         guard bundleID.range(of: #"^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$"#, options: .regularExpression) != nil else {
             throw EditorPreviewBuildFailure(message: await L10n.tr("Set a valid bundle identifier in Project Settings."))
@@ -27,7 +28,7 @@ struct EditorAppleBuild: Sendable {
         let stage = fm.temporaryDirectory.appendingPathComponent("studio-\(UUID().uuidString)")
         try fm.createDirectory(at: stage, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stage) }
-        let config = project.build.configuration?.lowercased() == "release" ? "Release" : "Debug"
+        let config = project.scriptContext().configuration == .release ? "Release" : "Debug"
         let team = tools.environment["DEVELOPMENT_TEAM"] ?? ""
         if target.kind == .device && team.isEmpty {
             throw EditorPreviewBuildFailure(message: await L10n.tr("Set your development team in Build & Export before running on a device."))
@@ -76,7 +77,11 @@ struct EditorAppleBuild: Sendable {
         let assets = stage.appendingPathComponent("GameAssets")
         let original = root.appendingPathComponent(project.paths.assets ?? "Assets")
         try ProjectSystem.validateRunCompatibility(of: project, at: root, destination: target.platform.editor.adaProjectDestination)
-        let catalog = try EditorScriptableObjectCatalogLoader.load(project: project, at: root)
+        let context = project.scriptContext(
+            platform: target.platform == .visionOS ? .visionOS : .iOS,
+            engineVersion: EditorBuildSDK.release(at: engine)
+        )
+        let catalog = try EditorScriptableObjectCatalogLoader.load(project: project, at: root, context: context)
         let sources = catalog.playRuntime.sources
         let plugins = try EditorAdaScriptRuntimePluginResolver.resolve(
             project.runtime.plugins, platform: target.platform == .visionOS ? .visionOS : .iOS
@@ -85,6 +90,7 @@ struct EditorAppleBuild: Sendable {
         for folder in project.paths.resourceRoots where folder != (project.paths.assets ?? "Assets") {
             try copyResources(from: root.appendingPathComponent(folder), to: assets)
         }
+        try context.selectScriptResources(in: assets)
         let name = project.project.displayName ?? project.project.name ?? root.lastPathComponent
         var arguments = [
             engine.appendingPathComponent("Tools/Apple/build.py").path,

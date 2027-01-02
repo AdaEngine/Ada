@@ -480,12 +480,14 @@ public struct AdaScriptTypeIssue: Equatable, Hashable, Sendable {
     public var message: String
     public var path: String
     public var range: AdaScriptSourceRange
+    public var isRequired: Bool
 
-    public init(kind: Kind, message: String, path: String, range: AdaScriptSourceRange) {
+    public init(kind: Kind, message: String, path: String, range: AdaScriptSourceRange, isRequired: Bool = false) {
         self.kind = kind
         self.message = message
         self.path = path
         self.range = range
+        self.isRequired = isRequired
     }
 }
 
@@ -493,20 +495,24 @@ public struct AdaScriptSourceAnalysis: Equatable, Sendable {
     public var inferredTypes: [String: AdaScriptType]
     public var syntax: AdaScriptSyntaxTree
     public var typeIssues: [AdaScriptTypeIssue]
+    public var conditionDiagnostics: [AdaScriptConditionDiagnostic]
 
     public init(
         inferredTypes: [String: AdaScriptType] = [:],
         syntax: AdaScriptSyntaxTree,
-        typeIssues: [AdaScriptTypeIssue] = []
+        typeIssues: [AdaScriptTypeIssue] = [],
+        conditionDiagnostics: [AdaScriptConditionDiagnostic] = []
     ) {
         self.inferredTypes = inferredTypes
         self.syntax = syntax
         self.typeIssues = typeIssues
+        self.conditionDiagnostics = conditionDiagnostics
     }
 }
 
 public struct AdaScriptModuleAnalysis: Equatable, Sendable {
     public var sources: [AdaScriptSourceAnalysis]
+    private var projectDiagnostics: [AdaScriptConditionDiagnostic] = []
 
     public init(sources: [AdaScriptSourceAnalysis]) {
         self.sources = sources
@@ -516,13 +522,30 @@ public struct AdaScriptModuleAnalysis: Equatable, Sendable {
         sources.flatMap(\.typeIssues)
     }
 
+    public var conditionDiagnostics: [AdaScriptConditionDiagnostic] {
+        projectDiagnostics + sources.flatMap(\.conditionDiagnostics)
+    }
+
+    mutating func addConditionDiagnostics(_ diagnostics: [AdaScriptConditionDiagnostic]) {
+        guard !diagnostics.isEmpty else {
+            return
+        }
+        var byPath = Dictionary(grouping: diagnostics, by: \.path)
+        for index in sources.indices {
+            let path = sources[index].syntax.path
+            sources[index].conditionDiagnostics += byPath.removeValue(forKey: path) ?? []
+        }
+        projectDiagnostics += byPath.keys.sorted().flatMap { byPath[$0] ?? [] }
+    }
+
     public func enforcedTypeIssues(mode: AdaScriptTypeCheckingMode) -> [AdaScriptTypeIssue] {
         sources.flatMap { source in
-            mode == .strict || source.syntax.isStrict ? source.typeIssues : []
+            mode == .strict || source.syntax.isStrict ? source.typeIssues : source.typeIssues.filter(\.isRequired)
         }
     }
 
     public func requireValidTypes(mode: AdaScriptTypeCheckingMode) throws {
+        if let error = conditionDiagnostics.first(where: { $0.severity == .error }) { throw error }
         let issues = enforcedTypeIssues(mode: mode)
         guard issues.isEmpty else {
             throw AdaScriptTypeCheckingError(issues: issues)

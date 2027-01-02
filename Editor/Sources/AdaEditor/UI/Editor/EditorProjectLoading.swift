@@ -21,6 +21,7 @@ enum EditorProjectLoadingPhase: Int, CaseIterable, Sendable {
 struct EditorProjectStartupData: Sendable {
     let metadata: AdaProject
     let items: [EditorProjectSidebarViewModel.Item]
+    let dependencyItems: [EditorProjectSidebarViewModel.Item]
     let scriptSupport: EditorScriptableObjectCatalogLoader.Result?
     let restoredItem: EditorProjectSidebarViewModel.Item?
     let restoredDocument: EditorWorkbenchDocument?
@@ -43,10 +44,17 @@ enum EditorProjectStartupLoader {
         try Task.checkCancellation()
         await onPhase(.files)
         let items = EditorViewModel.buildProjectTreeItems(at: root, fileManager: fileManager, projectMetadata: metadata)
+        let dependencyItems = EditorProjectDependenciesTree.items(at: root)
         try Task.checkCancellation()
         await onPhase(.scripts)
-        let support = metadata.build.system.isAdaScript
-            ? try EditorScriptableObjectCatalogLoader.load(project: metadata, at: root, fileManager: fileManager) : nil
+        let support: EditorScriptableObjectCatalogLoader.Result?
+        do {
+            support = metadata.build.system.isAdaScript
+                ? try EditorScriptableObjectCatalogLoader.load(project: metadata, at: root, fileManager: fileManager) : nil
+        } catch is EditorScriptableObjectCatalogLoader.LibraryLoadError where !dependencyItems.isEmpty {
+            // The navigator still needs to open so the user can restore the library.
+            support = nil
+        }
         try Task.checkCancellation()
         await onPhase(.document)
         let sessionURL = root.appendingPathComponent(".ada/workspace/editor-session.json")
@@ -58,8 +66,15 @@ enum EditorProjectStartupLoader {
             ?? items.first { $0.kind == .scene }
         let document = item.map { EditorViewModel.document(for: $0) }
         try Task.checkCancellation()
-        return EditorProjectStartupData(metadata: metadata, items: items, scriptSupport: support,
-                                        restoredItem: item, restoredDocument: document, savedDocumentPath: saved?.relativePath)
+        return EditorProjectStartupData(
+            metadata: metadata,
+            items: items,
+            dependencyItems: dependencyItems,
+            scriptSupport: support,
+            restoredItem: item,
+            restoredDocument: document,
+            savedDocumentPath: saved?.relativePath
+        )
     }
 }
 

@@ -84,6 +84,7 @@ extension EditorViewModel {
         syncInspectorTextureAssets()
         reloadScriptableObjectSupport()
         if logsRefresh {
+            refreshProjectDependencies()
             appendOutput("Refreshed project files")
         }
         if shouldRefreshPackage {
@@ -140,7 +141,7 @@ extension EditorViewModel {
 
     func saveActiveDocument() {
         #if os(macOS) || os(Windows) || os(Linux)
-            if activeOutputTab == "Shader Editor", showBottomPanel, shaderSession.editing {
+            if isShaderToolSelected, showBottomPanel, shaderSession.editing {
                 if shaderSession.dirty { shaderSession.save() }
                 return
             }
@@ -205,7 +206,7 @@ extension EditorViewModel {
             return
         }
 
-        let declarations = EditorPreviewScanner.declarations(in: document.content, language: document.language)
+        let declarations = EditorPreviewScanner.declarations(for: document, projectURL: projectURL)
         guard !declarations.isEmpty else {
             workbench.previewStatus = .hidden
             return
@@ -234,6 +235,9 @@ extension EditorViewModel {
             cancelPreviewBuild()
             return
         }
+        if EditorProjectDependenciesTree.ownsDocument(workbench.activeDocumentID), workbench.previewCanvas.placement == .detached {
+            return
+        }
         guard let document = activePreviewTextDocument() else {
             workbench.previewStatus = .hidden
             workbench.selectedPreviewID = nil
@@ -242,7 +246,7 @@ extension EditorViewModel {
             return
         }
 
-        let declarations = EditorPreviewScanner.declarations(in: document.content, language: document.language)
+        let declarations = EditorPreviewScanner.declarations(for: document, projectURL: projectURL)
         guard !declarations.isEmpty else {
             if let loadedPreview = workbench.loadedPreview,
                 loadedPreview.documentID == document.id {
@@ -367,6 +371,7 @@ extension EditorViewModel {
     }
 
     func activateLeftBottomTool(_ item: EditorToolStripItem) {
+        if isTerrainToolSelected, item.identifier != "tools" { leaveTerrainTool() }
         let consoleTab = EditorDistribution.current == .standalone ? "Terminal" : "Output"
         if item.identifier == "logs", activeOutputTab != consoleTab {
             toolStrip.selectLeftBottomTool(item)
@@ -379,6 +384,10 @@ extension EditorViewModel {
             return
         }
 
+        if item.identifier == "tools" {
+            showStudioTools()
+            return
+        }
         toolStrip.selectLeftBottomTool(item)
         if item.identifier == "logs" {
             selectOutputTab(consoleTab)
@@ -442,9 +451,19 @@ extension EditorViewModel {
 
     func selectOutputTab(_ tab: String) {
         recoveryLog = nil
+        #if os(macOS) || os(Windows) || os(Linux)
+            if tab == "Shader Editor" {
+                showStudioTools(.shaderEditor)
+                return
+            }
+        #endif
         if tab == "Debug" {
             presentDebugger()
             return
+        }
+        if isStudioToolsSelected {
+            leaveTerrainTool()
+            toolStrip.activeLeftBottomTool = "build"
         }
         activeOutputTab = tab
         workbench.activeOutputTab = tab

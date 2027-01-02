@@ -25,7 +25,10 @@ public struct AdaScriptCommandSchema: Equatable, Sendable {
     public var location: String { "\(sourcePath):\(line)" }
 
     /// Reads declaration metadata without loading a VM or evaluating a project function.
-    public static func discover(in source: AdaScriptCompilerSource) throws -> [Self] {
+    public static func discover(
+        in source: AdaScriptCompilerSource, context: AdaScriptBuildContext = .init()
+    ) throws -> [Self] {
+        let source = try AdaScriptConditionalCompilation(sources: [source], context: context).sources[0]
         let parsed = AdaScriptSyntaxParser(source: source.source, path: source.path).parse()
         if let misplaced = parsed.syntax.annotationUses.first(where: { $0.name == "command" && $0.target != .function }) {
             throw Issue(path: source.path, line: misplaced.range.start.line + 1, message: "@command must annotate a free function.")
@@ -36,8 +39,9 @@ public struct AdaScriptCommandSchema: Equatable, Sendable {
                 return nil
             }
             let line = annotation.range.start.line + 1
-            guard function.bodyRange != nil, !syntax.isAsync, !syntax.isStatic, syntax.annotations.count == 1 else {
-                throw Issue(path: source.path, line: line, message: "@command requires a synchronous free function with a body and no other annotations.")
+            let roles = syntax.annotations.filter { $0.name != "available" && $0.name != "deprecated" }
+            guard function.bodyRange != nil, !syntax.isAsync, !syntax.isStatic, roles.count == 1 else {
+                throw Issue(path: source.path, line: line, message: "@command requires a synchronous free function with a body and no other roles.")
             }
             return try declaration(syntax, annotation: annotation, path: source.path, line: line)
         }

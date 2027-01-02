@@ -34,9 +34,9 @@ actor EditorStudioExtensionStore {
         let contents: [String: Data]
         var manifest: EditorStudioExtensionManifest { verified.manifest }
 
-        init(archive: URL, studioVersion: String, host: EditorStudioExtensionPlatform) throws {
+        init(archive: URL, studioVersion: String, host: EditorStudioExtensionPlatform, speechPublishers: Set<Data>) throws {
             contents = try EditorStudioExtensionManifest.open(archive)
-            verified = try EditorStudioExtensionManifest.inspect(contents, studioVersion: studioVersion, host: host)
+            verified = try EditorStudioExtensionManifest.inspect(contents, studioVersion: studioVersion, host: host, speechPublishers: speechPublishers)
         }
     }
 
@@ -47,11 +47,18 @@ actor EditorStudioExtensionStore {
 
     let root: URL
     private let studioVersion: String
+    private let speechPublishers: Set<Data>
     private let hostPlatform: EditorStudioExtensionPlatform?
     private let files = FileManager.default
     private var workers: [URL: Int] = [:]
 
-    init(root: URL, studioVersion: String, hostPlatform: EditorStudioExtensionPlatform? = .current) {
+    init(
+        root: URL,
+        studioVersion: String,
+        hostPlatform: EditorStudioExtensionPlatform? = .current,
+        speechPublishers: Set<Data> = EditorSpeechExtension.reviewedPublishers
+    ) {
+        self.speechPublishers = speechPublishers
         self.root = EditorAnimationAuthoringService.canonicalDestination(root)
         self.studioVersion = studioVersion
         self.hostPlatform = hostPlatform
@@ -59,12 +66,13 @@ actor EditorStudioExtensionStore {
 
     func inspect(_ archive: URL) throws -> Candidate {
         guard let hostPlatform else { throw EditorStudioExtensionError.incompatiblePackage }
-        return try Candidate(archive: archive, studioVersion: studioVersion, host: hostPlatform)
+        return try Candidate(archive: archive, studioVersion: studioVersion, host: hostPlatform, speechPublishers: speechPublishers)
     }
 
     @discardableResult
     func install(_ candidate: Candidate) throws -> InventoryItem {
         let manifest = candidate.manifest
+        guard !manifest.isSpeech || speechPublishers.contains(manifest.publisherKey) else { throw EditorStudioExtensionError.invalidPackage }
         guard manifest.platform == hostPlatform else { throw EditorStudioExtensionError.incompatiblePackage }
         let directory = try extensionDirectory(manifest.extensionID)
         let receiptURL = directory.appendingPathComponent("active.json")
@@ -86,7 +94,10 @@ actor EditorStudioExtensionStore {
                 try data.write(to: stage.appendingPathComponent(name), options: .withoutOverwriting)
             }
             if manifest.platform == .linuxX64 {
-                try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stage.appendingPathComponent(manifest.worker).path)
+                let programs = manifest.system.map { ($0.programs ?? []).compactMap(\.file) } ?? [manifest.worker]
+                for executable in programs {
+                    try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stage.appendingPathComponent(executable).path)
+                }
             }
             try files.moveItem(at: stage, to: destination)
         }
@@ -123,24 +134,62 @@ actor EditorStudioExtensionStore {
     func withWorker<Result: Sendable>(
         for item: InventoryItem, _ run: @Sendable (URL) async throws -> Result
     ) async throws -> Result {
-        guard try isActive(item) else { throw EditorStudioExtensionError.unavailable }
-        let package = try extensionDirectory(item.id)
-        let directory = package.appendingPathComponent(item.release, isDirectory: true)
-        let (verified, _) = try verifiedManifest(at: directory, publisher: item.manifest.publisherKey)
-        let manifest = verified.manifest
-        guard manifest == item.manifest else { throw EditorStudioExtensionError.invalidPackage }
-        workers[directory, default: 0] += 1
-        defer {
-            if let count = workers[directory], count > 1 { workers[directory] = count - 1 } else { workers.removeValue(forKey: directory) }
-            let pointer = package.appendingPathComponent("active.json")
-            if !files.fileExists(atPath: pointer.path) {
-                pruneReleases(in: package, retaining: nil)
-            } else if let active = try? receipt(at: pointer) {
-                pruneReleases(in: package, retaining: active.release)
-            }
-        }
-        return try await run(directory.appendingPathComponent(manifest.worker))
+        let directory = try hold(item)
+        defer { relinquish(directory) }
+        return try await run(directory.appendingPathComponent(item.manifest.worker))
     }
+
+    /// Keep a verified release alive while any worker still has it open.
+    func hold(_ item: InventoryItem) throws -> URL {
+        guard try isActive(item) else { throw EditorStudioExtensionError.unavailable }
+        let directory = try extensionDirectory(item.id).appendingPathComponent(item.release, isDirectory: true)
+        let (verified, _) = try verifiedManifest(at: directory, publisher: item.manifest.publisherKey)
+        guard verified.manifest == item.manifest else { throw EditorStudioExtensionError.invalidPackage }
+        workers[directory, default: 0] += 1
+        return directory
+    }
+
+    func relinquish(_ directory: URL) {
+        guard let count = workers[directory] else {
+            return
+        }
+        guard count == 1 else {
+            workers[directory] = count - 1
+            return
+        }
+        workers.removeValue(forKey: directory)
+        let package = directory.deletingLastPathComponent()
+        let pointer = package.appendingPathComponent("active.json")
+        if !files.fileExists(atPath: pointer.path) {
+            pruneReleases(in: package, retaining: nil)
+        } else if let active = try? receipt(at: pointer) {
+            pruneReleases(in: package, retaining: active.release)
+        }
+    }
+
+    #if (os(Windows) || os(Linux)) && arch(x86_64)
+    /// Recheck the signed inventory in the helper itself. Stage only the
+    /// declared adapter and private dependencies in a fresh directory.
+    func prepare(_ boot: EditorNativeProtocol.Bootstrap) throws -> EditorSystemManifest.Module {
+        let directory = try extensionDirectory(boot.plugin)
+        let receipt = try receipt(at: directory.appendingPathComponent("active.json"))
+        let release = directory.appendingPathComponent(receipt.release, isDirectory: true)
+        guard receipt.publisherKey == boot.publisher, receipt.release == boot.release,
+              boot.stage.isFileURL, boot.stage.deletingLastPathComponent().standardizedFileURL.path == directory.path,
+              UUID(uuidString: boot.stage.lastPathComponent) != nil else { throw EditorSystemError.denied }
+        let (verified, contents) = try verifiedManifest(at: release, publisher: receipt.publisherKey)
+        guard verified.manifest.extensionID == boot.plugin,
+              let module = verified.manifest.system?.modules?.first(where: { $0.id == boot.module }) else {
+            throw EditorSystemError.mismatch
+        }
+        try files.createDirectory(at: boot.stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        for file in module.dependencies + [module.library] {
+            guard let data = contents[file] else { throw EditorSystemError.mismatch }
+            try data.write(to: boot.stage.appendingPathComponent(file), options: .withoutOverwriting)
+        }
+        return module
+    }
+    #endif
 
     func toolPackage(for item: InventoryItem) throws -> ToolPackage {
         guard try isActive(item) else { throw EditorStudioExtensionError.unavailable }
@@ -212,7 +261,14 @@ actor EditorStudioExtensionStore {
             throw EditorStudioExtensionError.invalidPackage
         }
         guard let hostPlatform else { throw EditorStudioExtensionError.incompatiblePackage }
-        return (try EditorStudioExtensionManifest.verify(contents, keys: [publisher], studioVersion: studioVersion, host: hostPlatform), contents)
+        let verified = try EditorStudioExtensionManifest.verify(
+            contents,
+            keys: [publisher],
+            studioVersion: studioVersion,
+            host: hostPlatform,
+            speechPublishers: speechPublishers
+        )
+        return (verified, contents)
     }
 
     private func extensionDirectory(_ id: String) throws -> URL {

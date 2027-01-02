@@ -59,6 +59,14 @@ enum GravityUnresolvedValueAnalyzer {
         let valuePrefixes: Set<String> = ["(", "[", ",", "=", "return", "in", "await", "not", "+", "-", "*", "/", "!", "&&", "||"]
         return tokens.indices.compactMap { index in
             let token = tokens[index]
+            // Predicate and attribute subjects are platform names, even when they start with lowercase text.
+            if index >= 3, tokens[index - 1].text == "(" {
+                let name = tokens[index - 2].text
+                let prefix = tokens[index - 3].text
+                if prefix == "#" && (name == "os" || name == "available") || prefix == "@" && name == "available" {
+                    return nil
+                }
+            }
             // The import declarations themselves are not value references.
             guard !imports.contains(where: { $0.range.contains(token.range.start) }) else {
                 return nil

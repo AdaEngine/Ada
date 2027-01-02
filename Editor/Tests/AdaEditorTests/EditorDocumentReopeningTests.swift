@@ -89,6 +89,55 @@ struct EditorDocumentReopeningTests {
         #expect(document.isDirty == false)
     }
 
+    @Test("A loading tab keeps the same prepared scene while its preview temporarily locks edits")
+    func reselectingALoadingSceneKeepsThePreparedRevision() throws {
+        let model = EditorSceneModel.default(projectName: "Prepared")
+        let fixture = try Fixture(fileName: "Scene.ascn", content: model.encodedYAML())
+        defer { fixture.remove() }
+        fixture.viewModel.openProjectItem(fixture.item)
+        let workbench = fixture.viewModel.workbench
+        let id = workbench.activeDocumentID
+        workbench.updateSceneDocument(id: id) { $0.loadSummary.warnings = ["Retained"] }
+        let owner = UUID()
+        workbench.setPreviewLoading(true, id: id, owner: owner)
+        fixture.viewModel.openProjectItem(fixture.item)
+        #expect(workbench.activeSceneDocument?.previewOwner == owner)
+        #expect(workbench.activeSceneDocument?.loadSummary.warnings == ["Retained"])
+        workbench.setPreviewLoading(false, id: id, owner: owner)
+        #expect(workbench.activeSceneDocument?.isReadOnly == false)
+    }
+
+    @Test("Switching to a new scene revision ignores an out-of-date startup copy")
+    func stalePreparationCannotRestoreThePriorRevision() throws {
+        let old = EditorSceneModel.default(projectName: "Old")
+        let updated = EditorSceneModel.default(projectName: "New")
+        let fixture = try Fixture(fileName: "Scene.ascn", content: old.encodedYAML())
+        defer { fixture.remove() }
+        fixture.viewModel.openProjectItem(fixture.item)
+        let prepared = EditorViewModel.document(for: fixture.item)
+        let content = try updated.encodedYAML()
+        try content.write(to: fixture.file, atomically: true, encoding: .utf8)
+        fixture.viewModel.openProjectItem(fixture.item, preparedDocument: prepared)
+        let scene = try #require(fixture.viewModel.workbench.activeSceneDocument)
+        #expect(scene.content == content)
+        #expect(scene.sceneModel == updated)
+        #expect(!scene.isDirty)
+    }
+
+    @Test("Reopening an unchanged file honors updated read-only status")
+    func reopeningUpdatesReadOnlyState() throws {
+        let scene = EditorSceneModel.default(projectName: "Prepared")
+        let fixture = try Fixture(fileName: "Scene.ascn", content: scene.encodedYAML())
+        defer { fixture.remove() }
+        fixture.viewModel.openProjectItem(fixture.item)
+        var item = fixture.item
+        item.isSymbolicLink = true
+        fixture.viewModel.openProjectItem(item)
+        #expect(fixture.viewModel.workbench.activeSceneDocument?.isReadOnly == true)
+        fixture.viewModel.openProjectItem(fixture.item)
+        #expect(fixture.viewModel.workbench.activeSceneDocument?.isReadOnly == false)
+    }
+
     @MainActor
     private struct Fixture {
         let root: URL

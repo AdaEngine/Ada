@@ -139,6 +139,8 @@ struct PathTracing3DViews: Resource {
     var uniforms = FrameUniformCache3D<PathTracing3DUniform>()
     var pipeline: (any RenderPipeline)?
     private var reconstructionDistancePipeline: (any RenderPipeline)?
+    private var waveletPipeline: (any RenderPipeline)?
+    private var waveletUnavailable = false
     /// The ray-query variant of the trace pipeline, and the structures it traces.
     var hardwarePipeline: (any RenderPipeline)?
     private var radianceCachePipelines: PathTracing3DCachePipelines?
@@ -249,6 +251,37 @@ struct PathTracing3DViews: Resource {
             return nil
         }
         return pipelines.update.isReady && pipelines.trace.isReady ? pipelines : nil
+    }
+
+    // The full ray-query fragment needs enough registers for traversal and
+    // lighting even when selecting a filter pass. Keep the existing dispatch
+    // as a fallback while the smaller wavelet pipeline is preparing.
+    mutating func readyWaveletPipeline(_ device: RenderDevice) -> (any RenderPipeline)? {
+        if waveletUnavailable { return nil }
+        if waveletPipeline == nil {
+            do {
+                let shader = try ShaderModule.createBuiltinVariant(
+                    at: "Shaders/path_tracing_3d.wesl", from: .adaModule, defines: ["ADA_PATH_TRACING_WAVELET"]
+                )
+                waveletPipeline = device.createRenderPipeline(
+                    from: .init(
+                        vertex: shader.requiredShader(for: .vertex),
+                        fragment: shader.getShader(for: .fragment),
+                        debugName: "Path tracing wavelet filter",
+                        backfaceCulling: false,
+                        depthPixelFormat: .none,
+                        colorAttachments: [.init(format: .rgba_16f)]
+                    )
+                )
+            } catch {
+                waveletUnavailable = true
+                return nil
+            }
+        }
+        guard let waveletPipeline, waveletPipeline.isReady, waveletPipeline.creationFailure == nil else {
+            return nil
+        }
+        return waveletPipeline
     }
 
     mutating func getReconstructionDistancePipeline(_ device: RenderDevice) -> any RenderPipeline {
@@ -951,6 +984,11 @@ public struct PathTracing3DRenderNode: RenderNode {
         command: any CommandBuffer
     ) {
         let tracingEncoding = PerformanceStallProbe.begin()
+        let wavelet = steps.contains { $0.shader == 3 } ? resources.readyWaveletPipeline(device.renderDevice) : nil
+        // The filter only samples the history and its normal and position guides.
+        let filterBindings = wavelet == nil ? [] : sceneBindings.filter {
+            $0.binding == 8 || $0.binding == 10 || $0.binding == 11
+        }
         for (passIndex, step) in steps.enumerated() {
             let destination = step.destination
             constants.frame.y = Float(step.shader)
@@ -964,14 +1002,21 @@ public struct PathTracing3DRenderNode: RenderNode {
                 )
             )
             pass.setViewport(Rect(x: 0, y: 0, width: Float(destination.size.width), height: Float(destination.size.height)))
-            pass.setRenderPipelineState(step.shader == 6 ? resources.getReconstructionDistancePipeline(device.renderDevice) : pipeline)
-            pass.setFragmentBuffer(buffer, offset: 0, slot: 4)
-            let passInputs: [RenderResourceSet.Binding] = [
-                .init(binding: 6, shaderStages: .fragment, resource: .texture(step.a)),
-                .init(binding: 14, shaderStages: .fragment, resource: .texture(step.b ?? Texture2D.whiteTexture)),
-                .init(binding: 15, shaderStages: .fragment, resource: .texture(step.c ?? Texture2D.whiteTexture)),
-            ]
-            pass.setResourceSet(.init(bindings: sceneBindings + passInputs), index: 0)
+            let history = RenderResourceSet.Binding(binding: 6, shaderStages: .fragment, resource: .texture(step.a))
+            if step.shader == 3, let wavelet {
+                pass.setRenderPipelineState(wavelet)
+                pass.setFragmentBuffer(buffer, offset: 0, slot: 4)
+                pass.setResourceSet(.init(bindings: filterBindings + [history]), index: 0)
+            } else {
+                pass.setRenderPipelineState(step.shader == 6 ? resources.getReconstructionDistancePipeline(device.renderDevice) : pipeline)
+                pass.setFragmentBuffer(buffer, offset: 0, slot: 4)
+                let passInputs: [RenderResourceSet.Binding] = [
+                    history,
+                    .init(binding: 14, shaderStages: .fragment, resource: .texture(step.b ?? Texture2D.whiteTexture)),
+                    .init(binding: 15, shaderStages: .fragment, resource: .texture(step.c ?? Texture2D.whiteTexture)),
+                ]
+                pass.setResourceSet(.init(bindings: sceneBindings + passInputs), index: 0)
+            }
             pass.draw(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: 1)
             pass.endRenderPass()
         }

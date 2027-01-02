@@ -7,7 +7,7 @@ import AdaScriptCompilerCore
 import AdaTransform
 import AdaUI
 import Foundation
-import Gravity
+@_spi(Internal) import Gravity
 import Synchronization
 
 /// Builds a world-local Swift implementation for an authored `@system` identifier.
@@ -51,9 +51,14 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     }
     private var runtime: AnnotatedGravityRuntime
     private let nativeSystemFactories: [String: AdaScriptNativeSystemFactory]
+    private let nativeExtensions: AdaScriptNativeExtensionSession?
     private let communityPolicy: AdaScriptCommunityPolicy?
     private let startupSystemIdentifier: String?
     private var interfaceSources: [AdaScriptSource]
+    private var buildContext: AdaScriptBuildContext
+
+    /// Includes the destination and flags used for the last successful load or reload.
+    @MainActor public var compilationContext: AdaScriptBuildContext { buildContext }
     @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
 
     public convenience init(contentsOf fileURL: URL) throws {
@@ -75,7 +80,31 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         )
     }
 
-    /// Creates one Ada Script module from a target-relative source map.
+    /// Creates a game module with the current configuration and host destination.
+    public convenience init(
+        sources: [AdaScriptSource],
+        name: String,
+        startupSystemIdentifier: String? = nil,
+        communityPolicy: AdaScriptCommunityPolicy? = nil,
+        includeTests: Bool = false,
+        testTimeout: Duration? = nil,
+        nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:],
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
+    ) throws {
+        try self.init(
+            sources: sources,
+            name: name,
+            startupSystemIdentifier: startupSystemIdentifier,
+            communityPolicy: communityPolicy,
+            includeTests: includeTests,
+            testTimeout: testTimeout,
+            nativeSystemFactories: nativeSystemFactories,
+            nativeExtensions: nativeExtensions,
+            context: .init()
+        )
+    }
+
+    /// Compiles the selected game sources before discovering schemas or validating restricted APIs.
     public init(
         sources: [AdaScriptSource],
         name: String,
@@ -83,8 +112,12 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         communityPolicy: AdaScriptCommunityPolicy? = nil,
         includeTests: Bool = false,
         testTimeout: Duration? = nil,
-        nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:]
+        nativeSystemFactories: [String: AdaScriptNativeSystemFactory] = [:],
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil,
+        context: AdaScriptBuildContext
     ) throws {
+        let context = context.forGameplay
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
         if let communityPolicy {
             for source in sources {
                 try AdaScriptCommunityLowerer.validate(source: source.source, allowsProjectInputBinding: communityPolicy.allowsProjectInputBinding)
@@ -95,7 +128,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         let dataSchemas = metadata.schemas
         let runtimeComponents = AdaScriptComponentRuntime.runtimeDescriptors(schemas: dataSchemas)
         let networkCommands = metadata.networkCommands
-        let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests)
+        let module = try GravityScriptModuleResolver.resolve(sources, includeTests: includeTests, context: context)
         let runtime: AnnotatedGravityRuntime
         do {
             runtime = try AnnotatedGravityRuntime(
@@ -104,7 +137,8 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 runtimeComponents: runtimeComponents,
                 networkCommands: networkCommands,
                 communityPolicy: communityPolicy,
-                testTimeout: includeTests ? testTimeout : nil
+                testTimeout: includeTests ? testTimeout : nil,
+                nativeExtensions: nativeExtensions
             )
         } catch AdaScriptError.compilation(let diagnostics) where !module.importDiagnostics.isEmpty {
             // The compiler's own errors come first; import findings explain a missing name they report.
@@ -156,6 +190,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         }
         self.name = name
         self.interfaceSources = sources
+        self.buildContext = context
         self.tests = module.tests
         self.dataSchemas = dataSchemas
         self.networkCommands = networkCommands
@@ -163,6 +198,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         self.runtime = runtime
         self.plans = plans
         self.nativeSystemFactories = nativeSystemFactories
+        self.nativeExtensions = nativeExtensions
         self.communityPolicy = communityPolicy
         self.startupSystemIdentifier = startupSystemIdentifier
         try runtime.instantiateSystems(plans)
@@ -233,7 +269,9 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 startupSystemIdentifier: startupSystemIdentifier,
                 communityPolicy: communityPolicy,
                 includeTests: true,
-                nativeSystemFactories: nativeSystemFactories
+                nativeSystemFactories: nativeSystemFactories,
+                nativeExtensions: nativeExtensions,
+                context: buildContext
             )
             defer { withExtendedLifetime(isolated) {} }
             let execution = try await isolated.runtime.runTestCooperatively(named: test.name, deadline: min(start + .seconds(8), deadline))
@@ -247,13 +285,15 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
     nonisolated public static func validate(
         sources: [AdaScriptSource],
         name: String,
-        startupSystemIdentifier: String? = nil
+        startupSystemIdentifier: String? = nil,
+        context: AdaScriptBuildContext = .init()
     ) throws {
         try AdaScriptRuntimeCoordinator.lock.withLock {
             _ = try AdaScriptPlugin(
                 sources: sources,
                 name: name,
-                startupSystemIdentifier: startupSystemIdentifier
+                startupSystemIdentifier: startupSystemIdentifier,
+                context: context
             )
         }
     }
@@ -265,15 +305,19 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         sources: [AdaScriptSource],
         in app: AppWorlds,
         startupSystemIdentifier: String? = nil,
-        scriptableObjects: AdaScriptObjectReloadCandidate? = nil
+        scriptableObjects: AdaScriptObjectReloadCandidate? = nil,
+        context: AdaScriptBuildContext? = nil
     ) async throws {
         let candidate = try AdaScriptPlugin(
             sources: sources,
             name: name,
             startupSystemIdentifier: startupSystemIdentifier,
             communityPolicy: communityPolicy,
-            nativeSystemFactories: nativeSystemFactories
+            nativeSystemFactories: nativeSystemFactories,
+            nativeExtensions: nativeExtensions,
+            context: context ?? buildContext
         )
+        let sources = candidate.interfaceSources
         guard candidate.dataSchemas == dataSchemas, candidate.networkCommands == networkCommands else {
             throw AdaScriptError.invalidManifest("AdaScript component, resource, and network schemas require a game restart.")
         }
@@ -313,6 +357,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
             networkCommands = candidate.networkCommands
             runtimeComponents = candidate.runtimeComponents
             interfaceSources = sources
+            buildContext = candidate.buildContext
             AdaScriptRuntimeCoordinator.lock.withLock {
                 runtime.retireInterfaces()
                 runtime = candidate.runtime
@@ -500,11 +545,12 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         // An AdaScript trap permanently aborts its Gravity VM. Instantiate each adapter
         // in a dedicated VM so its failure cannot stop gameplay or other adapters.
         let interfaceRuntime = try AnnotatedGravityRuntime(
-            module: GravityScriptModuleResolver.resolve(interfaceSources),
+            module: GravityScriptModuleResolver.resolve(interfaceSources, context: buildContext),
             componentConstructors: AdaScriptComponentRuntime.linkedConstructors(),
             runtimeComponents: runtimeComponents,
             networkCommands: networkCommands,
-            communityPolicy: communityPolicy
+            communityPolicy: communityPolicy,
+            nativeExtensions: nativeExtensions
         )
         return try registered.makeAdapter(interfaceRuntime.makeInterface(conformance, contract: descriptor.contract, generation: runtime.interfaceGeneration))
     }
@@ -739,6 +785,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                     alias: alias,
                     componentIndex: index,
                     fields: Dictionary(uniqueKeysWithValues: resolvedComponent.fields.map { ($0.key, $0) }),
+                    storage: component.isOptional ? .opaque : resolvedComponent.storage,
                     isWritable: level == .write
                 )
             )
@@ -760,7 +807,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
                 addedComponents: plan.addedComponents.compactMap { resolved[$0]?.identifier },
                 access: access
             ),
-            componentAccesses: componentAccesses
+            slots: AdaScriptQuerySlots(accesses: componentAccesses)
         )
     }
 
@@ -813,14 +860,21 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
         guard let descriptor = world.runtimeComponentDescriptor(named: name) else {
             return nil
         }
-        return ResolvedAnnotatedComponent(identifier: descriptor.componentID, fields: descriptor.fields)
+        let storage: AnnotatedComponentAccess.Storage
+        if descriptor.hasIndexedFields {
+            storage = .payload(Dictionary(uniqueKeysWithValues: descriptor.fields.enumerated().map { ($1.key, $0) }))
+        } else {
+            storage = .opaque
+        }
+        return ResolvedAnnotatedComponent(identifier: descriptor.componentID, fields: descriptor.fields, storage: storage)
     }
 
     private static func resolvedNativeComponent(_ component: any Component.Type) -> ResolvedAnnotatedComponent {
         let typeName = String(reflecting: component)
         return ResolvedAnnotatedComponent(
             identifier: component.identifier,
-            fields: ComponentReflectionRegistry.descriptor(named: typeName)?.fields ?? []
+            fields: ComponentReflectionRegistry.descriptor(named: typeName)?.fields ?? [],
+            storage: .native
         )
     }
 
@@ -836,6 +890,7 @@ public final class AdaScriptPlugin: Plugin, @unchecked Sendable {
 struct ResolvedAnnotatedComponent: Sendable {
     let identifier: ComponentId
     let fields: [ReflectedComponentField]
+    let storage: AnnotatedComponentAccess.Storage
 }
 
 /// Where an annotation was written, in target-relative coordinates.
@@ -1027,13 +1082,22 @@ private enum AnnotatedResourceBridge {
 struct PreparedAnnotatedQuery: Sendable {
     let propertyName: String
     let query: DynamicQuery
-    let componentAccesses: [AnnotatedComponentAccess]
+    let slots: AdaScriptQuerySlots
+
+    var componentAccesses: [AnnotatedComponentAccess] { slots.accesses }
 }
 
 struct AnnotatedComponentAccess: Sendable {
+    enum Storage: Sendable {
+        case native
+        case payload([String: Int])
+        case opaque
+    }
+
     let alias: String
     let componentIndex: Int
     let fields: [String: ReflectedComponentField]
+    var storage: Storage = .opaque
     /// Whether the scheduler reserved write access; a read-only slot rejects field assignment.
     var isWritable = true
 }
@@ -1160,12 +1224,7 @@ private struct AnnotatedGravityScriptSystem: System {
         guard let preparedSystem, let runtime else {
             return
         }
-        let queries = preparedSystem.queries.map { query in
-            runtime.makeQueryBridge(
-                cursor: query.query.wrappedValue.makeCursor(),
-                componentAccesses: query.componentAccesses,
-            )
-        }
+        let queries = preparedSystem.queries.map(runtime.makeQueryBridge)
         let resources = preparedSystem.resources.map { resource in
             (
                 propertyName: resource.propertyName,
@@ -1229,10 +1288,12 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     // The runtime owns its delegate for exactly the VM lifetime; this is not a callback back-reference.
     // swiftlint:disable:next weak_delegate
     private let delegate: AnnotatedGravityRuntimeDelegate
+    private let reportDiagnostic: @Sendable (String) -> Void
     private let runtimeComponents: [RuntimeComponentDescriptor]
     private let virtualMachine: GravityVirtualMachine
     private let taskRuntime: AdaScriptTaskRuntime
     private let asyncHost: AdaScriptAsyncHost
+    private let nativeExtensions: AdaScriptNativeExtensionSession?
     private let communityBudget: AdaScriptCommunityBudget?
     private var testTimeoutSeconds: Double?
     /// Present only when the module was loaded with tests; the plugin supplies its `build` closure.
@@ -1255,7 +1316,8 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         runtimeComponents: [RuntimeComponentDescriptor],
         networkCommands: [AdaScriptNetworkCommandSchema],
         communityPolicy: AdaScriptCommunityPolicy?,
-        testTimeout: Duration? = nil
+        testTimeout: Duration? = nil,
+        nativeExtensions: AdaScriptNativeExtensionSession? = nil
     ) throws {
         let isInstrumented = communityPolicy != nil || testTimeout != nil
         let guardedSources = try module.sourcesByPath.mapValues { source in
@@ -1266,13 +1328,23 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
         let delegate = AnnotatedGravityRuntimeDelegate(module: module, sourcesByPath: guardedSources)
         self.delegate = delegate
+        // The VM owns its script bridges. Binding the runtime's instance
+        // method here would keep that same runtime alive through the VM.
+        self.reportDiagnostic = { [delegate] message in
+            AdaScriptRuntimeCoordinator.lock.withLock { delegate.append(message) }
+        }
         self.runtimeComponents = runtimeComponents
+        self.nativeExtensions = nativeExtensions
 
         AdaScriptRuntimeCoordinator.lock.lock()
         defer { AdaScriptRuntimeCoordinator.lock.unlock() }
 
         let virtualMachine = GravityVirtualMachine(settings: .init(), delegate: delegate)
         try AdaScriptIdentifiers.bind(to: virtualMachine)
+        let nativeExtensionPrelude = communityPolicy == nil && (nativeExtensions != nil ||
+            module.sourcesByPath.values.contains { AdaScriptNativeExtensionBridge.usesExtensions(in: $0.source) })
+            ? try AdaScriptNativeExtensionBridge.bind(to: virtualMachine, session: nativeExtensions, report: delegate.append)
+            : ""
         self.virtualMachine = virtualMachine
         if let communityPolicy {
             self.communityBudget = try AdaScriptCommunityBudget.install(in: virtualMachine, policy: communityPolicy)
@@ -1312,6 +1384,16 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         try suspensionPolicy.bindBorrowed(AnnotatedGravityCommandsBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityQueryBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityQueryRow.self, to: virtualMachine)
+        if communityBudget == nil {
+            // Restricted scripts and deadline-instrumented tests retain their
+            // ordinary iteration checkpoints even if a loop is otherwise eligible.
+            virtualMachine.enableQueryPrograms()
+            virtualMachine.bindQueryIterator(
+                advance: { (query: AnnotatedGravityQueryBridge, token) in query.advance(token) },
+                fetch: { (query: AnnotatedGravityQueryBridge, token) in query.next(token) },
+                id: { (row: AnnotatedGravityQueryRow) in row.id }
+            )
+        }
         try suspensionPolicy.bindBorrowed(AnnotatedGravityComponentView.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AdaScriptShaderGraphBridge.self, to: virtualMachine)
         try suspensionPolicy.bindBorrowed(AnnotatedGravityResourceView.self, to: virtualMachine)
@@ -1353,7 +1435,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
 
         let authoredSource = module.entrySource
         let standardLibrary = communityPolicy == nil ? AdaScriptStandardLibrary.source : AdaScriptStandardLibrary.communitySource
-        let runtimeSource = (isInstrumented ? "extern var __adaUGCBudget;\n" : "") + standardLibrary + "\n"
+        let runtimeSource = (isInstrumented ? "extern var __adaUGCBudget;\n" : "") + nativeExtensionPrelude + standardLibrary + "\n"
                 + "func __ada_instantiate_system(systemType) { return systemType(); }\n"
                 + AdaScriptTaskPrelude.source + "\n"
                 + (module.includesTests ? AdaScriptTestPrelude.source + "\n" : "")
@@ -1613,15 +1695,15 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 result[descriptor.name] = descriptor
                 result[descriptor.stableID] = descriptor
             },
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
         return AdaScriptTestWorld.make(
             world: world,
-            exclusive: AnnotatedGravityExclusiveAccess(world: world, payloads: payloads, iterators: [], reportDiagnostic: appendDiagnostic),
+            exclusive: AnnotatedGravityExclusiveAccess(world: world, payloads: payloads, iterators: [], reportDiagnostic: reportDiagnostic),
             virtualMachine: virtualMachine,
             installer: installer,
             startupSystems: startupSystems,
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
     }
 
@@ -1716,6 +1798,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     }
 
     func pumpTasks(deltaTime: Double, worldID: String) {
+        nativeExtensions?.tick()
         AdaScriptRuntimeCoordinator.lock.withLock {
             communityBudget?.reset()
             asyncHost.advanceGameTime(by: deltaTime, forWorld: worldID)
@@ -1739,14 +1822,10 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
         }
     }
 
-    func makeQueryBridge(
-        cursor: DynamicQueryCursor,
-        componentAccesses: [AnnotatedComponentAccess]
-    ) -> AnnotatedGravityQueryBridge {
+    func makeQueryBridge(_ query: PreparedAnnotatedQuery) -> AnnotatedGravityQueryBridge {
         AnnotatedGravityQueryBridge.make(
-            cursor: cursor,
-            componentAccesses: componentAccesses,
-            reportDiagnostic: appendDiagnostic,
+            query: query,
+            reportDiagnostic: reportDiagnostic,
             virtualMachine: virtualMachine
         )
     }
@@ -1767,7 +1846,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 AnnotatedGravityResourceView.make(
                     parameter: parameter,
                     fields: fields,
-                    reportDiagnostic: appendDiagnostic,
+                    reportDiagnostic: reportDiagnostic,
                     virtualMachine: virtualMachine
                 )
             )
@@ -1775,7 +1854,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             return .multiplayer(
                 AdaScriptMultiplayerAPI.make(
                     runtime: parameter.projectedValue,
-                    reportDiagnostic: appendDiagnostic
+                    reportDiagnostic: reportDiagnostic
                 )
             )
         }
@@ -1807,13 +1886,13 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                 commands: commands,
                 navigator: world.getResource(SceneNavigator.self),
                 runtimeComponents: runtimeComponents,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ),
             dynamicAccess: dynamicComponents.isEmpty ? nil : AnnotatedGravityDynamicAccess(
                 world: world,
                 components: dynamicComponents,
                 virtualMachine: virtualMachine,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ),
             exclusiveAccess: isExclusiveWorld ? AnnotatedGravityExclusiveAccess(
                 world: world,
@@ -1822,12 +1901,12 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
                         result[descriptor.name] = descriptor
                         result[descriptor.stableID] = descriptor
                     },
-                    reportDiagnostic: appendDiagnostic
+                    reportDiagnostic: reportDiagnostic
                 ),
                 iterators: iterators,
-                reportDiagnostic: appendDiagnostic
+                reportDiagnostic: reportDiagnostic
             ) : nil,
-            reportDiagnostic: appendDiagnostic
+            reportDiagnostic: reportDiagnostic
         )
     }
 
@@ -1844,7 +1923,7 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
             }
             return (
                 propertyName: plan.propertyName,
-                writer: AnnotatedGravityEventWriter(eventName: plan.eventName, sender: sender, reportDiagnostic: appendDiagnostic)
+                writer: AnnotatedGravityEventWriter(eventName: plan.eventName, sender: sender, reportDiagnostic: reportDiagnostic)
             )
         }
         return AnnotatedEventBindings(readers: readers, writers: writers)
@@ -1859,6 +1938,6 @@ private final class AnnotatedGravityRuntime: @unchecked Sendable {
     }
 
     func appendDiagnostic(_ message: String) {
-        AdaScriptRuntimeCoordinator.lock.withLock { delegate.append(message) }
+        reportDiagnostic(message)
     }
 }

@@ -316,13 +316,23 @@ public struct UIDrawPass: DrawPass {
         view: Entity,
         item: UITransparentRenderItem
     ) throws {
-        let uiDrawData = item.drawData
+        try render(with: renderEncoder, world: world, view: view, item: item, data: item.drawData)
+    }
+
+    private func render(
+        with renderEncoder: RenderCommandEncoder,
+        world: World,
+        view: Entity,
+        item: borrowing UITransparentRenderItem,
+        data uiDrawData: borrowing UIDrawData
+    ) throws {
+        let isOverlay = item.isWindowOverlay
         let panel = item.windowId.flatMap { world.getResource(SpatialUITargets.self)?.textures[$0] }
         let renderBounds = panel.map { Rect(x: 0, y: 0, width: Float($0.width), height: Float($0.height)) }
-            ?? resolveRenderBounds(world: world, view: view, windowOutput: item.isWindowOverlay)
-        let viewportOrigin = item.isWindowOverlay ? .zero : resolveViewportOrigin(world: world, view: view)
+            ?? resolveRenderBounds(world: world, view: view, windowOutput: isOverlay)
+        let viewportOrigin = isOverlay ? .zero : resolveViewportOrigin(world: world, view: view)
         let clipScale = panel.map { Vector2($0.scaleFactor, $0.scaleFactor) }
-            ?? (item.isWindowOverlay ? .one : world.get(Camera.self, from: view.id).map(Self.clipScale(for:)) ?? .one)
+            ?? (isOverlay ? .one : world.get(Camera.self, from: view.id).map(Self.clipScale(for:)) ?? .one)
 
         switch resolveScissorDecision(
             clipRect: uiDrawData.clipRect,
@@ -346,10 +356,10 @@ public struct UIDrawPass: DrawPass {
 
         // Render glass quads first (they sample from the captured background, must be below UI content)
         if !uiDrawData.glassIndexBuffer.isEmpty {
-            renderEncoder.setRenderPipelineState(item.renderPipeline.glassPipeline)
             renderGlass(
                 renderEncoder: renderEncoder,
                 uiDrawData: uiDrawData,
+                pipeline: item.renderPipeline.glassPipeline,
                 world: world
             )
         }
@@ -414,6 +424,7 @@ public struct UIDrawPass: DrawPass {
     private func renderGlass(
         renderEncoder: RenderCommandEncoder,
         uiDrawData: UIDrawData,
+        pipeline: any RenderPipeline,
         world: World
     ) {
         renderEncoder.pushDebugName("UI Glass Render")
@@ -432,24 +443,18 @@ public struct UIDrawPass: DrawPass {
             return
         }
 
+        let filtered = glassBG.filteredBackground
+        renderEncoder.setRenderPipelineState(filtered?.pipeline ?? pipeline)
         renderEncoder.setVertexBuffer(uiDrawData.glassVertexBuffer, offset: 0, slot: 0)
         renderEncoder.setIndexBuffer(uiDrawData.glassIndexBuffer, indexFormat: .uInt32)
-
-        let resourceSet = RenderResourceSet(
-            bindings: [
-                RenderResourceSet.Binding(
-                    binding: 0,
-                    shaderStages: .fragment,
-                    resource: .texture(bgTexture)
-                ),
-                RenderResourceSet.Binding(
-                    binding: 1,
-                    shaderStages: .fragment,
-                    resource: .sampler(bgTexture.sampler)
-                ),
-            ]
-        )
-        renderEncoder.setResourceSet(resourceSet, index: 0)
+        var bindings: [RenderResourceSet.Binding] = [
+            .init(binding: 0, shaderStages: .fragment, resource: .texture(bgTexture)),
+            .init(binding: 1, shaderStages: .fragment, resource: .sampler(bgTexture.sampler))
+        ]
+        if let filtered {
+            bindings.append(.init(binding: 3, shaderStages: .fragment, resource: .texture(filtered.texture)))
+        }
+        renderEncoder.setResourceSet(RenderResourceSet(bindings: bindings), index: 0)
 
         for batch in uiDrawData.glassBatches {
             let indexBufferOffset = batch.indexOffset * MemoryLayout<UInt32>.stride
@@ -552,7 +557,7 @@ public struct UIDrawPass: DrawPass {
         for batch in uiDrawData.shaderEffectBatches {
             guard
                 let pipeline = batch.material.getOrCreateUIShaderEffectPipeline(device: renderDevice),
-                let materialData = unsafe MaterialStorage.shared.getMaterialData(for: batch.material)
+                let materialData = batch.material.renderBindings()
             else {
                 continue
             }
@@ -574,7 +579,7 @@ public struct UIDrawPass: DrawPass {
 
     private func setMaterialResourceSets(
         renderEncoder: RenderCommandEncoder,
-        materialData: MaterialStorageData
+        materialData: Material.Bindings
     ) {
         for (groupIndex, descriptorSet) in materialData.reflectionData.descriptorSets.enumerated() {
             var bindings: [RenderResourceSet.Binding] = []

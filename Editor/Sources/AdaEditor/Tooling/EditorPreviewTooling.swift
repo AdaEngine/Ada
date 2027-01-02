@@ -1,5 +1,6 @@
 @_spi(AdaEngine) import AdaEngine
 import AdaPackageManifestTool
+import AdaScriptCompilerCore
 import Foundation
 import SwiftParser
 import SwiftSyntax
@@ -51,6 +52,22 @@ struct EditorPreviewBuildArtifact: Equatable, Sendable {
 }
 
 enum EditorPreviewScanner {
+    static func declarations(for document: EditorTextDocument, projectURL: URL?) -> [EditorPreviewDeclaration] {
+        guard document.language == .ada, let projectURL else {
+            return declarations(in: document.content, language: document.language)
+        }
+        do {
+            let settings = try AdaScriptProjectSettings.load(at: projectURL)
+            let path = document.relativePath.replacingOccurrences(of: "\\", with: "/")
+            guard settings?.build.includes(path) != false else {
+                return []
+            }
+            return adaScriptDeclarations(in: document.content, context: settings?.context() ?? .init())
+        } catch {
+            return []
+        }
+    }
+
     static func declarations(in source: String, language: EditorSourceLanguage) -> [EditorPreviewDeclaration] {
         switch language {
         case .ada:
@@ -87,10 +104,10 @@ enum EditorPreviewScanner {
         }
     }
 
-    private static func adaScriptDeclarations(in source: String) -> [EditorPreviewDeclaration] {
+    private static func adaScriptDeclarations(in source: String, context: AdaScriptBuildContext = .init()) -> [EditorPreviewDeclaration] {
         let metadata = try? AdaScriptViewScanner.declarations(in: [
             AdaScriptSource(path: "Preview.ada", source: source)
-        ])
+        ], context: context)
         return metadata?.filter(\.isPreviewable)
             .map {
                 EditorPreviewDeclaration(

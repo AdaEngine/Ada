@@ -51,6 +51,22 @@ struct TimelineViewTests {
         #expect(recorder.dates[1] > recorder.dates[0])
     }
 
+    @Test("A paused timeline evaluates its content once per parent change using the mounted clock")
+    func parentBuildsPausedContentOnce() throws {
+        let recorder = TimelineRecorder()
+        let tester = ViewTester {
+            TimelineView(.animation(paused: true)) { context in
+                TimelineRecorderView(date: context.date, cadence: context.cadence, recorder: recorder)
+            }
+        }
+        let date = try #require(recorder.dates.first)
+        recorder.dates.removeAll()
+        tester.invalidateContent().performLayout()
+        #expect(recorder.dates == [date])
+        tester.containerView.update(1)
+        #expect(recorder.dates == [date])
+    }
+
     @Test
     func pausedAnimationScheduleDoesNotRebuildAfterInitialContent() {
         let recorder = TimelineRecorder()

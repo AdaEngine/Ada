@@ -291,7 +291,7 @@ open class UIView {
             let stall = PerformanceStallProbe.begin()
             self.layoutSubviews()
             self.needsLayout = false
-            if stall != nil { PerformanceStallProbe.end("UI.Layout.\(type(of: self))", since: stall) }
+            if stall != nil { PerformanceStallProbe.end("UI.Layout.\(UIInspectionTypeName.stallLabel(of: type(of: self)))", since: stall) }
         }
     }
 

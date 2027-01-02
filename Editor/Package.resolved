@@ -1,5 +1,5 @@
 {
-  "originHash" : "326164bea6c66d6ec9f193f16d47e61ed1be1896075d0de39168fb5c0fc9bd3b",
+  "originHash" : "432f5babff7f8bb4a714a1211e8a1fa357988b585af2a8f743b4ca7d5e88b5b4",
   "pins" : [
     {
       "identity" : "adamcp",
@@ -48,7 +48,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
+        "revision" : "257de7af3bed4b70f6101a56368c19835acf7e18"
       }
     },
     {

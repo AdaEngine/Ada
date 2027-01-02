@@ -87,7 +87,7 @@ struct EditorAgentGeneratorToolService {
     }
 
     private static let voxel: Generate = { source in
-        let result = try AdaScriptVoxelGenerator.generate(source: source)
+        let result = try AdaScriptVoxelGenerator.generate(source: source, studioVersion: EditorAdaScriptStudioHost.version)
         return (
             try VOXWriter().encode(model: result.model, palette: result.palette),
             [
@@ -99,7 +99,7 @@ struct EditorAgentGeneratorToolService {
     }
 
     private static let model: Generate = { source in
-        let model = try AdaScriptModelGenerator.generate(source: source)
+        let model = try AdaScriptModelGenerator.generate(source: source, studioVersion: EditorAdaScriptStudioHost.version)
         let meshes = model.nodes.compactMap(\.mesh)
         return (
             try GLBWriter().encode(model),
@@ -117,7 +117,7 @@ struct EditorAgentGeneratorToolService {
     }
 
     private static let sound: Generate = { source in
-        let audio = try AdaScriptSoundGenerator.generate(source: source)
+        let audio = try AdaScriptSoundGenerator.generate(source: source, studioVersion: EditorAdaScriptStudioHost.version)
         return (try WAVWriter().encode(audio), report(AudioAnalyzer.analyze(audio)))
     }
 
@@ -132,7 +132,7 @@ struct EditorAgentGeneratorToolService {
         }
         let result: AdaScriptSpriteResult
         do {
-            result = try AdaScriptSpriteGenerator.generate(source: source, userPalettes: userPalettes())
+            result = try AdaScriptSpriteGenerator.generate(source: source, userPalettes: userPalettes(), studioVersion: EditorAdaScriptStudioHost.version)
         } catch let error as AdaScriptError {
             throw Failure("Generator script failed: \(error.description)")
         }

@@ -78,4 +78,6 @@ jobs:
           export LD_LIBRARY_PATH="$LORE_LINUX_SDK_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export ADAENGINE_NATIVE_EXTENSION_WORKER="$RUNNER_TEMP/ada-extension-worker"
           go build -trimpath -o "$ADAENGINE_NATIVE_EXTENSION_WORKER" Editor/Tests/Fixtures/StudioExtensionWorker/main.go
-          swift test --package-path Editor --jobs 2 --filter 'EditorStudioExtension(Store|Package)Tests'
+          export ADA_NATIVE_EXTENSION_FIXTURES="$RUNNER_TEMP/ada-native-extension-fixtures"
+          python3 Tools/NativeExtensions/build_examples.py "$ADA_NATIVE_EXTENSION_FIXTURES" --no-windows --linux-cc cc
+          swift test --package-path Editor --jobs 2 --filter 'EditorStudioExtension(Store|Package)Tests|EditorNativeExtensionTests|EditorWindowsGameExportTests|WindowPlayChannelTests'

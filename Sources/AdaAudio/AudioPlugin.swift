@@ -35,6 +35,7 @@ public struct AudioPlugin: Plugin {
     public func setup(in app: borrowing AppWorlds) {
         // Registered even when no audio device is available, so scenes that use sounds still load.
         AssetsManager.registerAssetType(AudioResource.self)
+        AssetsManager.registerAssetType(AudioProjectMixerAsset.self)
         AudioSource.registerComponent()
         AudioSourceState.registerComponent()
         do {

@@ -2,6 +2,11 @@
 
 Install or create a project plugin with an interactive panel and commands for Ada AI.
 
+For a local model client, files and folders, program execution, sockets or a
+signed C++ library, start with [Desktop system plugins](doc:StudioSystemPlugins).
+A source package uses manifest version 3 and Studio API 5. A signed package with
+bundled executables or libraries uses extension protocol 5.
+
 ## Install a packaged plugin
 
 In the **Ada Asset Store** tab, browse the **Tools** category and save the tool's
@@ -15,6 +20,32 @@ for the same ID. Put the package's `.ada` and `.ui` files in `Sources/` and use 
 for its workbench file in the manifest. Studio also accepts legacy flat ZIPs on the desktop
 platforms they declare.
 See the [External Asset Library walkthrough](doc:StudioGuide#Asset-Store).
+
+## Support more than one Studio release
+
+Call this helper from a tool action to choose a label for its current host.
+
+```ada
+@available(AdaStudio, 2.1, *)
+func selectionLabel() { return "selection"; }
+
+func panelLabel() {
+    if #available(AdaStudio, 2.1, *) {
+        return selectionLabel();
+    }
+    return "legacy";
+}
+```
+
+Studio 2.1 and later return `selection`. An older or unversioned build returns
+`legacy`. If only the newer Studio understands an import, enclose the import
+and its uses in `#if available(AdaStudio, 2.1, *)` through `#endif`.
+
+Tools and their helpers use the platform and release of the Studio running
+them. The same applies to Studio project commands and asset generators.
+These checks preserve the tool API level, manifest requirements and access
+grants. A game system running in Play takes the fallback. Check `AdaEngine`
+separately for an engine API.
 
 ## Choose a tool launcher
 
@@ -311,10 +342,11 @@ the old version until it is enabled again. Invalid discovery retains the existin
 working set and reports its diagnostic.
 
 The tool runtime uses the restricted AdaScript profile and bounds loops/functions,
-callback time, VM allocation blocks, stack and recursion. It exposes no direct
-editor models, native resource handles, process, network or workspace file APIs.
-This is an in-process scripting profile, not OS process isolation. The supported
-permissions in this first slice are document read/write; other requests fail.
+callback time, VM allocation blocks, stack and recursion. API 1 panels use document read and write permissions. They have no direct
+access to editor models, native handles, processes, network or workspace files.
+In [API 5](doc:StudioSystemPlugins), a changed package suspends access and
+retires its jobs until reviewed. A scoped file operation has no scene Undo.
+Only the supervised executables and native adapters run in separate processes.
 
 The static language catalog includes planned command/menu/formatter/settings/event
 APIs. Those registrations are not implemented by this panel host. The original iPadOS sidebar tools,

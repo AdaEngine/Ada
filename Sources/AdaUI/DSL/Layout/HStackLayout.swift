@@ -9,6 +9,7 @@ import AdaAnimation
 import Math
 
 public struct StackLayoutCache {
+    var flexibility = StackFlexibility()
     var minSizes: [Size] = []
     var maxSizes: [Size] = []
 
@@ -51,6 +52,10 @@ public struct HStackLayout: Layout {
             cache.minSize += minSize
             cache.maxSizes.append(maxSize)
             cache.maxSize += maxSize
+            if maxSize.width > minSize.width {
+                let spacer = subview.node is SpacerViewNode
+                cache.flexibility.append(index, spacer: spacer, expands: !spacer && isExplicitlyFlexibleWidthSubview(subview))
+            }
 
             if index != 0 {
                 let space = self.spacing ?? 8
@@ -80,12 +85,7 @@ public struct HStackLayout: Layout {
                 height: max(partialResult.height, subviewSize.height)
             )
         }
-        let hasFlexibleSubviews = (0..<subviews.count)
-            .contains { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-
-        guard let proposedWidth = finiteDimension(proposal.width), hasFlexibleSubviews else {
+        guard let proposedWidth = finiteDimension(proposal.width), !cache.flexibility.isEmpty else {
             return Size(width: idealSize.width + cache.totalSubviewSpacing, height: idealSize.height)
         }
 
@@ -132,53 +132,18 @@ public struct HStackLayout: Layout {
                 idealWidth += sanitizedSize.width
                 return sanitizedSize
             }
-        let hasFlexibleSubviews = (0..<subviews.count)
-            .contains { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-
         let layoutWidth: Float
-        if hasFlexibleSubviews {
+        if !cache.flexibility.isEmpty {
             layoutWidth = min(cache.maxSize.width + cache.totalSubviewSpacing, bounds.width)
         } else {
             layoutWidth = min(idealWidth + cache.totalSubviewSpacing, bounds.width)
         }
         origin.x = isRightToLeft ? bounds.maxX : bounds.minX
 
-        let fallbackFlexibleIndices = (0..<subviews.count)
-            .filter { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-        let spacerFlexibleIndices = fallbackFlexibleIndices.filter { index in
-            isSpacerSubview(subviews[index])
-        }
-        let nonSpacerFlexibleIndices = fallbackFlexibleIndices.filter { index in
-            !isSpacerSubview(subviews[index])
-        }
-        let explicitFlexibleIndices = nonSpacerFlexibleIndices.filter { index in
-            isExplicitlyFlexibleWidthSubview(subviews[index])
-        }
-
-        let layoutPriorities = subviews.map(\.layoutPriority)
         let availableSpace = layoutWidth - idealWidth - cache.totalSubviewSpacing
-        let distributedFlexibleIndices: [Int]
-        if availableSpace > 0 {
-            if !explicitFlexibleIndices.isEmpty {
-                distributedFlexibleIndices = explicitFlexibleIndices
-            } else if !spacerFlexibleIndices.isEmpty {
-                distributedFlexibleIndices = spacerFlexibleIndices
-            } else {
-                distributedFlexibleIndices = fallbackFlexibleIndices
-            }
-        } else {
-            distributedFlexibleIndices =
-                nonSpacerFlexibleIndices.isEmpty
-                ? fallbackFlexibleIndices
-                : nonSpacerFlexibleIndices
-        }
-        let distributedPriorityCount = Set(distributedFlexibleIndices.map { layoutPriorities[$0] }).count
+        let distributedFlexibleIndices = cache.flexibility.indices(for: availableSpace)
 
-        if distributedPriorityCount > 1 || availableSpace < 0 {
+        if availableSpace < 0 || cache.flexibility.hasMixedPriorities(in: distributedFlexibleIndices, subviews: subviews) {
             let assignedWidths = stackAssignedMainAxisSizes(
                 idealSizes: idealSizes.map(\.width),
                 minSizes: subviews.enumerated()
@@ -189,7 +154,7 @@ public struct HStackLayout: Layout {
                         )
                     },
                 maxSizes: cache.maxSizes.map(\.width),
-                layoutPriorities: layoutPriorities,
+                layoutPriorities: subviews.map(\.layoutPriority),
                 flexibleIndices: distributedFlexibleIndices,
                 availableSpace: availableSpace
             )
@@ -206,25 +171,30 @@ public struct HStackLayout: Layout {
                 origin.x += isRightToLeft ? -newWidth : newWidth
             }
         } else {
-            let equalizedSpacerWidths = equalizedSpacerMainAxisSizes(
-                idealSizes: idealSizes.map(\.width),
-                maxSizes: cache.maxSizes.map(\.width),
-                spacerIndices: distributedFlexibleIndices.filter { isSpacerSubview(subviews[$0]) },
-                availableSpace: max(layoutWidth - idealWidth - cache.totalSubviewSpacing, 0)
-            )
-            var restOfFlexibleViews = distributedFlexibleIndices.count
+            let equalizedSpacerWidths: [Float]?
+            if availableSpace > 0, cache.flexibility.growsSpacers {
+                equalizedSpacerWidths = equalizedSpacerMainAxisSizes(
+                    idealSizes: idealSizes.map(\.width),
+                    maxSizes: cache.maxSizes.map(\.width),
+                    spacerIndices: distributedFlexibleIndices,
+                    availableSpace: availableSpace
+                )
+            } else {
+                equalizedSpacerWidths = nil
+            }
+            // Both sequences are in source order. Consume each flexible index once.
+            var remaining = distributedFlexibleIndices[...]
             var availableSpace = max(availableSpace, 0)
 
             for (index, subview) in subviews.enumerated() {
                 var idealWidth = equalizedSpacerWidths?[index] ?? idealSizes[index].width
                 let isFlexible = isFlexibleSubview(index: index, cache: cache)
-                let participatesInDistribution = distributedFlexibleIndices.contains(index)
 
-                if equalizedSpacerWidths == nil && isFlexible && participatesInDistribution && restOfFlexibleViews > 0 {
-                    let slot = max(availableSpace, 0) / Float(restOfFlexibleViews)
+                if equalizedSpacerWidths == nil && remaining.first == index {
+                    let slot = max(availableSpace, 0) / Float(remaining.count)
                     idealWidth += slot
                     availableSpace -= slot
-                    restOfFlexibleViews -= 1
+                    remaining.removeFirst()
                 }
 
                 origin.x += isRightToLeft ? -cache.subviewSpacings[index] : cache.subviewSpacings[index]
@@ -268,11 +238,6 @@ public struct HStackLayout: Layout {
         let maxWidth = cache.maxSizes[index].width
         let minWidth = cache.minSizes[index].width
         return maxWidth > minWidth
-    }
-
-    @inline(__always)
-    private func isSpacerSubview(_ subview: LayoutSubview) -> Bool {
-        subview.node is SpacerViewNode
     }
 
     private func compressionMinWidth(

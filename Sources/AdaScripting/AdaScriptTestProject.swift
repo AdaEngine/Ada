@@ -6,25 +6,35 @@ import Foundation
 /// A project's own Swift test can call `run(directory:)` so `swift test` and CI cover its Ada Script tests with no
 /// extra step.
 public enum AdaScriptTestProject {
-    /// Every `.ada` file under `directory`, with paths relative to it, sorted. Hidden items are skipped.
+    /// Project sources, tests and installed libraries. Directories without project metadata
+    /// retain the standalone runner's recursive discovery.
     public static func sources(in directory: URL) throws -> [AdaScriptSource] {
-        let root = directory.standardizedFileURL
-        guard
-            let enumerator = FileManager.default.enumerator(
-                at: root,
-                includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles]
-            )
-        else {
+        try sources(in: directory, project: AdaScriptProjectSettings.load(at: directory))
+    }
+
+    private static func sources(in directory: URL, project: AdaScriptProjectSettings?) throws -> [AdaScriptSource] {
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else {
             return []
         }
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
         var sources: [AdaScriptSource] = []
         for case let url as URL in enumerator where url.pathExtension == "ada" {
-            let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
             let path = String(url.standardizedFileURL.path.dropFirst(prefix.count))
+            guard project?.includesTestSource(path) != false else { continue }
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(prefix) else {
+                throw AdaScriptError.invalidManifest("Invalid test source: \(path)")
+            }
             sources.append(AdaScriptSource(path: path, source: try String(contentsOf: url, encoding: .utf8)))
         }
-        return sources.sorted { $0.path < $1.path }
+        let libraries = try AdaScriptLibraryLock.load(at: root).loadSources(at: root)
+        return sources.sorted { $0.path < $1.path } + libraries
     }
 
     /// Loads the project with its `Tests/` root and runs every test, or those matching `filter`.
@@ -32,9 +42,21 @@ public enum AdaScriptTestProject {
         directory: URL,
         matching filter: String? = nil,
         testTimeout: Duration? = nil,
+        context: AdaScriptBuildContext? = nil,
         onResult: ((AdaScriptTestResult) -> Void)? = nil
     ) throws -> [AdaScriptTestResult] {
-        try run(sources: try sources(in: directory), name: directory.lastPathComponent, matching: filter, testTimeout: testTimeout, onResult: onResult)
+        let project = try AdaScriptProjectSettings.load(at: directory)
+        let context = (context ?? project?.context() ?? .init()).forGameplay
+        let inputs = try sources(in: directory, project: project)
+        let sources = try AdaScriptContractReport.prepare(inputs, mode: project?.build.adaScriptContracts ?? .auto, context: context)
+        return try run(
+            sources: sources,
+            name: directory.lastPathComponent,
+            matching: filter,
+            testTimeout: testTimeout,
+            context: context,
+            onResult: onResult
+        )
     }
 
     /// Loads `sources` with tests included and runs every test, or those matching `filter`.
@@ -46,9 +68,10 @@ public enum AdaScriptTestProject {
         name: String,
         matching filter: String? = nil,
         testTimeout: Duration? = nil,
+        context: AdaScriptBuildContext = .init(),
         onResult: ((AdaScriptTestResult) -> Void)? = nil
     ) throws -> [AdaScriptTestResult] {
-        let plugin = try AdaScriptPlugin(sources: sources, name: name, includeTests: true, testTimeout: testTimeout)
+        let plugin = try AdaScriptPlugin(sources: sources, name: name, includeTests: true, testTimeout: testTimeout, context: context)
         return plugin.runTests(matching: filter, onResult: onResult)
     }
 }

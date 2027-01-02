@@ -228,6 +228,43 @@ struct EditorMobileAgentToolTests {
         #expect(try Data(contentsOf: metadata) == original)
     }
 
+    @Test("Cancelled prototype validation cannot publish a successful build or run a simulation")
+    func cancelledValidationCannotBuild() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = EditorMobileAgentToolService(projectURL: root)
+        defer { service.finish() }
+
+        let request = Task { @MainActor in
+            await service.validatePrototype()
+        }
+        request.cancel()
+        let cancelled = await request.value
+        #expect(!cancelled.ok)
+        let output = try await call(service, "editor.output.read")
+        let entries = try #require(output["entries"] as? [[String: Any]])
+        #expect(entries.isEmpty)
+    }
+
+    @Test("Cancelled Play requests never present a runtime or report success")
+    func cancelledPlayCannotPresent() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var starts = 0
+        let service = EditorMobileAgentToolService(projectURL: root, startPlay: { starts += 1 })
+        let request = Task { @MainActor in
+            await service.handle(name: "editor.play.start")
+        }
+        request.cancel()
+        let result = await request.value
+        #expect(!result.ok)
+        #expect(starts == 0)
+
+        let retry = try await call(service, "editor.play.start")
+        #expect(retry["presented"] as? Bool == true)
+        #expect(starts == 1)
+    }
+
     @Test("LSP rejects traversal, symlink escapes and invalid positions")
     func scopedPaths() async throws {
         let root = try fixture()

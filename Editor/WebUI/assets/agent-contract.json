@@ -126,6 +126,773 @@
       {
         "members": [
           {
+            "description": "bytes.concat(first: Bytes, second: Bytes) -> Bytes · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "concat(first, second)",
+            "name": "concat",
+            "parameters": [
+              "Bytes",
+              "Bytes"
+            ],
+            "returnType": "Bytes",
+            "type": "Bytes"
+          },
+          {
+            "description": "bytes.find(data: Bytes, byte: Int, start: Int) -> Int · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "find(data, byte, start)",
+            "name": "find",
+            "parameters": [
+              "Bytes",
+              "Int",
+              "Int"
+            ],
+            "returnType": "Int",
+            "type": "Int"
+          },
+          {
+            "description": "bytes.of(values: List<Int>) -> Bytes · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "of(values)",
+            "name": "of",
+            "parameters": [
+              "List<Int>"
+            ],
+            "returnType": "Bytes",
+            "type": "Bytes"
+          },
+          {
+            "description": "bytes.pack(value: Int, width: Int, order: String) -> Bytes · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "pack(value, width, order)",
+            "name": "pack",
+            "parameters": [
+              "Int",
+              "Int",
+              "String"
+            ],
+            "returnType": "Bytes",
+            "type": "Bytes"
+          },
+          {
+            "description": "bytes.read(data: Bytes, offset: Int, width: Int, order: String) -> Int · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "read(data, offset, width, order)",
+            "name": "read",
+            "parameters": [
+              "Bytes",
+              "Int",
+              "Int",
+              "String"
+            ],
+            "returnType": "Int",
+            "type": "Int"
+          },
+          {
+            "description": "bytes.size(data: Bytes) -> Int · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "size(data)",
+            "name": "size",
+            "parameters": [
+              "Bytes"
+            ],
+            "returnType": "Int",
+            "type": "Int"
+          },
+          {
+            "description": "bytes.slice(data: Bytes, offset: Int, count: Int) -> Bytes · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "slice(data, offset, count)",
+            "name": "slice",
+            "parameters": [
+              "Bytes",
+              "Int",
+              "Int"
+            ],
+            "returnType": "Bytes",
+            "type": "Bytes"
+          },
+          {
+            "description": "bytes.text(data: Bytes) -> String · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "text(data)",
+            "name": "text",
+            "parameters": [
+              "Bytes"
+            ],
+            "returnType": "String",
+            "type": "String"
+          },
+          {
+            "description": "bytes.utf8(text: String) -> Bytes · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "utf8(text)",
+            "name": "utf8",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Bytes",
+            "type": "Bytes"
+          }
+        ],
+        "name": "$AdaDesktop.bytes"
+      },
+      {
+        "members": [
+          {
+            "description": "files.copy(root: String, path: String, destination: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read + workspace.write",
+            "insertText": "copy(root, path, destination)",
+            "name": "copy",
+            "parameters": [
+              "String",
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.list(root: String, path: String, cursor: String, limit: Int) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "list(root, path, cursor, limit)",
+            "name": "list",
+            "parameters": [
+              "String",
+              "String",
+              "String",
+              "Int"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.mkdir(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.write",
+            "insertText": "mkdir(root, path)",
+            "name": "mkdir",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.move(root: String, path: String, destination: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.write + workspace.delete",
+            "insertText": "move(root, path, destination)",
+            "name": "move",
+            "parameters": [
+              "String",
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.range(root: String, path: String, offset: Int, count: Int) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "range(root, path, offset, count)",
+            "name": "range",
+            "parameters": [
+              "String",
+              "String",
+              "Int",
+              "Int"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.read(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "read(root, path)",
+            "name": "read",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.readText(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "readText(root, path)",
+            "name": "readText",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.remove(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.delete",
+            "insertText": "remove(root, path)",
+            "name": "remove",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.replace(root: String, path: String, data: Bytes) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.write + workspace.delete",
+            "insertText": "replace(root, path, data)",
+            "name": "replace",
+            "parameters": [
+              "String",
+              "String",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.stat(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "stat(root, path)",
+            "name": "stat",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.stream(root: String, path: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.read",
+            "insertText": "stream(root, path)",
+            "name": "stream",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.write(root: String, path: String, data: Bytes) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.write",
+            "insertText": "write(root, path, data)",
+            "name": "write",
+            "parameters": [
+              "String",
+              "String",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "files.writeText(root: String, path: String, text: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires workspace.write",
+            "insertText": "writeText(root, path, text)",
+            "name": "writeText",
+            "parameters": [
+              "String",
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          }
+        ],
+        "name": "$AdaDesktop.files"
+      },
+      {
+        "members": [
+          {
+            "description": "json.encode(value: Any) -> Map<String, Any> · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "encode(value)",
+            "name": "encode",
+            "parameters": [
+              "Any"
+            ],
+            "returnType": "Map<String, Any>",
+            "type": "Map<String, Any>"
+          },
+          {
+            "description": "json.parse(text: String) -> Map<String, Any> · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "parse(text)",
+            "name": "parse",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Map<String, Any>",
+            "type": "Map<String, Any>"
+          }
+        ],
+        "name": "$AdaDesktop.json"
+      },
+      {
+        "members": [
+          {
+            "description": "native.call(module: String, function: String, arguments: List<Any>) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "call(module, function, arguments)",
+            "name": "call",
+            "parameters": [
+              "String",
+              "String",
+              "List<Any>"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "native.open(module: String) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "open(module)",
+            "name": "open",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "native.read(buffer: NativeHandle, offset: Int, count: Int) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "read(buffer, offset, count)",
+            "name": "read",
+            "parameters": [
+              "NativeHandle",
+              "Int",
+              "Int"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "native.release(owner: NativeHandle) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "release(owner)",
+            "name": "release",
+            "parameters": [
+              "NativeHandle"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "native.subview(buffer: NativeHandle, offset: Int, count: Int, writable: Bool) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "subview(buffer, offset, count, writable)",
+            "name": "subview",
+            "parameters": [
+              "NativeHandle",
+              "Int",
+              "Int",
+              "Bool"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "native.write(buffer: NativeHandle, offset: Int, data: Bytes) -> Ticket · Studio API 5 · Windows and Linux x64, signed package · requires native",
+            "insertText": "write(buffer, offset, data)",
+            "name": "write",
+            "parameters": [
+              "NativeHandle",
+              "Int",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          }
+        ],
+        "name": "$AdaDesktop.native"
+      },
+      {
+        "members": [
+          {
+            "description": "network.download(endpoint: String, root: String, path: String, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network + workspace.write",
+            "insertText": "download(endpoint, root, path, credential)",
+            "name": "download",
+            "parameters": [
+              "String",
+              "String",
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.getBytes(endpoint: String, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "getBytes(endpoint, credential)",
+            "name": "getBytes",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.getJSON(endpoint: String, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "getJSON(endpoint, credential)",
+            "name": "getJSON",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.getText(endpoint: String, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "getText(endpoint, credential)",
+            "name": "getText",
+            "parameters": [
+              "String",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.pause(job: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "pause(job)",
+            "name": "pause",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.postJSON(endpoint: String, body: Any, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "postJSON(endpoint, body, credential)",
+            "name": "postJSON",
+            "parameters": [
+              "String",
+              "Any",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.resume(job: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "resume(job)",
+            "name": "resume",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "network.streamJSON(endpoint: String, body: Any, credential: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires network",
+            "insertText": "streamJSON(endpoint, body, credential)",
+            "name": "streamJSON",
+            "parameters": [
+              "String",
+              "Any",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          }
+        ],
+        "name": "$AdaDesktop.network"
+      },
+      {
+        "members": [
+          {
+            "description": "process.closeInput(child: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "closeInput(child)",
+            "name": "closeInput",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "process.run(program: String, arguments: List<String>, stdin: Bytes) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "run(program, arguments, stdin)",
+            "name": "run",
+            "parameters": [
+              "String",
+              "List<String>",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "process.running(child: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "running(child)",
+            "name": "running",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "process.spawn(program: String, arguments: List<String>) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "spawn(program, arguments)",
+            "name": "spawn",
+            "parameters": [
+              "String",
+              "List<String>"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "process.stop(child: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "stop(child)",
+            "name": "stop",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "process.write(child: Ticket, data: Bytes) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires process",
+            "insertText": "write(child, data)",
+            "name": "write",
+            "parameters": [
+              "Ticket",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          }
+        ],
+        "name": "$AdaDesktop.process"
+      },
+      {
+        "members": [
+          {
+            "description": "sockets.bind(peer: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "bind(peer)",
+            "name": "bind",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "sockets.close(socket: Ticket) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "close(socket)",
+            "name": "close",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "sockets.connect(peer: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "connect(peer)",
+            "name": "connect",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "sockets.listen(peer: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "listen(peer)",
+            "name": "listen",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "sockets.send(socket: Ticket, data: Bytes) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "send(socket, data)",
+            "name": "send",
+            "parameters": [
+              "Ticket",
+              "Bytes"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          },
+          {
+            "description": "sockets.sendText(socket: Ticket, text: String) -> Ticket · Studio API 5 · Windows, Linux and macOS · requires sockets",
+            "insertText": "sendText(socket, text)",
+            "name": "sendText",
+            "parameters": [
+              "Ticket",
+              "String"
+            ],
+            "returnType": "Ticket",
+            "type": "Ticket"
+          }
+        ],
+        "name": "$AdaDesktop.sockets"
+      },
+      {
+        "members": [
+          {
+            "description": "speech.fail(code: String) -> Bool · Studio API 5 · Windows and Linux x64, signed package · requires speech",
+            "insertText": "fail(code)",
+            "name": "fail",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "speech.finish(text: String) -> Bool · Studio API 5 · Windows and Linux x64, signed package · requires speech",
+            "insertText": "finish(text)",
+            "name": "finish",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "speech.preview(text: String) -> Bool · Studio API 5 · Windows and Linux x64, signed package · requires speech",
+            "insertText": "preview(text)",
+            "name": "preview",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "speech.ready() -> Bool · Studio API 5 · Windows and Linux x64, signed package · requires speech",
+            "insertText": "ready()",
+            "name": "ready",
+            "parameters": [],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "speech.register(languages: List<String>, format: String) -> Bool · Studio API 5 · Windows and Linux x64, signed package · requires speech",
+            "insertText": "register(languages, format)",
+            "name": "register",
+            "parameters": [
+              "List<String>",
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          }
+        ],
+        "name": "$AdaDesktop.speech"
+      },
+      {
+        "members": [
+          {
+            "description": "system.api() -> Int · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "api()",
+            "name": "api",
+            "parameters": [],
+            "returnType": "Int",
+            "type": "Int"
+          },
+          {
+            "description": "system.architecture() -> String · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "architecture()",
+            "name": "architecture",
+            "parameters": [],
+            "returnType": "String",
+            "type": "String"
+          },
+          {
+            "description": "system.cancel(job: Ticket) -> Bool · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "cancel(job)",
+            "name": "cancel",
+            "parameters": [
+              "Ticket"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "system.os() -> String · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "os()",
+            "name": "os",
+            "parameters": [],
+            "returnType": "String",
+            "type": "String"
+          },
+          {
+            "description": "system.supports(operation: String) -> Bool · Studio API 5 · Windows, Linux and macOS · no additional permission",
+            "insertText": "supports(operation)",
+            "name": "supports",
+            "parameters": [
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          }
+        ],
+        "name": "$AdaDesktop.system"
+      },
+      {
+        "members": [
+          {
+            "description": "addPanel(id, title, location, ui) — register a project-local .ui panel; API 1 supports right",
+            "insertText": "addPanel(id: \"\", title: \"\", location: \"right\", ui: \"Panel.ui\")",
+            "name": "addPanel",
+            "parameters": [
+              "String",
+              "String",
+              "String",
+              "String"
+            ],
+            "returnType": "Bool",
+            "type": "Bool"
+          },
+          {
+            "description": "Studio API 5 · bytes",
+            "insertText": "bytes",
+            "name": "bytes",
+            "type": "$AdaDesktop.bytes"
+          },
+          {
+            "description": "Studio API 5 · files",
+            "insertText": "files",
+            "name": "files",
+            "type": "$AdaDesktop.files"
+          },
+          {
+            "description": "Studio API 5 · json",
+            "insertText": "json",
+            "name": "json",
+            "type": "$AdaDesktop.json"
+          },
+          {
+            "description": "Studio API 5 · native",
+            "insertText": "native",
+            "name": "native",
+            "type": "$AdaDesktop.native"
+          },
+          {
+            "description": "Studio API 5 · network",
+            "insertText": "network",
+            "name": "network",
+            "type": "$AdaDesktop.network"
+          },
+          {
+            "description": "Studio API 5 · process",
+            "insertText": "process",
+            "name": "process",
+            "type": "$AdaDesktop.process"
+          },
+          {
+            "description": "Studio API 5 · sockets",
+            "insertText": "sockets",
+            "name": "sockets",
+            "type": "$AdaDesktop.sockets"
+          },
+          {
+            "description": "Studio API 5 · speech",
+            "insertText": "speech",
+            "name": "speech",
+            "type": "$AdaDesktop.speech"
+          },
+          {
+            "description": "Studio API 5 · system",
+            "insertText": "system",
+            "name": "system",
+            "type": "$AdaDesktop.system"
+          }
+        ],
+        "name": "$AdaDesktopToolContext"
+      },
+      {
+        "members": [
+          {
             "description": "poll(jobID) -> detached Map: status pending/completed/failed; a successful terminal poll consumes the result.",
             "insertText": "poll()",
             "name": "poll",
@@ -1784,7 +2551,7 @@
         "source": "",
         "volume": 1
       },
-      "defaultPayloadJSON": "{\"volume\":1,\"autoplay\":false,\"loops\":false,\"source\":\"\"}",
+      "defaultPayloadJSON": "{\"autoplay\":false,\"volume\":1,\"loops\":false,\"source\":\"\"}",
       "description": "Plays a WAV, MP3, FLAC or Ogg Vorbis sound. Scripts set play or stop to trigger it.",
       "fields": [
         {
@@ -1825,7 +2592,11 @@
           ]
         }
       ],
-      "ignoredNativeFields": [],
+      "ignoredNativeFields": [
+        "bus",
+        "pitchScale",
+        "pitchVariation"
+      ],
       "integerEncoding": "unsignedInteger tool fields use decimal strings beyond the JavaScript safe integer range; defaultPayloadJSON preserves native numeric encoding",
       "nativeTypeName": "AdaAudio.AudioSource",
       "platforms": [
@@ -1885,7 +2656,7 @@
           }
         ]
       },
-      "defaultPayloadJSON": "{\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfWidth\":0.5,\"halfHeight\":0.5,\"offset\":{\"y\":0,\"x\":0},\"angle\":0}}}}],\"filter\":{\"categoryBitMask\":1,\"collisionBitMask\":18446744073709551615},\"angularVelocity\":0,\"fixedRotation\":false,\"isTrigger\":false,\"massProperties\":{\"mass\":1,\"inertia\":{\"z\":0,\"y\":0,\"x\":0}},\"material\":{\"friction\":0.6,\"density\":1,\"restitution\":0},\"mode\":{\"dynamic\":{}},\"linearVelocity\":{\"y\":0,\"x\":0},\"gravityScale\":1}",
+      "defaultPayloadJSON": "{\"isTrigger\":false,\"filter\":{\"categoryBitMask\":1,\"collisionBitMask\":18446744073709551615},\"material\":{\"density\":1,\"restitution\":0,\"friction\":0.6},\"linearVelocity\":{\"y\":0,\"x\":0},\"massProperties\":{\"inertia\":{\"x\":0,\"z\":0,\"y\":0},\"mass\":1},\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfWidth\":0.5,\"offset\":{\"x\":0,\"y\":0},\"angle\":0,\"halfHeight\":0.5}}}}],\"fixedRotation\":false,\"mode\":{\"dynamic\":{}},\"gravityScale\":1,\"angularVelocity\":0}",
       "description": "Simulates a 2D body with collision shapes, material, and motion settings.",
       "fields": [
         {
@@ -2167,7 +2938,7 @@
           }
         ]
       },
-      "defaultPayloadJSON": "{\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfExtents\":{\"z\":0.5,\"x\":0.5,\"y\":0.5},\"center\":{\"z\":0,\"y\":0,\"x\":0}}}}}],\"angularVelocity\":{\"x\":0,\"z\":0,\"y\":0},\"isTrigger\":false,\"massProperties\":{\"inertia\":{\"y\":0,\"x\":0,\"z\":0},\"mass\":1},\"material\":{\"friction\":0.6,\"restitution\":0,\"density\":1},\"mode\":{\"dynamic\":{}},\"linearVelocity\":{\"z\":0,\"x\":0,\"y\":0},\"gravityScale\":1}",
+      "defaultPayloadJSON": "{\"isTrigger\":false,\"material\":{\"restitution\":0,\"friction\":0.6,\"density\":1},\"mode\":{\"dynamic\":{}},\"linearVelocity\":{\"x\":0,\"z\":0,\"y\":0},\"angularVelocity\":{\"z\":0,\"y\":0,\"x\":0},\"massProperties\":{\"mass\":1,\"inertia\":{\"z\":0,\"y\":0,\"x\":0}},\"gravityScale\":1,\"shapes\":[{\"fixture\":{\"box\":{\"_0\":{\"halfExtents\":{\"x\":0.5,\"y\":0.5,\"z\":0.5},\"center\":{\"x\":0,\"z\":0,\"y\":0}}}}}]}",
       "description": "Simulates a 3D body with box or sphere collision shapes, material, and initial motion.",
       "fields": [
         {
@@ -2298,7 +3069,7 @@
         "projection": "orthographic",
         "renderOrder": 0
       },
-      "defaultPayloadJSON": "{\"projection\":\"orthographic\",\"isActive\":true,\"backgroundColor\":{\"red\":0.16862745098039217,\"alpha\":1,\"green\":0.17254901960784313,\"blue\":0.1843137254901961},\"renderOrder\":0}",
+      "defaultPayloadJSON": "{\"backgroundColor\":{\"alpha\":1,\"red\":0.16862745098039217,\"green\":0.17254901960784313,\"blue\":0.1843137254901961},\"projection\":\"orthographic\",\"isActive\":true,\"renderOrder\":0}",
       "description": "Renders the scene from this entity with configurable order and background.",
       "fields": [
         {
@@ -2494,7 +3265,7 @@
           }
         }
       },
-      "defaultPayloadJSON": "{\"skybox\":{\"starfield\":{\"seed\":0,\"density\":0.18000000715255737,\"isEnabled\":false,\"intensity\":2,\"size\":1},\"texture\":null,\"intensity\":1,\"zenithColor\":{\"green\":0.2800000011920929,\"blue\":0.550000011920929,\"red\":0.11999999731779099,\"alpha\":1},\"isEnabled\":true,\"horizonColor\":{\"alpha\":1,\"green\":0.7200000286102295,\"blue\":0.8199999928474426,\"red\":0.6200000047683716},\"groundColor\":{\"alpha\":1,\"green\":0.09000000357627869,\"blue\":0.10999999940395355,\"red\":0.07999999821186066}},\"screenSpaceReflection\":{\"maxSteps\":48,\"stride\":0.25,\"intensity\":0.699999988079071,\"isEnabled\":true,\"maxDistance\":35,\"edgeFade\":0.07999999821186066,\"thickness\":0.18000000715255737},\"localShadows\":{\"isEnabled\":true,\"maximumLights\":4},\"debugView\":\"none\",\"postProcess\":{\"autoExposure\":{\"maximumEV\":3,\"minimumEV\":-3,\"speedUp\":1,\"isEnabled\":false,\"speedDown\":2.5},\"colorGrading\":{\"correctionMode\":\"lut\",\"lutIntensity\":1,\"curves\":{\"red\":{\"points\":[{\"input\":0,\"output\":0},{\"input\":1,\"output\":1}]},\"green\":{\"points\":[{\"input\":0,\"output\":0},{\"input\":1,\"output\":1}]},\"blue\":{\"points\":[{\"output\":0,\"input\":0},{\"output\":1,\"input\":1}]},\"master\":{\"points\":[{\"output\":0,\"input\":0},{\"output\":1,\"input\":1}]}},\"contrast\":1,\"lut\":null,\"saturation\":1},\"toneMapper\":\"aces\",\"exposureEV\":0,\"depthOfField\":{\"maximumBlurRadius\":10,\"isEnabled\":false,\"focusDistance\":5,\"aperture\":1},\"vignette\":{\"smoothness\":0.4000000059604645,\"intensity\":0,\"radius\":0.75},\"bloom\":{\"threshold\":1,\"intensity\":0.20000000298023224,\"scatter\":0.699999988079071,\"softKnee\":0.5,\"isEnabled\":false}}}",
+      "defaultPayloadJSON": "{\"screenSpaceReflection\":{\"edgeFade\":0.07999999821186066,\"thickness\":0.18000000715255737,\"maxSteps\":48,\"intensity\":0.699999988079071,\"stride\":0.25,\"isEnabled\":true,\"maxDistance\":35},\"debugView\":\"none\",\"skybox\":{\"horizonColor\":{\"red\":0.6200000047683716,\"green\":0.7200000286102295,\"blue\":0.8199999928474426,\"alpha\":1},\"starfield\":{\"seed\":0,\"size\":1,\"density\":0.18000000715255737,\"isEnabled\":false,\"intensity\":2},\"texture\":null,\"zenithColor\":{\"red\":0.11999999731779099,\"alpha\":1,\"blue\":0.550000011920929,\"green\":0.2800000011920929},\"groundColor\":{\"red\":0.07999999821186066,\"green\":0.09000000357627869,\"blue\":0.10999999940395355,\"alpha\":1},\"intensity\":1,\"isEnabled\":true},\"postProcess\":{\"colorGrading\":{\"saturation\":1,\"lut\":null,\"correctionMode\":\"lut\",\"lutIntensity\":1,\"curves\":{\"green\":{\"points\":[{\"input\":0,\"output\":0},{\"output\":1,\"input\":1}]},\"blue\":{\"points\":[{\"input\":0,\"output\":0},{\"input\":1,\"output\":1}]},\"red\":{\"points\":[{\"output\":0,\"input\":0},{\"output\":1,\"input\":1}]},\"master\":{\"points\":[{\"input\":0,\"output\":0},{\"input\":1,\"output\":1}]}},\"contrast\":1},\"autoExposure\":{\"speedUp\":1,\"isEnabled\":false,\"minimumEV\":-3,\"speedDown\":2.5,\"maximumEV\":3},\"toneMapper\":\"aces\",\"exposureEV\":0,\"bloom\":{\"softKnee\":0.5,\"intensity\":0.20000000298023224,\"scatter\":0.699999988079071,\"isEnabled\":false,\"threshold\":1},\"vignette\":{\"intensity\":0,\"radius\":0.75,\"smoothness\":0.4000000059604645},\"depthOfField\":{\"isEnabled\":false,\"maximumBlurRadius\":10,\"aperture\":1,\"focusDistance\":5}},\"localShadows\":{\"maximumLights\":4,\"isEnabled\":true}}",
       "description": "Configures the sky, star field, and screen-space reflections for a 3D camera.",
       "fields": [
         {
@@ -3117,7 +3888,7 @@
           1
         ]
       },
-      "defaultPayloadJSON": "{\"castShadows\":true,\"intensity\":1,\"radiance\":[1,1,1]}",
+      "defaultPayloadJSON": "{\"radiance\":[1,1,1],\"intensity\":1,\"castShadows\":true}",
       "description": "Lights 3D meshes with directional light and shadows. Rotate the entity to aim the light.",
       "fields": [
         {
@@ -3179,7 +3950,7 @@
         "roughness": 0.5,
         "size": 1
       },
-      "defaultPayloadJSON": "{\"metallic\":0,\"size\":1,\"color\":{\"green\":1,\"red\":1,\"alpha\":1,\"blue\":1},\"castShadows\":true,\"mesh\":\"Cube\",\"receiveShadows\":true,\"roughness\":0.5}",
+      "defaultPayloadJSON": "{\"mesh\":\"Cube\",\"color\":{\"green\":1,\"blue\":1,\"red\":1,\"alpha\":1},\"size\":1,\"roughness\":0.5,\"castShadows\":true,\"metallic\":0,\"receiveShadows\":true}",
       "description": "Renders a built-in mesh with an editable material.",
       "fields": [
         {
@@ -3276,7 +4047,7 @@
         "repeats": true,
         "source": ""
       },
-      "defaultPayloadJSON": "{\"autoplay\":false,\"animation\":\"\",\"repeats\":true,\"source\":\"\"}",
+      "defaultPayloadJSON": "{\"autoplay\":false,\"repeats\":true,\"animation\":\"\",\"source\":\"\"}",
       "description": "Imports a GLB, glTF or MagicaVoxel (.vox) model with its hierarchy, materials and animations.",
       "fields": [
         {
@@ -3343,7 +4114,7 @@
         "synchronizePhase": false,
         "transitionDuration": 0.22
       },
-      "defaultPayloadJSON": "{\"transitionDuration\":0.22,\"clip\":\"\",\"speed\":1,\"repeats\":true,\"isPlaying\":true,\"synchronizePhase\":false}",
+      "defaultPayloadJSON": "{\"transitionDuration\":0.22,\"clip\":\"\",\"isPlaying\":true,\"speed\":1,\"repeats\":true,\"synchronizePhase\":false}",
       "description": "A reflected ModelAnimationPlayback3DComponent component with 6 editable properties.",
       "fields": [
         {
@@ -3425,7 +4196,7 @@
         "shadowPriority": 0,
         "shadowSlopeBias": 0.004
       },
-      "defaultPayloadJSON": "{\"radiance\":[1,1,1],\"shadowSlopeBias\":0.004,\"intensity\":1,\"shadowPriority\":0,\"castShadows\":true,\"range\":10,\"shadowBias\":0.002}",
+      "defaultPayloadJSON": "{\"castShadows\":true,\"shadowBias\":0.002,\"intensity\":1,\"shadowPriority\":0,\"range\":10,\"radiance\":[1,1,1],\"shadowSlopeBias\":0.004}",
       "description": "Lights meshes in all directions. Range is in meters; intensity is a linear multiplier at one meter.",
       "fields": [
         {
@@ -3535,7 +4306,7 @@
         ],
         "range": 10
       },
-      "defaultPayloadJSON": "{\"radiance\":[1,1,1],\"innerConeAngle\":20,\"range\":10,\"outerConeAngle\":35,\"castShadows\":true,\"intensity\":1}",
+      "defaultPayloadJSON": "{\"outerConeAngle\":35,\"range\":10,\"intensity\":1,\"castShadows\":true,\"innerConeAngle\":20,\"radiance\":[1,1,1]}",
       "description": "Lights a cone along local +Z. Cone fields are half-angles in degrees; rotate the entity to aim.",
       "fields": [
         {
@@ -3620,7 +4391,7 @@
         "mesh": "Quad",
         "size": 64
       },
-      "defaultPayloadJSON": "{\"size\":64,\"mesh\":\"Quad\",\"color\":{\"alpha\":1,\"green\":1,\"blue\":1,\"red\":1}}",
+      "defaultPayloadJSON": "{\"color\":{\"green\":1,\"alpha\":1,\"red\":1,\"blue\":1},\"size\":64,\"mesh\":\"Quad\"}",
       "description": "Renders a built-in mesh with an editable material.",
       "fields": [
         {
@@ -3691,7 +4462,7 @@
           "red": 1
         }
       },
-      "defaultPayloadJSON": "{\"flipY\":false,\"texture\":null,\"anchor\":{\"x\":0,\"y\":0},\"size\":null,\"imageMode\":{\"stretch\":{}},\"tintColor\":{\"alpha\":1,\"red\":1,\"green\":1,\"blue\":1},\"flipX\":false}",
+      "defaultPayloadJSON": "{\"size\":null,\"flipX\":false,\"tintColor\":{\"blue\":1,\"red\":1,\"alpha\":1,\"green\":1},\"flipY\":false,\"anchor\":{\"y\":0,\"x\":0},\"texture\":null,\"imageMode\":{\"stretch\":{}}}",
       "description": "Draws a 2D texture with anchor, image layout, tint, flip, and size controls.",
       "fields": [
         {
@@ -3956,7 +4727,7 @@
           1
         ]
       },
-      "defaultPayloadJSON": "{\"position\":[0,0,0],\"scale\":[1,1,1],\"rotation\":[0,0,0,1]}",
+      "defaultPayloadJSON": "{\"scale\":[1,1,1],\"position\":[0,0,0],\"rotation\":[0,0,0,1]}",
       "description": "Controls the entity's position, rotation, and scale in the scene.",
       "fields": [
         {
@@ -4008,7 +4779,7 @@
         "scriptActions": "{}",
         "scriptBindings": "{}"
       },
-      "defaultPayloadJSON": "{\"kind\":\"ui\",\"path\":\"\",\"contextName\":\"\",\"behaviour\":\"overlay\",\"inputs\":\"{}\",\"identifier\":\"\",\"scriptActions\":\"{}\",\"scriptBindings\":\"{}\"}",
+      "defaultPayloadJSON": "{\"scriptBindings\":\"{}\",\"identifier\":\"\",\"inputs\":\"{}\",\"path\":\"\",\"kind\":\"ui\",\"behaviour\":\"overlay\",\"contextName\":\"\",\"scriptActions\":\"{}\"}",
       "description": "Displays a UI scene, AdaScript View, or exported Swift View.",
       "fields": [
         {
@@ -4173,8 +4944,8 @@
       "assets": {},
       "description": "3D scene with perspective camera, PBR cube, directional light and game3d plugins. Verify rendering in visible Play.",
       "files": {
-        ".ada/project.json": "{\"run\":{\"environment\":{},\"destination\":\"macos\",\"workingDirectory\":\".\",\"arguments\":[]},\"engine\":{\"package\":\"AdaEngine\"},\"paths\":{\"run\":{\"workingDirectory\":\".\"},\"sources\":\"Sources\",\"resourceRoots\":[\"Assets\"],\"assets\":\"Assets\"},\"runtime\":{\"plugins\":{\"enable\":[],\"settings\":{\"physics2d\":{\"gravity\":[0,-9.81]},\"multiplayer\":{\"gameIdentifier\":\"org.adaengine.adascript-game\",\"host\":\"::1\",\"port\":37777,\"peerIndex\":1,\"role\":\"host\",\"buildIdentifier\":\"1\"}},\"preset\":\"game3d\",\"disable\":[],\"presetVersion\":1},\"moduleName\":\"Basic 3D\",\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"window\":{\"isResizable\":true,\"size\":{\"height\":700,\"width\":1024}}},\"schemaVersion\":3,\"project\":{\"name\":\"Basic 3D\"},\"build\":{\"system\":\"adascript\",\"excludedFiles\":[],\"includedFiles\":[],\"targets\":[]},\"ai\":{\"mcp\":{\"enabled\":true,\"allowedResourceRoots\":[]}},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"}}",
-        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: 8F0AD3F2-2F86-41A0-AC71-68C8EEE7FDF3\n  name: Basic 3D\nentities:\n- id: camera\n  name: Camera\n  enabled: true\n  components:\n    AdaRender.Camera:\n      pixelPerfectScale: integer\n      pixelPerfectWidth: 320\n      renderOrder: 0\n      pixelPerfect: false\n      backgroundColor:\n        blue: 1.84313725490196e-1\n        alpha: 1e+0\n        red: 1.68627450980392e-1\n        green: 1.72549019607843e-1\n      isActive: true\n      pixelPerfectBorder:\n        blue: 0e+0\n        red: 0e+0\n        alpha: 1e+0\n        green: 0e+0\n      projection: perspective\n      pixelPerfectHeight: 180\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 0e+0\n      - -4e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n- id: cube\n  name: Cube\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    AdaScene.Mesh3DComponent:\n      metallic: 0e+0\n      roughness: 5e-1\n      color:\n        red: 1e+0\n        green: 1e+0\n        alpha: 1e+0\n        blue: 1e+0\n      size: 1e+0\n      receiveShadows: true\n      castShadows: true\n      mesh: Cube\n    AdaRender.Visibility:\n      value: visible\n- id: light\n  name: Sun\n  enabled: true\n  components:\n    AdaScene.DirectionalLightComponent:\n      intensity: 1e+0\n      shadowDistance: 3e+1\n      shadowBias: 8e-4\n      castShadows: true\n      shadowSlopeBias: 3e-3\n      radiance:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 2e+0\n      - 2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\neditor:\n  selectedEntity: cube\n  expandedEntities: []\n",
+        ".ada/project.json": "{\"run\":{\"destination\":\"macos\",\"environment\":{},\"workingDirectory\":\".\",\"arguments\":[]},\"runtime\":{\"moduleName\":\"Basic 3D\",\"plugins\":{\"disable\":[],\"preset\":\"game3d\",\"presetVersion\":1,\"enable\":[],\"settings\":{\"physics2d\":{\"gravity\":[0,-9.81]},\"multiplayer\":{\"role\":\"host\",\"peerIndex\":1,\"host\":\"::1\",\"gameIdentifier\":\"org.adaengine.adascript-game\",\"port\":37777,\"buildIdentifier\":\"1\"}}},\"window\":{\"size\":{\"width\":1024,\"height\":700},\"isResizable\":true},\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"}},\"ai\":{\"mcp\":{\"enabled\":true,\"allowedResourceRoots\":[]}},\"engine\":{\"package\":\"AdaEngine\"},\"project\":{\"name\":\"Basic 3D\"},\"paths\":{\"assets\":\"Assets\",\"sources\":\"Sources\",\"run\":{\"workingDirectory\":\".\"},\"resourceRoots\":[\"Assets\"]},\"schemaVersion\":3,\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"build\":{\"excludedFiles\":[],\"system\":\"adascript\",\"targets\":[],\"includedFiles\":[]}}",
+        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: EB558CB2-DE9F-47EE-BDC3-F71359BC97E2\n  name: Basic 3D\nentities:\n- id: camera\n  name: Camera\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 0e+0\n      - -4e+0\n    AdaRender.Camera:\n      pixelPerfectWidth: 320\n      pixelPerfectBorder:\n        blue: 0e+0\n        green: 0e+0\n        red: 0e+0\n        alpha: 1e+0\n      pixelPerfectHeight: 180\n      isActive: true\n      pixelPerfect: false\n      pixelPerfectScale: integer\n      renderOrder: 0\n      projection: perspective\n      backgroundColor:\n        alpha: 1e+0\n        red: 1.68627450980392e-1\n        green: 1.72549019607843e-1\n        blue: 1.84313725490196e-1\n- id: cube\n  name: Cube\n  enabled: true\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n    AdaScene.Mesh3DComponent:\n      castShadows: true\n      roughness: 5e-1\n      size: 1e+0\n      color:\n        blue: 1e+0\n        red: 1e+0\n        green: 1e+0\n        alpha: 1e+0\n      mesh: Cube\n      receiveShadows: true\n      metallic: 0e+0\n- id: light\n  name: Sun\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 2e+0\n      - 2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaScene.DirectionalLightComponent:\n      shadowBias: 8e-4\n      shadowSlopeBias: 3e-3\n      radiance:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      intensity: 1e+0\n      shadowDistance: 3e+1\n      castShadows: true\neditor:\n  selectedEntity: cube\n  expandedEntities: []\n",
         "Sources/Game.ada": "// This example uses the built-in scene components. Add gameplay systems here.\n"
       },
       "id": "basic-3d-scene",
@@ -4188,8 +4959,8 @@
       },
       "description": "Complete multi-file 3D side-scroller (flappy / runner style) in AdaScript: Config, Rules, Components, one system per behaviour (input, phase, restart, flight, obstacles, collision, score, audio), @query ECS queries, Space/click/R input actions, gravity and flap, a reused obstacle pool, collisions, score, game over and restart, AudioSource cues, a .ui HUD, camera and light, @test tests and asset generator sources. Read README.md first.",
       "files": {
-        ".ada/project.json": "{\"project\":{\"name\":\"Side Runner 3D\"},\"run\":{\"destination\":\"macos\",\"arguments\":[],\"environment\":{},\"workingDirectory\":\".\"},\"build\":{\"targets\":[],\"includedFiles\":[],\"excludedFiles\":[],\"system\":\"adascript\"},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"inputActions\":[{\"bindings\":[{\"key\":{\"_0\":\" \"}},{\"mouseButton\":{\"_0\":1}},{\"touch\":{}}],\"name\":\"Flap\",\"deadZone\":0.2},{\"name\":\"Restart\",\"bindings\":[{\"key\":{\"_0\":\"r\"}}],\"deadZone\":0.2}],\"runtime\":{\"window\":{\"isResizable\":true,\"size\":{\"width\":1024,\"height\":700}},\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"moduleName\":\"SideRunner3D\",\"plugins\":{\"preset\":\"game3d\",\"settings\":{\"multiplayer\":{\"port\":37777,\"host\":\"::1\",\"role\":\"host\",\"buildIdentifier\":\"1\",\"gameIdentifier\":\"org.adaengine.adascript-game\",\"peerIndex\":1},\"physics2d\":{\"gravity\":[0,-9.81]}},\"enable\":[],\"disable\":[],\"presetVersion\":1}},\"engine\":{\"package\":\"AdaEngine\"},\"paths\":{\"sources\":\"Sources\",\"assets\":\"Assets\",\"run\":{\"workingDirectory\":\".\"},\"resourceRoots\":[\"Assets\"]},\"ai\":{\"mcp\":{\"enabled\":true,\"allowedResourceRoots\":[]}},\"schemaVersion\":3}",
-        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: 0C62C3EE-C8C1-4B2B-B2B4-14C2DB507D58\n  name: Side Runner 3D\nentities:\n- id: camera\n  name: Camera\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaRender.Camera:\n      pixelPerfect: false\n      pixelPerfectBorder:\n        red: 0e+0\n        alpha: 1e+0\n        green: 0e+0\n        blue: 0e+0\n      renderOrder: 0\n      backgroundColor:\n        alpha: 1e+0\n        red: 6.3e-1\n        green: 8.4e-1\n        blue: 9.1e-1\n      isActive: true\n      pixelPerfectWidth: 320\n      pixelPerfectHeight: 180\n      pixelPerfectScale: integer\n      projection: perspective\n- id: sun\n  name: Sun\n  enabled: true\n  components:\n    AdaScene.DirectionalLightComponent:\n      castShadows: true\n      shadowSlopeBias: 3e-3\n      intensity: 2e+0\n      shadowDistance: 3e+1\n      shadowBias: 8e-4\n      radiance:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 4e+0\n      - 4e+0\n      rotation:\n      - -3.42e-1\n      - 0e+0\n      - 0e+0\n      - 9.4e-1\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n- id: ground\n  name: Ground\n  enabled: true\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      size: 1e+0\n      mesh: Cube\n      color:\n        green: 7.9e-1\n        blue: 5.5e-1\n        red: 9.1e-1\n        alpha: 1e+0\n      metallic: 0e+0\n      roughness: 7.5e-1\n      castShadows: true\n      receiveShadows: true\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 4e+1\n      - 4e-1\n      - 4e+0\n      position:\n      - 0e+0\n      - -3.2e+0\n      - 0e+0\n- id: player\n  name: Player\n  enabled: true\n  components:\n    runner.player:\n      velocity: 0e+0\n    AdaScene.Mesh3DComponent:\n      mesh: Sphere\n      metallic: 0e+0\n      roughness: 7.5e-1\n      castShadows: true\n      size: 7e-1\n      color:\n        blue: 8e-2\n        alpha: 1e+0\n        green: 6.9e-1\n        red: 1e+0\n      receiveShadows: true\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - -3e+0\n      - 0e+0\n      - 0e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    AdaRender.Visibility:\n      value: visible\n- id: obstacle-0\n  name: Obstacle 0\n  enabled: true\n  components:\n    runner.obstacle:\n      slot: 0\n      passed: false\n      gapY: 0e+0\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 4e+0\n      - 0e+0\n      - 0e+0\n- id: obstacle-0-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-0\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      metallic: 0e+0\n      receiveShadows: true\n      castShadows: true\n      mesh: Cube\n      roughness: 7.5e-1\n      size: 1e+0\n      color:\n        red: 1.5e-1\n        blue: 4e-1\n        green: 6.7e-1\n        alpha: 1e+0\n- id: obstacle-0-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-0\n  components:\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      color:\n        red: 1.5e-1\n        alpha: 1e+0\n        blue: 4e-1\n        green: 6.7e-1\n      mesh: Cube\n      receiveShadows: true\n      metallic: 0e+0\n      size: 1e+0\n      roughness: 7.5e-1\n      castShadows: true\n- id: obstacle-1\n  name: Obstacle 1\n  enabled: true\n  components:\n    runner.obstacle:\n      slot: 1\n      passed: false\n      gapY: 0e+0\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 9.5e+0\n      - 0e+0\n      - 0e+0\n- id: obstacle-1-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-1\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n    AdaScene.Mesh3DComponent:\n      color:\n        blue: 4e-1\n        green: 6.7e-1\n        red: 1.5e-1\n        alpha: 1e+0\n      receiveShadows: true\n      mesh: Cube\n      size: 1e+0\n      metallic: 0e+0\n      castShadows: true\n      roughness: 7.5e-1\n- id: obstacle-1-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-1\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      mesh: Cube\n      color:\n        alpha: 1e+0\n        red: 1.5e-1\n        green: 6.7e-1\n        blue: 4e-1\n      metallic: 0e+0\n      size: 1e+0\n      castShadows: true\n      roughness: 7.5e-1\n      receiveShadows: true\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n- id: obstacle-2\n  name: Obstacle 2\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 1.5e+1\n      - 0e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    runner.obstacle:\n      passed: false\n      slot: 2\n      gapY: 0e+0\n- id: obstacle-2-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-2\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      receiveShadows: true\n      color:\n        red: 1.5e-1\n        green: 6.7e-1\n        blue: 4e-1\n        alpha: 1e+0\n      metallic: 0e+0\n      castShadows: true\n      size: 1e+0\n      roughness: 7.5e-1\n      mesh: Cube\n- id: obstacle-2-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-2\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      roughness: 7.5e-1\n      castShadows: true\n      color:\n        blue: 4e-1\n        alpha: 1e+0\n        green: 6.7e-1\n        red: 1.5e-1\n      mesh: Cube\n      metallic: 0e+0\n      receiveShadows: true\n      size: 1e+0\n- id: obstacle-3\n  name: Obstacle 3\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 2.05e+1\n      - 0e+0\n      - 0e+0\n    runner.obstacle:\n      passed: false\n      gapY: 0e+0\n      slot: 3\n- id: obstacle-3-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-3\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n    AdaScene.Mesh3DComponent:\n      roughness: 7.5e-1\n      castShadows: true\n      color:\n        red: 1.5e-1\n        green: 6.7e-1\n        alpha: 1e+0\n        blue: 4e-1\n      receiveShadows: true\n      metallic: 0e+0\n      mesh: Cube\n      size: 1e+0\n- id: obstacle-3-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-3\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n    AdaScene.Mesh3DComponent:\n      color:\n        red: 1.5e-1\n        blue: 4e-1\n        alpha: 1e+0\n        green: 6.7e-1\n      receiveShadows: true\n      mesh: Cube\n      castShadows: true\n      size: 1e+0\n      metallic: 0e+0\n      roughness: 7.5e-1\n    AdaRender.Visibility:\n      value: visible\n- id: sound-flap\n  name: Sound flap\n  enabled: true\n  components:\n    AdaAudio.AudioSource:\n      loops: false\n      source: '@res://Audio/flap.wav'\n      autoplay: false\n      volume: 1e+0\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    runner.sound-cue:\n      name: flap\n- id: sound-score\n  name: Sound score\n  enabled: true\n  components:\n    runner.sound-cue:\n      name: score\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n    AdaAudio.AudioSource:\n      loops: false\n      volume: 1e+0\n      source: '@res://Audio/score.wav'\n      autoplay: false\n- id: sound-crash\n  name: Sound crash\n  enabled: true\n  components:\n    AdaAudio.AudioSource:\n      loops: false\n      autoplay: false\n      volume: 1e+0\n      source: '@res://Audio/crash.wav'\n    runner.sound-cue:\n      name: crash\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n- id: game\n  name: Game\n  enabled: true\n  components:\n    runner.state:\n      score: 0\n      best: 0\n      nextSequence: 0\n      phase: 0\n      resetRequested: true\n    runner.intent:\n      flap: false\n      restart: false\n    runner.cues:\n      score: false\n      crash: false\n      flap: false\n    AdaScene.ScriptableComponents:\n      scripts:\n      - version: 1\n        payload: {}\n        type: runner.hud\n    AdaUI.UIComponent:\n      scriptActions: '{}'\n      behaviour: overlay\n      kind: ui\n      identifier: ''\n      contextName: ''\n      inputs: '{}'\n      path: '@res://UI/Hud.ui'\n      scriptBindings: '{\"score\":{\"script\":\"runner.hud\",\"field\":\"score\"},\"status\":{\"script\":\"runner.hud\",\"field\":\"status\"},\"hint\":{\"script\":\"runner.hud\",\"field\":\"hint\"}}'\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\neditor:\n  selectedEntity: player\n  expandedEntities: []\n",
+        ".ada/project.json": "{\"engine\":{\"package\":\"AdaEngine\"},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"ai\":{\"mcp\":{\"enabled\":true,\"allowedResourceRoots\":[]}},\"paths\":{\"assets\":\"Assets\",\"run\":{\"workingDirectory\":\".\"},\"sources\":\"Sources\",\"resourceRoots\":[\"Assets\"]},\"project\":{\"name\":\"Side Runner 3D\"},\"build\":{\"includedFiles\":[],\"excludedFiles\":[],\"system\":\"adascript\",\"targets\":[]},\"run\":{\"workingDirectory\":\".\",\"destination\":\"macos\",\"arguments\":[],\"environment\":{}},\"schemaVersion\":3,\"inputActions\":[{\"name\":\"Flap\",\"bindings\":[{\"key\":{\"_0\":\" \"}},{\"mouseButton\":{\"_0\":1}},{\"touch\":{}}],\"deadZone\":0.2},{\"bindings\":[{\"key\":{\"_0\":\"r\"}}],\"deadZone\":0.2,\"name\":\"Restart\"}],\"runtime\":{\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"moduleName\":\"SideRunner3D\",\"plugins\":{\"settings\":{\"multiplayer\":{\"role\":\"host\",\"buildIdentifier\":\"1\",\"peerIndex\":1,\"port\":37777,\"host\":\"::1\",\"gameIdentifier\":\"org.adaengine.adascript-game\"},\"physics2d\":{\"gravity\":[0,-9.81]}},\"enable\":[],\"presetVersion\":1,\"preset\":\"game3d\",\"disable\":[]},\"window\":{\"isResizable\":true,\"size\":{\"width\":1024,\"height\":700}}}}",
+        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: D9E5158A-2E35-46C8-BAFE-E619130276A8\n  name: Side Runner 3D\nentities:\n- id: camera\n  name: Camera\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    AdaRender.Camera:\n      projection: perspective\n      renderOrder: 0\n      pixelPerfectWidth: 320\n      backgroundColor:\n        blue: 9.1e-1\n        green: 8.4e-1\n        red: 6.3e-1\n        alpha: 1e+0\n      pixelPerfect: false\n      pixelPerfectHeight: 180\n      isActive: true\n      pixelPerfectScale: integer\n      pixelPerfectBorder:\n        green: 0e+0\n        red: 0e+0\n        blue: 0e+0\n        alpha: 1e+0\n- id: sun\n  name: Sun\n  enabled: true\n  components:\n    AdaScene.DirectionalLightComponent:\n      intensity: 2e+0\n      shadowBias: 8e-4\n      shadowSlopeBias: 3e-3\n      radiance:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      castShadows: true\n      shadowDistance: 3e+1\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - -3.42e-1\n      - 0e+0\n      - 0e+0\n      - 9.4e-1\n      position:\n      - 0e+0\n      - 4e+0\n      - 4e+0\n- id: ground\n  name: Ground\n  enabled: true\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - -3.2e+0\n      - 0e+0\n      scale:\n      - 4e+1\n      - 4e-1\n      - 4e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaScene.Mesh3DComponent:\n      mesh: Cube\n      receiveShadows: true\n      color:\n        red: 9.1e-1\n        blue: 5.5e-1\n        alpha: 1e+0\n        green: 7.9e-1\n      castShadows: true\n      size: 1e+0\n      metallic: 0e+0\n      roughness: 7.5e-1\n- id: player\n  name: Player\n  enabled: true\n  components:\n    runner.player:\n      velocity: 0e+0\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - -3e+0\n      - 0e+0\n      - 0e+0\n    AdaScene.Mesh3DComponent:\n      roughness: 7.5e-1\n      metallic: 0e+0\n      castShadows: true\n      mesh: Sphere\n      receiveShadows: true\n      size: 7e-1\n      color:\n        alpha: 1e+0\n        red: 1e+0\n        green: 6.9e-1\n        blue: 8e-2\n    AdaRender.Visibility:\n      value: visible\n- id: obstacle-0\n  name: Obstacle 0\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 4e+0\n      - 0e+0\n      - 0e+0\n    runner.obstacle:\n      slot: 0\n      passed: false\n      gapY: 0e+0\n- id: obstacle-0-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-0\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      metallic: 0e+0\n      size: 1e+0\n      color:\n        blue: 4e-1\n        alpha: 1e+0\n        red: 1.5e-1\n        green: 6.7e-1\n      receiveShadows: true\n      mesh: Cube\n      roughness: 7.5e-1\n      castShadows: true\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n- id: obstacle-0-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-0\n  components:\n    AdaScene.Mesh3DComponent:\n      castShadows: true\n      size: 1e+0\n      metallic: 0e+0\n      roughness: 7.5e-1\n      mesh: Cube\n      receiveShadows: true\n      color:\n        blue: 4e-1\n        red: 1.5e-1\n        green: 6.7e-1\n        alpha: 1e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n- id: obstacle-1\n  name: Obstacle 1\n  enabled: true\n  components:\n    runner.obstacle:\n      slot: 1\n      gapY: 0e+0\n      passed: false\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 9.5e+0\n      - 0e+0\n      - 0e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n- id: obstacle-1-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-1\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      metallic: 0e+0\n      castShadows: true\n      mesh: Cube\n      size: 1e+0\n      color:\n        alpha: 1e+0\n        red: 1.5e-1\n        green: 6.7e-1\n        blue: 4e-1\n      roughness: 7.5e-1\n      receiveShadows: true\n- id: obstacle-1-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-1\n  components:\n    AdaScene.Mesh3DComponent:\n      size: 1e+0\n      metallic: 0e+0\n      castShadows: true\n      receiveShadows: true\n      mesh: Cube\n      color:\n        red: 1.5e-1\n        green: 6.7e-1\n        alpha: 1e+0\n        blue: 4e-1\n      roughness: 7.5e-1\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n- id: obstacle-2\n  name: Obstacle 2\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 1.5e+1\n      - 0e+0\n      - 0e+0\n    runner.obstacle:\n      passed: false\n      slot: 2\n      gapY: 0e+0\n- id: obstacle-2-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-2\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      roughness: 7.5e-1\n      color:\n        alpha: 1e+0\n        blue: 4e-1\n        red: 1.5e-1\n        green: 6.7e-1\n      castShadows: true\n      receiveShadows: true\n      metallic: 0e+0\n      size: 1e+0\n      mesh: Cube\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n- id: obstacle-2-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-2\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaTransform.Transform:\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    AdaScene.Mesh3DComponent:\n      castShadows: true\n      roughness: 7.5e-1\n      size: 1e+0\n      color:\n        alpha: 1e+0\n        red: 1.5e-1\n        green: 6.7e-1\n        blue: 4e-1\n      mesh: Cube\n      receiveShadows: true\n      metallic: 0e+0\n- id: obstacle-3\n  name: Obstacle 3\n  enabled: true\n  components:\n    runner.obstacle:\n      gapY: 0e+0\n      passed: false\n      slot: 3\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 2.05e+1\n      - 0e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n- id: obstacle-3-top\n  name: Top pipe\n  enabled: true\n  parent: obstacle-3\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      roughness: 7.5e-1\n      metallic: 0e+0\n      color:\n        blue: 4e-1\n        red: 1.5e-1\n        alpha: 1e+0\n        green: 6.7e-1\n      receiveShadows: true\n      castShadows: true\n      mesh: Cube\n      size: 1e+0\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n- id: obstacle-3-bottom\n  name: Bottom pipe\n  enabled: true\n  parent: obstacle-3\n  components:\n    AdaRender.Visibility:\n      value: visible\n    AdaScene.Mesh3DComponent:\n      castShadows: true\n      color:\n        red: 1.5e-1\n        green: 6.7e-1\n        alpha: 1e+0\n        blue: 4e-1\n      mesh: Cube\n      size: 1e+0\n      metallic: 0e+0\n      roughness: 7.5e-1\n      receiveShadows: true\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - -4.3e+0\n      - 0e+0\n      scale:\n      - 1.2e+0\n      - 6e+0\n      - 1.2e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n- id: sound-flap\n  name: Sound flap\n  enabled: true\n  components:\n    AdaAudio.AudioSource:\n      loops: false\n      autoplay: false\n      source: '@res://Audio/flap.wav'\n      volume: 1e+0\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    runner.sound-cue:\n      name: flap\n- id: sound-score\n  name: Sound score\n  enabled: true\n  components:\n    runner.sound-cue:\n      name: score\n    AdaAudio.AudioSource:\n      loops: false\n      autoplay: false\n      source: '@res://Audio/score.wav'\n      volume: 1e+0\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n- id: sound-crash\n  name: Sound crash\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 3e-1\n      - -1.1e+1\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n    runner.sound-cue:\n      name: crash\n    AdaAudio.AudioSource:\n      autoplay: false\n      loops: false\n      volume: 1e+0\n      source: '@res://Audio/crash.wav'\n- id: game\n  name: Game\n  enabled: true\n  components:\n    AdaScene.ScriptableComponents:\n      scripts:\n      - payload: {}\n        type: runner.hud\n        version: 1\n    runner.state:\n      nextSequence: 0\n      resetRequested: true\n      phase: 0\n      score: 0\n      best: 0\n    AdaUI.UIComponent:\n      contextName: ''\n      identifier: ''\n      scriptBindings: '{\"score\":{\"script\":\"runner.hud\",\"field\":\"score\"},\"status\":{\"script\":\"runner.hud\",\"field\":\"status\"},\"hint\":{\"script\":\"runner.hud\",\"field\":\"hint\"}}'\n      kind: ui\n      scriptActions: '{}'\n      inputs: '{}'\n      behaviour: overlay\n      path: '@res://UI/Hud.ui'\n    runner.intent:\n      restart: false\n      flap: false\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n    runner.cues:\n      crash: false\n      score: false\n      flap: false\neditor:\n  selectedEntity: player\n  expandedEntities: []\n",
         "Assets/UI/Hud.ui": "{\n  \"format\": \"ada.ui\",\n  \"schemaVersion\": 1,\n  \"inputs\": [\n    {\n      \"name\": \"score\",\n      \"type\": \"string\",\n      \"defaultValue\": \"0\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"string\",\n      \"defaultValue\": \"READY\"\n    },\n    {\n      \"name\": \"hint\",\n      \"type\": \"string\",\n      \"defaultValue\": \"\"\n    }\n  ],\n  \"root\": {\n    \"type\": \"VStack\",\n    \"arguments\": {\n      \"spacing\": {\n        \"value\": 8\n      }\n    },\n    \"children\": [\n      {\n        \"type\": \"Text\",\n        \"arguments\": {\n          \"text\": {\n            \"value\": \"SIDE RUNNER 3D\"\n          }\n        },\n        \"modifiers\": [\n          {\n            \"type\": \"fontSize\",\n            \"arguments\": {\n              \"value\": {\n                \"value\": 18\n              }\n            },\n            \"id\": \"title-fontSize\"\n          },\n          {\n            \"type\": \"foregroundColor\",\n            \"arguments\": {\n              \"color\": {\n                \"value\": \"#183e54\"\n              }\n            },\n            \"id\": \"title-foregroundColor\"\n          }\n        ],\n        \"id\": \"title\"\n      },\n      {\n        \"type\": \"Text\",\n        \"arguments\": {\n          \"text\": {\n            \"binding\": \"score\"\n          }\n        },\n        \"modifiers\": [\n          {\n            \"type\": \"fontSize\",\n            \"arguments\": {\n              \"value\": {\n                \"value\": 40\n              }\n            },\n            \"id\": \"score-fontSize\"\n          },\n          {\n            \"type\": \"foregroundColor\",\n            \"arguments\": {\n              \"color\": {\n                \"value\": \"#183e54\"\n              }\n            },\n            \"id\": \"score-foregroundColor\"\n          }\n        ],\n        \"id\": \"score\"\n      },\n      {\n        \"type\": \"Text\",\n        \"arguments\": {\n          \"text\": {\n            \"binding\": \"status\"\n          }\n        },\n        \"modifiers\": [\n          {\n            \"type\": \"fontSize\",\n            \"arguments\": {\n              \"value\": {\n                \"value\": 26\n              }\n            },\n            \"id\": \"status-fontSize\"\n          },\n          {\n            \"type\": \"foregroundColor\",\n            \"arguments\": {\n              \"color\": {\n                \"value\": \"#183e54\"\n              }\n            },\n            \"id\": \"status-foregroundColor\"\n          }\n        ],\n        \"id\": \"status\"\n      },\n      {\n        \"type\": \"Text\",\n        \"arguments\": {\n          \"text\": {\n            \"binding\": \"hint\"\n          }\n        },\n        \"modifiers\": [\n          {\n            \"type\": \"fontSize\",\n            \"arguments\": {\n              \"value\": {\n                \"value\": 16\n              }\n            },\n            \"id\": \"hint-fontSize\"\n          },\n          {\n            \"type\": \"foregroundColor\",\n            \"arguments\": {\n              \"color\": {\n                \"value\": \"#183e54\"\n              }\n            },\n            \"id\": \"hint-foregroundColor\"\n          }\n        ],\n        \"id\": \"hint\"\n      }\n    ],\n    \"modifiers\": [\n      {\n        \"type\": \"padding\",\n        \"arguments\": {\n          \"value\": {\n            \"value\": 24\n          }\n        },\n        \"id\": \"hud-padding\"\n      }\n    ],\n    \"id\": \"hud\"\n  }\n}\n",
         "Generators/bird.model.txt": "func build(model) {            // a chunky low-poly body with a beak and an eye, 1 unit is 1 metre\n    model.material(1, 1.0, 0.69, 0.08);\n    model.surface(1, 0.0, 0.7);\n    model.material(2, 1.0, 0.29, 0.09);\n    model.material(3, 0.03, 0.08, 0.13);\n\n    var root = model.group();\n    model.name(root, \"Runner\");\n\n    var body = model.sphere(0.35, 16);\n    model.paint(body, 1);\n    model.parent(body, root);\n\n    var beak = model.cylinder(0.0, 0.14, 0.3, 12);\n    model.paint(beak, 2);\n    model.rotate(beak, 0.0, 0.0, -90.0);\n    model.place(beak, 0.42, -0.02, 0.0);\n    model.parent(beak, root);\n\n    var eye = model.sphere(0.07, 8);\n    model.paint(eye, 3);\n    model.place(eye, 0.18, 0.14, 0.27);\n    model.parent(eye, root);\n}\n",
         "Generators/crash.sound.txt": "func build(sound) {            // crash: noise burst with a low thump\n    var n = sound.tone(\"noise\", 700, 0.45);\n    sound.lowpass(n, 1400);\n    sound.envelope(n, 0.003, 0.4, 0.0);\n    var t = sound.tone(\"sine\", 110, 0.35);\n    sound.sweep(t, 40);\n    sound.envelope(t, 0.002, 0.3, 0.0);\n    sound.seed(11);\n    sound.peak(0.85);\n}\n",
@@ -4238,8 +5009,8 @@
       "assets": {},
       "description": "Complete scene-based AdaScript example: MoveRight/MoveLeft keyboard actions move a player Transform. Includes exact scene payloads and input configuration.",
       "files": {
-        ".ada/project.json": "{\"inputActions\":[{\"deadZone\":0.2,\"name\":\"MoveRight\",\"bindings\":[{\"key\":{\"_0\":\"d\"}},{\"key\":{\"_0\":\"124\"}}]},{\"deadZone\":0.2,\"name\":\"MoveLeft\",\"bindings\":[{\"key\":{\"_0\":\"a\"}},{\"key\":{\"_0\":\"123\"}}]}],\"schemaVersion\":3,\"run\":{\"destination\":\"macos\",\"environment\":{},\"arguments\":[],\"workingDirectory\":\".\"},\"project\":{\"name\":\"keyboard-movement\"},\"paths\":{\"resourceRoots\":[\"Assets\"],\"sources\":\"Sources\",\"assets\":\"Assets\",\"run\":{\"workingDirectory\":\".\"}},\"runtime\":{\"window\":{\"isResizable\":true,\"size\":{\"height\":700,\"width\":1024}},\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"plugins\":{\"settings\":{\"multiplayer\":{\"peerIndex\":1,\"gameIdentifier\":\"org.adaengine.adascript-game\",\"role\":\"host\",\"buildIdentifier\":\"1\",\"port\":37777,\"host\":\"::1\"},\"physics2d\":{\"gravity\":[0,-9.81]}},\"preset\":\"ui\",\"enable\":[],\"presetVersion\":1,\"disable\":[]},\"moduleName\":\"AgentExample_keyboard_movement\"},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"engine\":{\"package\":\"AdaEngine\"},\"ai\":{\"mcp\":{\"allowedResourceRoots\":[],\"enabled\":true}},\"build\":{\"includedFiles\":[],\"system\":\"adascript\",\"targets\":[],\"excludedFiles\":[]}}",
-        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: 75C11705-15B8-410C-9A14-600BED42BBEC\n  name: keyboard-movement\nentities:\n- id: 0C9B9FF0-B044-495D-8181-9A0910610FEC\n  name: Player\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\neditor:\n  selectedEntity: 0C9B9FF0-B044-495D-8181-9A0910610FEC\n  expandedEntities:\n  - root\n  - 0C9B9FF0-B044-495D-8181-9A0910610FEC\n  viewport:\n    position:\n    - 0e+0\n    - 0e+0\n    zoom: 1e+0\n",
+        ".ada/project.json": "{\"ai\":{\"mcp\":{\"allowedResourceRoots\":[],\"enabled\":true}},\"run\":{\"workingDirectory\":\".\",\"destination\":\"macos\",\"arguments\":[],\"environment\":{}},\"runtime\":{\"window\":{\"isResizable\":true,\"size\":{\"height\":700,\"width\":1024}},\"moduleName\":\"AgentExample_keyboard_movement\",\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"plugins\":{\"settings\":{\"multiplayer\":{\"role\":\"host\",\"buildIdentifier\":\"1\",\"peerIndex\":1,\"port\":37777,\"host\":\"::1\",\"gameIdentifier\":\"org.adaengine.adascript-game\"},\"physics2d\":{\"gravity\":[0,-9.81]}},\"enable\":[],\"disable\":[],\"preset\":\"ui\",\"presetVersion\":1}},\"paths\":{\"sources\":\"Sources\",\"run\":{\"workingDirectory\":\".\"},\"assets\":\"Assets\",\"resourceRoots\":[\"Assets\"]},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"engine\":{\"package\":\"AdaEngine\"},\"build\":{\"excludedFiles\":[],\"includedFiles\":[],\"targets\":[],\"system\":\"adascript\"},\"schemaVersion\":3,\"project\":{\"name\":\"keyboard-movement\"},\"inputActions\":[{\"name\":\"MoveRight\",\"bindings\":[{\"key\":{\"_0\":\"d\"}},{\"key\":{\"_0\":\"124\"}}],\"deadZone\":0.2},{\"bindings\":[{\"key\":{\"_0\":\"a\"}},{\"key\":{\"_0\":\"123\"}}],\"name\":\"MoveLeft\",\"deadZone\":0.2}]}",
+        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: 3BA15D67-8255-4214-8C2C-BFCCF165C6BF\n  name: keyboard-movement\nentities:\n- id: 2B406850-73CB-42E6-A30E-D14ABDC3E42D\n  name: Player\n  enabled: true\n  components:\n    AdaTransform.Transform:\n      scale:\n      - 1e+0\n      - 1e+0\n      - 1e+0\n      position:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      rotation:\n      - 0e+0\n      - 0e+0\n      - 0e+0\n      - 1e+0\neditor:\n  selectedEntity: 2B406850-73CB-42E6-A30E-D14ABDC3E42D\n  expandedEntities:\n  - root\n  - 2B406850-73CB-42E6-A30E-D14ABDC3E42D\n  viewport:\n    zoom: 1e+0\n    position:\n    - 0e+0\n    - 0e+0\n",
         "Sources/Game.ada": "@system(id: \"example.movement\")\nclass Movement {\n    @res var input: Input;\n    @query(Transform) var players;\n    func update(context) {\n        var dx = input.getActionStrength(\"MoveRight\") - input.getActionStrength(\"MoveLeft\");\n        for (var row in players) {\n            var position = row.transform.position;\n            position[0] += dx * 120.0 * context.deltaTime;\n            row.transform.position = position;\n        }\n    }\n}"
       },
       "id": "keyboard-movement",
@@ -4249,8 +5020,8 @@
       "assets": {},
       "description": "Complete AdaScript dynamic component and startup/update systems. Spawns Counter data, increments it per frame, and exposes values to runtime.inspect.",
       "files": {
-        ".ada/project.json": "{\"schemaVersion\":3,\"project\":{\"name\":\"runtime-component\"},\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"runtime\":{\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"moduleName\":\"AgentExample_runtime_component\",\"plugins\":{\"settings\":{\"multiplayer\":{\"peerIndex\":1,\"role\":\"host\",\"buildIdentifier\":\"1\",\"port\":37777,\"gameIdentifier\":\"org.adaengine.adascript-game\",\"host\":\"::1\"},\"physics2d\":{\"gravity\":[0,-9.81]}},\"enable\":[],\"preset\":\"ui\",\"presetVersion\":1,\"disable\":[]},\"window\":{\"isResizable\":true,\"size\":{\"width\":1024,\"height\":700}}},\"ai\":{\"mcp\":{\"enabled\":true,\"allowedResourceRoots\":[]}},\"engine\":{\"package\":\"AdaEngine\"},\"run\":{\"destination\":\"macos\",\"arguments\":[],\"environment\":{},\"workingDirectory\":\".\"},\"paths\":{\"sources\":\"Sources\",\"resourceRoots\":[\"Assets\"],\"assets\":\"Assets\",\"run\":{\"workingDirectory\":\".\"}},\"build\":{\"system\":\"adascript\",\"targets\":[],\"includedFiles\":[],\"excludedFiles\":[]}}",
-        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: 1B0B9898-6D81-4AF0-AE1E-044E07AC7415\n  name: runtime-component\nentities: []\neditor:\n  selectedEntity: root\n  expandedEntities:\n  - root\n  viewport:\n    position:\n    - 0e+0\n    - 0e+0\n    zoom: 1e+0\n",
+        ".ada/project.json": "{\"editor\":{\"startupScene\":\"Assets\\/Scenes\\/Main.ascn\"},\"build\":{\"excludedFiles\":[],\"includedFiles\":[],\"system\":\"adascript\",\"targets\":[]},\"schemaVersion\":3,\"project\":{\"name\":\"runtime-component\"},\"runtime\":{\"plugins\":{\"preset\":\"ui\",\"disable\":[],\"enable\":[],\"presetVersion\":1,\"settings\":{\"physics2d\":{\"gravity\":[0,-9.81]},\"multiplayer\":{\"gameIdentifier\":\"org.adaengine.adascript-game\",\"buildIdentifier\":\"1\",\"port\":37777,\"host\":\"::1\",\"peerIndex\":1,\"role\":\"host\"}}},\"window\":{\"isResizable\":true,\"size\":{\"height\":700,\"width\":1024}},\"entry\":{\"scene\":\"Assets\\/Scenes\\/Main.ascn\"},\"moduleName\":\"AgentExample_runtime_component\"},\"paths\":{\"assets\":\"Assets\",\"sources\":\"Sources\",\"resourceRoots\":[\"Assets\"],\"run\":{\"workingDirectory\":\".\"}},\"ai\":{\"mcp\":{\"allowedResourceRoots\":[],\"enabled\":true}},\"run\":{\"arguments\":[],\"environment\":{},\"workingDirectory\":\".\",\"destination\":\"macos\"},\"engine\":{\"package\":\"AdaEngine\"}}",
+        "Assets/Scenes/Main.ascn": "format: ada.scene\nschemaVersion: 1\nengineVersion: 1.0.0\nscene:\n  id: A61A8215-1D34-41AD-A19C-A7BBB48C0DD3\n  name: runtime-component\nentities: []\neditor:\n  selectedEntity: root\n  expandedEntities:\n  - root\n  viewport:\n    zoom: 1e+0\n    position:\n    - 0e+0\n    - 0e+0\n",
         "Sources/Game.ada": "@component(id: \"agent.example.counter\") struct Counter {\n    @export var value = 0;\n}\n@system(id: \"example.spawn\", scheduler: \"startup\")\nclass Spawn {\n    func update(context) { context.world.commands.spawn([Counter(value: 0)]); }\n}\n@system(id: \"example.tick\")\nclass Tick {\n    @query(Counter) var counters;\n    func update(context) {\n        for (var row in counters) { row.counter.value += 1; }\n    }\n}"
       },
       "id": "runtime-component",
@@ -5624,7 +6395,7 @@
   "sourceHashes": {
     "Editor/Sources/AdaEditor/Agent/EditorAgentBundledExamples.swift": "8b1f2ff8e27002141ee73febd35f58e8671fd3c19fa3d71a8d967ba861dde8c6",
     "Editor/Sources/AdaEditor/Agent/EditorAgentKnowledge.swift": "203320e38a8f4ad131119672a88ba1401631b9fc083b7cb955f9163ea920d6f0",
-    "Editor/Sources/AdaEditor/Agent/EditorAgentWebContract.swift": "fb8fe3ff0b2f86d7620e1f404d25c16c42cf83a3405d466ff69c179047c10d5f",
+    "Editor/Sources/AdaEditor/Agent/EditorAgentWebContract.swift": "675ea3b6352baeb0d038630121dc664d8c554e9268fe69e21087c653a4cd4d8b",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Assets/UI/Hud.ui": "2842ba8f14aceca2e1cbc94e553fd4e0fe3a41fe9b58738a2cb72eec5f67893a",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Generators/bird.model.txt": "f88ffa2638c7fb00818643012f9c23a056b0a326e34dddc227e09d4ff48b6cd4",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Generators/crash.sound.txt": "d912271da8d1ca77585918f576b7421d30d6af51c0296bb0838ccaa114d2a8fb",
@@ -5654,18 +6425,18 @@
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Tests/RoundTests.ada": "a786d19d6478a4a494ad9f088231b33d88af793d1b46182bd0aad3bac260272d",
     "Editor/Sources/AdaEditor/Assets/Examples/side-scroller-3d/Tests/RulesTests.ada": "31498cc694c8f17de444e4c30601e82e238ffb4e5c1962808fc67b867f7182c4",
     "Editor/Sources/AdaEditor/Editor3DComponentDescriptors.swift": "92215662bc5b95920e0b56cedd151f3b80573db792a3c234f22d8b86d8b85c81",
-    "Editor/Sources/AdaEditor/EditorAudioSourceComponentDescriptor.swift": "ac50dad67ed87024975e582ad9361fce22eb06204b1e084cdc6ad22272928495",
+    "Editor/Sources/AdaEditor/EditorAudioSourceComponentDescriptor.swift": "99c06f39d950684091f9c8f19014ae13071f0b649e23ef61075a0f93f93b993b",
     "Editor/Sources/AdaEditor/EditorCamera2DDescriptors.swift": "02455691187125c33c749da02f3f9d533a7d47221df2dada05704bf6b1112070",
     "Editor/Sources/AdaEditor/EditorComponentFieldCoding.swift": "64e4aafda95e223e7216edfd7cdb4aa87cb282cdf4377f9ad434f6d942da1a57",
-    "Editor/Sources/AdaEditor/EditorComponentRegistry.swift": "114a3744ea86f150236cb6a0d977d5c980a4c3f2446343b1c087e9bf2cd4221e",
+    "Editor/Sources/AdaEditor/EditorComponentRegistry.swift": "22af1d223030ca6a5b3e80c83a71d42ccf586a882e2277de34117d0cc5f2a9ec",
     "Editor/Sources/AdaEditor/EditorEnvironment3DComponentDescriptor.swift": "a03f01b70c88f8bda8076a5375511664b44e1530884b16bd282d4762291cca77",
     "Editor/Sources/AdaEditor/EditorGlobalIlluminationOccluderDescriptor.swift": "b7cee0cd05077e8bbecbe1d65286c599512d5a86a5a03e272d4b62029a0e2e03",
     "Editor/Sources/AdaEditor/EditorLocomotion3DComponentDescriptor.swift": "8d18fa632d7a4bbd5ceb86122ea7152bb06ca400a87524c52991df1f3b620a26",
     "Editor/Sources/AdaEditor/EditorMeshComponentDescriptor.swift": "ce5816dbb3c81e2084e714eef9977752f905b811787d499ccfcc7a96513ac488",
-    "Editor/Sources/AdaEditor/EditorModel3DComponentDescriptor.swift": "774454b1c4371c2ff615bdcf8e7b2b324c65dad86d1b74f1f7fe591c721a60c3",
+    "Editor/Sources/AdaEditor/EditorModel3DComponentDescriptor.swift": "026da081947f8c5dc333e380df184291b4af8f05b567a32256eb54a021d903b3",
     "Editor/Sources/AdaEditor/EditorParticleEmitterDescriptor.swift": "98836a6578a338caf895400b5022c1ebbf622fe2e5314d8e779982ecbf861bc2",
     "Editor/Sources/AdaEditor/EditorPhysicsComponentDescriptor.swift": "993cddc543e507834df3a2e77e8750b9dfba6a8b68fa1bff79257ba4dd5cf6b4",
-    "Editor/Sources/AdaEditor/EditorSceneModel.swift": "50245af58ce03ee69bbafaad85d28ee41c8ced30827e938694a878c421e8a6a8",
+    "Editor/Sources/AdaEditor/EditorSceneModel.swift": "3ac5d5f8aa57bbea93c4abc8e576f4a430a8a7560b3361a5edf2cfa43adf5a5d",
     "Editor/Sources/AdaEditor/EditorSpineComponentDescriptor.swift": "1b9a2e4dda5e29d90ca0b5ecfc203a4fdfa676b558fd0ed0d9a161c37784a4b3",
     "Editor/Sources/AdaEditor/EditorSpriteAnimatorDescriptor.swift": "2c75343f5507ff81ec5023598b059d446911b46526da41b6878e6997031943f5",
     "Editor/Sources/AdaEditor/EditorTerrainComponentDescriptor.swift": "198c44692451c1d89e577c78ce1696e6a5b3bb275debd05631a41c1b207e804b",
@@ -5673,45 +6444,48 @@
     "Editor/Sources/AdaEditor/EditorTileMapComponentDescriptor.swift": "80a2a646f6b9179c685ada1c1995f2857c5b7c398a5bef137eaa8f114aac6278",
     "Editor/StudioCore/Sources/AdaStudioCore/StudioScene.swift": "015a3107ef52707fef61dfc63a38fe315ded7b437b314a42ff620f3e2927e83f",
     "Sources/AdaAudio/AudioCapture.swift": "c281002bb7f6a543eb7374a00a7b7844de3a2b2b553661a31bafd37db75dfa44",
-    "Sources/AdaAudio/AudioPlaybackController.swift": "9649b868c5f21ace10b3e18695596e672824d9a82984ace0345bf10d943c4409",
-    "Sources/AdaAudio/AudioPlugin.swift": "a4b6dc6e066c93a0c985aa229cc541511a572a79b18c085ddbad8abdea620a81",
+    "Sources/AdaAudio/AudioMixer.swift": "4701d9848afb1f701f21c7a947352c7f7468f5c65de90467e1c3dfa2273fda35",
+    "Sources/AdaAudio/AudioPlaybackController.swift": "c318597b013590f40bc56e779a704605e0a1dcca39d70620ce9d37e9f317f94b",
+    "Sources/AdaAudio/AudioPlugin.swift": "64843c0685443c9f8c67f4dd21f65a1f4ae233fb57fca1b9a8841c3249b24236",
     "Sources/AdaAudio/AudioResource.swift": "c233dd6ca6caea1f04e8a777e9e1ac7f357414692486cbae40a4547ba00d2757",
-    "Sources/AdaAudio/AudioServer.swift": "fab9d4fb85c1d80c3d0d42bf4ff87c2c1dcf26272e584e6420d756691873b05c",
-    "Sources/AdaAudio/AudioSource.swift": "76827313c9fb1d27bf128b2d8fd8d90f82309f0486da8ec43bb3fe14901d5a28",
+    "Sources/AdaAudio/AudioServer.swift": "7cea1c6839b43110fa741cac05bfce1c6b942897c2dcd2a4585c21b3522087be",
+    "Sources/AdaAudio/AudioSource.swift": "4dfe25cc4dcc2046d95a35346c9aec23d74f8fc5beec8c240f597bda9531d977",
     "Sources/AdaAudio/Engines/AudioEngine.swift": "e9080327a5da821234a6a8b9cf9be5bf922a2b560d71f0a1efe89cc429deed73",
-    "Sources/AdaAudio/Engines/MiniAudioCaptureSession.swift": "7a2a8a8e6863833ee233d5bdba339a5941da4d387af2a9d834a9d1bca6856a28",
-    "Sources/AdaAudio/Engines/MiniAudioEngine.swift": "3773aad283e5819341323762711038e6ca0ae2ef4167cba436c3c0b07b8ee4c4",
+    "Sources/AdaAudio/Engines/MiniAudioCaptureSession.swift": "4f6f89dc6b0af535e1f38a9d0f56033b42a214ac9b9f689d5e5a2b141296557b",
+    "Sources/AdaAudio/Engines/MiniAudioEngine.swift": "b4182db12bffdd03e2901f7c51bd8489ba474fc9324691a385a7ac2c777a29ab",
     "Sources/AdaAudio/Engines/MiniAudioMemorySource.swift": "0514f6abd51731cab678751547e5d09cba0a2cbbecb3802414d4a87e413614d0",
-    "Sources/AdaAudio/Engines/MiniAudioStorage.swift": "ae708b58f7a9850d5a220b0457d6895ebe4c08c65f78f8d782eda9dfde80ee60",
+    "Sources/AdaAudio/Engines/MiniAudioMixer.swift": "b0f1c0c35c4e0bb0e41172c55d2f917b465e3f6ad6a3e753c2dc3f322f125582",
+    "Sources/AdaAudio/Engines/MiniAudioStorage.swift": "92eb2951f728773435a17e42b454bae3dd67413faf021fde82847dba185adad0",
     "Sources/AdaAudio/Engines/OggContainer.swift": "f788c5acb9e8255bb3ecc0df40484af002bb8c44cf1bbdae35000cccfd32590d",
     "Sources/AdaAudio/Engines/WebAudioOutput.swift": "79bf38e9903a74a503df200f24708bb2df00b0cea0bebf66a8f9d3a77e300b2d",
-    "Sources/AdaAudio/OfflineAudioRenderer.swift": "745f8897663fb5f987d13bd65c02fcb8909823050ba45d4da225c71c2b553293",
+    "Sources/AdaAudio/OfflineAudioRenderer.swift": "787df066071a68a998f2c86908d203f8aedc0c5a129c17a31b029527bf9411e1",
     "Sources/AdaAudio/Sound.swift": "93fe4d46dedf35b9132719a4f7d1728d18993fa8e1bae37c4895fca2cc2e5870",
-    "Sources/AdaCorePipelines/CorePipelines/AnimatedBounds3D.swift": "4b1375cbc7f5850aac28c47d6062e1688647da51e7710ad9dca2474273c13932",
+    "Sources/AdaAudio/SpeechRecognition.swift": "a817d3173711d0d1540cb69cc8ded048be0053b135292042a38a8f0a03bd1714",
+    "Sources/AdaCorePipelines/CorePipelines/AnimatedBounds3D.swift": "5d74ce6bc606ac6d86f37766d997aae81f61588741de50562e6d194515ba1fd2",
     "Sources/AdaCorePipelines/CorePipelines/Atmosphere3D.swift": "c2a1a1edb630defce02ed1a6a9b99d49f8d21d466e556c6ec18cac3f61e8f6e2",
     "Sources/AdaCorePipelines/CorePipelines/Atmosphere3DMath.swift": "88ad68d897983710be9f8bd60ac58155f9dba06383865f597a88b5df96e4cd7b",
     "Sources/AdaCorePipelines/CorePipelines/Atmosphere3DResources.swift": "790cbed0456c93ef13055c993a28e575dc53ac67bf22ba777bd0cdec0ff31545",
     "Sources/AdaCorePipelines/CorePipelines/BakedLighting3D.swift": "1f78d20953cc3987a592e880355a829649a4de7c2d284f83a671a6fabf5985fe",
     "Sources/AdaCorePipelines/CorePipelines/CameraOptics3D.swift": "9bf0bf296d47ae8a65ab1950df55ca3272ed0cfaa5280f6570f9065b1f75b9e7",
-    "Sources/AdaCorePipelines/CorePipelines/CascadedShadow3DMath.swift": "8e2438d68151e7ddf0c6e3b0928ee20be7382b6a6be75e98bdcbcad9eb2cbee2",
+    "Sources/AdaCorePipelines/CorePipelines/CascadedShadow3DMath.swift": "4824f1e71d4d6f470653484f1fb15833e2380917858d0981f914873d31a5c0d3",
     "Sources/AdaCorePipelines/CorePipelines/Clouds3DNoise.swift": "5891790a58286f7193b395dcb104d46b13e4b1771ce68db84230f0a529f5b5b1",
     "Sources/AdaCorePipelines/CorePipelines/Clouds3DResources.swift": "5d7874bc82670c538396e5dcb6be0b217cb1db2d6816e73fc28fcbe09dcd318e",
     "Sources/AdaCorePipelines/CorePipelines/ColorCorrection3DViews.swift": "619d09af12b191e8082b6b6b874c53f08fc66a6c9421e0f169a43ad957f4702c",
     "Sources/AdaCorePipelines/CorePipelines/ColorCurves3D.swift": "c63135e8c6a1e07cd7c01f1ca4b676e71dbf2e9d0da5aaee0053dae509677736",
     "Sources/AdaCorePipelines/CorePipelines/Core2DPlugin.swift": "ac2c17a8933d77752aa268ab31700de500e65bb3d956d01de0b7cfa5b7212ff4",
-    "Sources/AdaCorePipelines/CorePipelines/Core3DPlugin.swift": "44093ef767f398e0ba77d265e97eba3bd2fce3e69fae54c51a56fa072974e7b4",
+    "Sources/AdaCorePipelines/CorePipelines/Core3DPlugin.swift": "47b7239ef2988a189a9f7efd5601584e93c32e6c1846cd452956211a08ffafd3",
     "Sources/AdaCorePipelines/CorePipelines/CortaoOccluderTable.swift": "6afdde2c4ce8badaae3f2d9d54c841c76e2a16283f82e75439ee675a818cd865",
-    "Sources/AdaCorePipelines/CorePipelines/DebugDraw3D.swift": "767f9ea2b7a348f567e5f8e069eb2462048dea0beda4c834c6215bacce9142fa",
-    "Sources/AdaCorePipelines/CorePipelines/DebugView3D.swift": "50def3fc073962020cc999f7323f53281adc286a79b55d9d669ba19ce456699d",
+    "Sources/AdaCorePipelines/CorePipelines/DebugDraw3D.swift": "a613ba7601caa96a13b6141f149875ae5d7c4fee8fed0ac91ab42f1805133bc8",
+    "Sources/AdaCorePipelines/CorePipelines/DebugView3D.swift": "a8850f8f1289fdeab5d3d3308ed0e816a8991642dd4312436616fa5ab78abfdc",
     "Sources/AdaCorePipelines/CorePipelines/DirectionalShadowCasters3D.swift": "02c5ed816ad06f46edf89a4b4f91ff554b817fe0f9904a58130ae7cd8715eae2",
     "Sources/AdaCorePipelines/CorePipelines/DistanceField3D.swift": "d77e46e4bde2e8939ab6f35445960385900cdcd28fb3320e61cb8385c041682c",
     "Sources/AdaCorePipelines/CorePipelines/DynamicIrradiance3D.swift": "a8464e10bad0463334d2f046cb4f99e12e4f4ab871ca0ef3be2fbec538005207",
-    "Sources/AdaCorePipelines/CorePipelines/Environment3D.swift": "767b19bb8a848d3fe3ba772b0e5d19bb735c1d2e0f15eba199de5351d1733dd1",
+    "Sources/AdaCorePipelines/CorePipelines/Environment3D.swift": "4a395301e37ade95f98027a4c4b3b8c8f3e51ae2f3ebb39696311d85e6dac749",
     "Sources/AdaCorePipelines/CorePipelines/Fog3D.swift": "8fa9ca03498fd30ab8d73d611071418fac08ffe134a215989b736a0ebb3704a4",
     "Sources/AdaCorePipelines/CorePipelines/FrameUniformCache3D.swift": "47322b37e4fcc9eaaa9709665188beef06d6e38b73935b6927b7b60bc0064da4",
     "Sources/AdaCorePipelines/CorePipelines/GPUShadowCull3D.swift": "72489822cf0b66a357f66559d3b8de705434388f1d9e6167761a0cb5458abc16",
-    "Sources/AdaCorePipelines/CorePipelines/GPUVisibility3D.swift": "12b63d7852bcb40215768ae8567cd636c0ff7bdda2201d5d80d62ae949a933ca",
-    "Sources/AdaCorePipelines/CorePipelines/GlassRenderPipeline.swift": "8a715bdf61dc296185e8075bd89a2084c8c1c2290116729e5ec0a85da69297ea",
+    "Sources/AdaCorePipelines/CorePipelines/GPUVisibility3D.swift": "a6bb873b2af4c0f513086bcbf0861fe5b053ae585479457ca6e461e9441e283d",
+    "Sources/AdaCorePipelines/CorePipelines/GlassRenderPipeline.swift": "cbf3ced95cab1c415a6d1f9619024d45cdac495205c25eee7317920dc8cc451d",
     "Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/GlobalIllumination3D.swift": "cea63ccd38d7fce8bc96306ea2fcb2e957d1cff466de67bae28847ee9afe01d6",
     "Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/MeshDistanceFieldRegistry3D.swift": "bc29f66c005d3751b0c55393b6e4d02168eb174d9680634c5457bacb80c3f24e",
     "Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/SceneDistanceField3D.swift": "81bc352e9b19f0c6b39a1af4827b47b4280513aee51df16b6bd67cfaadf9bdf2",
@@ -5725,14 +6499,14 @@
     "Sources/AdaCorePipelines/CorePipelines/GlobalIllumination/SurfaceCacheResources3D.swift": "eb005b8266d74f69771b97855e2e0db393fc53d2bd6dc2861c20f55e65f7ce29",
     "Sources/AdaCorePipelines/CorePipelines/IBL3DUniforms.swift": "23d456a992ab902303416bbc88bc625826cd2f08b90f3b2818803da5904ed142",
     "Sources/AdaCorePipelines/CorePipelines/ImageBasedLighting3D.swift": "4d11695a43e2e8c77de282d1e84e1ce622ec035145c35c543802331dfa2c4816",
-    "Sources/AdaCorePipelines/CorePipelines/LightTiles3D.swift": "1ee49cff33670277f49b84d7ab2fccdf682f92c040012a7830c3707b92e9c3ee",
-    "Sources/AdaCorePipelines/CorePipelines/Lighting3D.swift": "18d3938e434a05133afcf8107f8a166dbbdb77a1aa803c0325cfb7f65c7ca7eb",
+    "Sources/AdaCorePipelines/CorePipelines/LightTiles3D.swift": "12ac0be8e59bf615b871d6d920a5f96d5559b0371c7a1b77ed0b2d80e5d927b2",
+    "Sources/AdaCorePipelines/CorePipelines/Lighting3D.swift": "4355a3215c9142d4acc09175926233a262e38aa5e370d296799ac8a412a35069",
     "Sources/AdaCorePipelines/CorePipelines/LocalEnvironmentProbe3D.swift": "9fec171a50232f10f8cc3761574d38e1535916f415bbaa577d0af7d644c211ba",
     "Sources/AdaCorePipelines/CorePipelines/LocalLighting3D.swift": "9b041309a8d01219e67ac7ea615318da74e599b53151f9a002c41407c2b69d41",
-    "Sources/AdaCorePipelines/CorePipelines/MeshVisibility3D.swift": "a07468805c50e027bc3e0c7ff3910aacbfd1ae31d15f56849657a92ade84d7b1",
+    "Sources/AdaCorePipelines/CorePipelines/MeshVisibility3D.swift": "7b26b5a470d3d75c5b53f4a159f372770972b0afa19a879f428879a1b24039a8",
     "Sources/AdaCorePipelines/CorePipelines/Meshlet3D.swift": "dfd16ea524a33f47659f009220c2651fa38ee6a738e2ac4700da23b2980b4458",
     "Sources/AdaCorePipelines/CorePipelines/MeshletMap3D.swift": "94559400262ac1f0ba498c794f5c52e969bada643c6db736431be188ba667137",
-    "Sources/AdaCorePipelines/CorePipelines/Morph3DUniforms.swift": "4fd988e5a0fc830a70a69be5e19b49a33eb19deb43ca9d101b58aa9103ce7bc0",
+    "Sources/AdaCorePipelines/CorePipelines/Morph3DUniforms.swift": "06a9511de6b2088f11924ef015a103517011536f616bd2c182aab5889ea6c5ab",
     "Sources/AdaCorePipelines/CorePipelines/PBR3DUniforms.swift": "e9b39343319a02a672dc496b1f5070a95ff497a6acd883395c4e5942daa99e11",
     "Sources/AdaCorePipelines/CorePipelines/ParticleLighting3D.swift": "9ed5ab0eaef8960d67a9e6f784ed073ff8e88063598d587906196d1b8b312cfb",
     "Sources/AdaCorePipelines/CorePipelines/Particles3D.swift": "fb018defe52c3728a2f49478cc5eeae052fbc6a2f00f98c1d0e92b23ee79533f",
@@ -5742,7 +6516,7 @@
     "Sources/AdaCorePipelines/CorePipelines/PathTracing3DEmitterTable.swift": "5b3bbfee9e25f095609c59879c51f3d28a7b6e607b64ccbcab478ca1bbfb5c18",
     "Sources/AdaCorePipelines/CorePipelines/PathTracing3DGeometryTable.swift": "bc6843ffcd4661191c09f2f9da0c607196fa75f4b4507b590c126d28dce1b239",
     "Sources/AdaCorePipelines/CorePipelines/PathTracing3DRadianceCache.swift": "32901a9c6228479b389930a7b1d3055379b861e91c565fc3ca117886e8eb4580",
-    "Sources/AdaCorePipelines/CorePipelines/PathTracing3DScene.swift": "e5c5496c5a148463340b99695c91b0f43c9daf8419f75bbafe18c057d4f12eff",
+    "Sources/AdaCorePipelines/CorePipelines/PathTracing3DScene.swift": "b037010c6b807e92ac93e1f0bbeaf2444fe312afa8b33b90e299fedaca09d449",
     "Sources/AdaCorePipelines/CorePipelines/PathTracingGeometry3D.swift": "b911b6a29383c80b13f64ad45c5148d8183c038570737a6e6c7a5796d2aa21bd",
     "Sources/AdaCorePipelines/CorePipelines/PathTracingTerrainMaterials.swift": "a4e2b6d30b38b2304d49e8359c65c1ee62d5acf1965c97608e88684df273b9cb",
     "Sources/AdaCorePipelines/CorePipelines/PixelPerfectPresentation.swift": "5ed8bf661cc5d5e4bf7491def2a9fac65963ef9018ccd62f40697d2d9ce646f2",
@@ -5754,7 +6528,7 @@
     "Sources/AdaCorePipelines/CorePipelines/Render3DPerformanceMetrics.swift": "b5f1fe4842a965c0dcf551dce84d1e31f0953cc1755d7bbdebf66db2626602bf",
     "Sources/AdaCorePipelines/CorePipelines/Render3DTemporalStatistics.swift": "86315216c6515acd352114756df8797d038f65fa832ab20136a95cdcbdc5466d",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes2D/CameraEffectPass.swift": "c67ed1d282b678024deb67b93ef190efd8cd2e692e954f197998f42226374717",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes2D/Main2DRenderNode.swift": "989594e527fbd78096ffbc7b9239c38236cdcb15f4cde7df6eaf5b69d79f68f1",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes2D/Main2DRenderNode.swift": "19c4cbe8049a3d9b5527f7cdf9225b64cb674ad7793517c4430142679c0a3259",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes2D/UpscaleNode.swift": "2469b4df4579682ca67ed55d38d7af9e4381da6e49dfcc9b5515d33473bc8abd",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/AntiAliasing3DRenderNode.swift": "068604f2b9a47995b548ab53bd6154ab5eef0168aa32207fc954b63e14891107",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Atmosphere3DRenderNode.swift": "cdc4b914ab2c8ff05cff2f7831de11d73b1d24c7c2ca047db3afa305dee51fe8",
@@ -5762,50 +6536,51 @@
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Bloom3DRenderNode.swift": "11670b04da66f5dd7af5b85c88a24b08ea326597ebf9fb4335654de68ac96535",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/CameraEffects3DRenderNode.swift": "16ea649deea06e09975c50ba01e5d3889aa9d689783f233c9eebf8dccdf7ff65",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Clouds3DRenderNode.swift": "63d0da38150da757029f28dea0ce72893b128e02660618a1272333d089556158",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DebugDraw3DRenderNode.swift": "4590d717e8eec4f530cedd1c90ecbaf5e8b60946c1f6e4dafbaaf0bc0456f885",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DebugDraw3DRenderNode.swift": "11259a8dd90e8906dc5fbe4bab3beccd0481a7b396610dc2b7926c44ae78c6e6",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DebugView3DRenderNode.swift": "02e80a6c1f7f9a52027eccc9c61e463929cdb59e5ef75e21b5df2f4a48fde8f0",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DepthOfField3DRenderNode.swift": "05ead8485af728bcefb8a1a22e86860927f24b7089774dd7944911d6e40de2a7",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DirectionalShadow3DRenderNode.swift": "41ffd468417387c4c6353a8902f0edf48eda59c83c136b5222c6f747ec1eb474",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DirectionalShadow3DRenderNode.swift": "cf34dcf4ce1eaba84dde8d8d293857a0d1d2f4bfce347a695bb27edc385fb9f6",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/DynamicIrradiance3DRenderNode.swift": "c0db1925f19a274bd3d1d7fdc8f9b690acf5aa17346279bb015fa8a6fba899ee",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/GlobalIllumination3DRenderNode.swift": "d26b836df8dee491efed473117eeda1795794e4d7335bcbbaab46c3fccc53ff5",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/GlobalIlluminationDebug3DRenderNode.swift": "7b84d33a84d91930a2753d0d82adfcff19a630f52694d93a9def6ce61897a2e7",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/LocalShadow3DRenderNode.swift": "c332a850fb68d7bf36ca95848ba2f6c37b6ebd059b39d6c6aa4da2c5b8ba1ff2",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Main3DRenderNode.swift": "aa66f79c972009c0be1021121df8b692e93b56e1d3eb55c6d673444887646466",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Main3DRenderNode.swift": "d56a31ec7775f20d90651afd1fb11085fc4076a84aeb0165129dc3ddfc23f5a1",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Particles3DRenderNode.swift": "c96cfce8be4708d493ec6aba0f91af47b670c38b809b55402431b4918105ad4e",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/PathTracing3DRenderNode.swift": "19889628a31879738bcf4d8c6af36755d46d3ef79ba322bead098c35b93e81eb",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/PathTracing3DRenderNode.swift": "62eab62b119a28a0de3331c5cea91a715499aac113513b12aa3261c2a4ea34a3",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/PathTracingOverlays3DRenderNode.swift": "8c3a0713a0ef59c43391b29906564267495290ea4b715eccec870f0d53914c42",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Scene2DRenderNode.swift": "dbcc44890d8847f489816e9f6099e4fff0ecb5c968c1858478313951f22f4a4d",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/ScreenSpaceAO3DRenderNode.swift": "adcb881cf1d232fb714ed288e7b495854288bc6ad04bf255516fa2945bc11eae",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/ScreenSpaceGI3DRenderNode.swift": "420a3fa1a98b584301633b481040fe60eeccbdadebe7b8e81535027952c6a043",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/ScreenSpaceReflectionRenderNode.swift": "2ee0cbeb2ab4437761d5cc60663d7291c8dff53e413348c55f75d635510273a5",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/ScreenSpaceReflectionRenderNode.swift": "be9cd91de655dab5a66c3cb43cba08e454a9d7835eb69750c6301f932f72cfb9",
     "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/Temporal3DRenderNode.swift": "2f597c05b6a537833be4a1125e64ed4bb965234b36010efc6f7d8e7f7ff7090c",
-    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/VolumetricFog3DRenderNode.swift": "e497fd0a9220caf7ab6a27d9ed1fa1c8240f6f28f655e8c4279b0da935626258",
-    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/DirectionalShadow3DPipeline.swift": "08b910aef7f39bc2eb36b87dd6ae99250b980dfbbf7396c61887b35ffae7ea3f",
-    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/Flat3DPipeline.swift": "f5f0e7fb2e5380669673060cfac30e1e61336ba8199c28ceec8fe1c2db5a50de",
+    "Sources/AdaCorePipelines/CorePipelines/RenderNodes3D/VolumetricFog3DRenderNode.swift": "e7a328c73e4315670268c1590511c982c173eef503700997b21497249fcf7195",
+    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/DirectionalShadow3DPipeline.swift": "785e0b68b9c49afc44ad8e0a0a5aa7ffecd37f20307069a77dcdb4c28d416c59",
+    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/Flat3DPipeline.swift": "ca02c4d88e70a81e9692f46b4974e9697423a2db690a2331dec66ff69a261eda",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/GlobalIlluminationDepthNormal3DPipeline.swift": "ff6a59e424a3040438b6ee02d6c0b3c976f201cd3b9710f643003877ccfb9d13",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/Motion3DPipeline.swift": "b81a5f08d84686c5a1179b265e1806492751196e2e296ad23c8903b7878af649",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/PBR3DPipeline.swift": "bcac93bbb08d33876c0cdcc7fccf57fc5cc15a22e51bd61340e829e0e0814833",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/ScreenQuality3DPipelines.swift": "9e1bdbffdadffca1c3e0398bbb05cde1050b7e2faaa59756766d5fc3661e2725",
-    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/ScreenSpaceReflectionPipeline.swift": "280d44b5c384a8e1f63d7be22c11b1898b19f359af520563ac8ee8d714e78687",
+    "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/ScreenSpaceReflectionPipeline.swift": "9b119cfaa7982791445d662e724311ff72f6ed8857f05fce0ec025a2f373f058",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/ShaderGraph3DPipeline.swift": "5a687cae07e0b1d73b8d8c34bbf50d656b34e17585abcc5f19cfe4130666f7f0",
     "Sources/AdaCorePipelines/CorePipelines/RenderPipelines3D/Skinning3DVertexAttributes.swift": "c5b1c91b6d61111adb3c1817214a4d546c454b26a491d6ee95967afefab3b0f7",
-    "Sources/AdaCorePipelines/CorePipelines/RenderQuality3D.swift": "6b56f3c3e55227f35366b98d8df95c81af18fdca9ac07ab9c057d4ecd9e66fac",
+    "Sources/AdaCorePipelines/CorePipelines/RenderQuality3D.swift": "ba6df1c7721cb8afa6b83282946d350ec525bde15e23ec1f163b79292a367c8d",
     "Sources/AdaCorePipelines/CorePipelines/ScreenSpaceGI3D.swift": "f3439d7be68c0baebc2a3ec0277cc1cdb9f0b2b4b54c4c38eff0c55e3baec1e4",
-    "Sources/AdaCorePipelines/CorePipelines/ShadowBatchEncoder3D.swift": "3d0a66ba54117b2491fb7ad0df5f8f7758baf81aac9d9bac011af70b0179e563",
-    "Sources/AdaCorePipelines/CorePipelines/ShadowCasterRegistry3D.swift": "28e303c0b6ea02ae1a3891295af62156d0908ff9ca1a6bf68ef24ff46f5e9733",
-    "Sources/AdaCorePipelines/CorePipelines/ShadowMapCache3D.swift": "6b658ba5fe41d75991976b8aebb9e55b552718f550536c8073141f90c9af1b7b",
+    "Sources/AdaCorePipelines/CorePipelines/ShadowBatchEncoder3D.swift": "cbb2c7f0dc42fc2059fec7a434b8d55dfbd3745d855f666b38b065e76b2fc520",
+    "Sources/AdaCorePipelines/CorePipelines/ShadowCasterRegistry3D.swift": "81b4be496263ada3e6761639b4040d4b971d0be96c11f333ecb159ca3820cf41",
+    "Sources/AdaCorePipelines/CorePipelines/ShadowMapCache3D.swift": "7efb475279624484b6598887599777030d0734a7fe4ba2c169383a59bf1d886e",
     "Sources/AdaCorePipelines/CorePipelines/ShadowSceneDigest3D.swift": "4229b75b25e20a1f7421bf6c32b94a11c2892f04ae2c6cf68a67917c5ea86b02",
-    "Sources/AdaCorePipelines/CorePipelines/Skinning3DUniforms.swift": "5f00d986ea2e1b13708a3650e135a85e08ba45ea06de3632ee5478a313a093f5",
+    "Sources/AdaCorePipelines/CorePipelines/Skinning3DUniforms.swift": "dc4e3796530a0a4657adcdb45a52f69f6d03d63f835e8ef1241143a4fdd02b39",
     "Sources/AdaCorePipelines/CorePipelines/SurfaceLighting3D.swift": "cc5de7d6602c19c390fb1be54253f703c58e34cf6e9ff1575408a7a99fe7a6c9",
     "Sources/AdaCorePipelines/CorePipelines/Temporal3DHistory.swift": "2526e301dd3e526b76e13d3428c4f20bc9f4e3d0fdd888ed9ba2fd9fce0a8bfa",
     "Sources/AdaCorePipelines/CorePipelines/Terrain3DUniforms.swift": "4403e6db34bbafecbccb482477c6339ed39717c48b4014ed145c5eb763ae1dcd",
     "Sources/AdaCorePipelines/CorePipelines/UIRenderPipelines.swift": "236a2b652a9eb36c1ded6d2df89f9e6c0dce277e6bc4a847c4ee927c83a0ce59",
     "Sources/AdaCorePipelines/CorePipelines/Upscaling.swift": "b8d4fffeac0f0eef80e9a79737362bc5009cc3f3f0a2a20db2b52bc31e022518",
-    "Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift": "024b0c9a766cc05a23bf96bc404a17951de22b619521b2e8fa504504803137f5",
+    "Sources/AdaCorePipelines/CorePipelines/VisibleMesh3DLists.swift": "824dd92fb57fa4b01a3e2a63d3f5ab56c71978dcd05274e8a1b1f8bc5f913216",
     "Sources/AdaCorePipelines/CorePipelines/VolumetricClouds3D.swift": "2d9b640f62388cf9bb5cf825188c9b1adcdf3024f6d0f2dfe2461d5028429062",
     "Sources/AdaCorePipelines/CorePipelines/Wireframe3DResources.swift": "d8c2123bc3a1ccc378ed3dae26317d1ba5846eaa0e6c96bc1a4be19400e00375",
     "Sources/AdaCorePipelines/ResourceBundle.swift": "d7a9febed53c3f8b79953cc43d38ec09188a9f5a8811451eed6eabf457a2beba",
-    "Sources/AdaInput/AppleGameControllerManager.swift": "1413833a203030c4ddfc27d7ff784a9d71ec43d9d5e500919082e04482898bd6",
+    "Sources/AdaInput/AppleGameControllerManager.swift": "afa59a2821a1131eb77d5607766af28d049b622f915eb21e7f97c5d707f11e4d",
+    "Sources/AdaInput/BrowserGamepadSource.swift": "8555576186bd4c01b5b3852046b5d2c71ac92cc950e8f835de3e19cad0503228",
     "Sources/AdaInput/Events/GamepadAxisEvent.swift": "966a9917853fad0f1ed7756a58e963ac59e0f9d885ccf06870e01154f0ac3c13",
     "Sources/AdaInput/Events/GamepadButtonEvent.swift": "ce4a8a193fa9218dbed0e5eceea6600ad7d913740ece667ab754b1191bce89b6",
     "Sources/AdaInput/Events/GamepadConnectionEvent.swift": "a50f283fc2c1c7bda8edb9ab37d479f8852e91a6bea968011f7581e6c4775b56",
@@ -5816,15 +6591,18 @@
     "Sources/AdaInput/Events/PinchEvent.swift": "2bc79996b0841589db8ff4487679e4787dbf61d67d0bcf1a7f23395e4fc7b76b",
     "Sources/AdaInput/Events/TextInputEvent.swift": "b45abc1bcfb9988059118612079905d0f1a303dcd0ced55dc05323d85bad63f2",
     "Sources/AdaInput/Events/TouchEvent.swift": "7a6a76222ae76bde9ee6a6ee4b3d56c440f9222f08345c8b94cd9751f6c3dc3f",
-    "Sources/AdaInput/GamepadAxes.swift": "d21dcc787e7ea939b1231e5652073a0eb80c87cdb4d3cf6814572d5122a9cf01",
+    "Sources/AdaInput/GamepadAxes.swift": "d26cbd6349e3d895f02a6d37fe97c363557d4832573cb2e30c6902b84072131e",
     "Sources/AdaInput/GamepadButtons.swift": "513eafa8c2fb33ab6a6777515406d650538daaf19dca90d9272fa881bc451661",
     "Sources/AdaInput/InputAction.swift": "bc41e3615d81e4c5efaad460e7e18e74e64331711d42cc25b0e185323fb08aa3",
     "Sources/AdaInput/InputKeyCodes.swift": "7564e3fd10c6c7b841562e390c2db3d5236c16801654962a3b9432c90e1a6e18",
-    "Sources/AdaInput/InputManager.swift": "41b2bd7c2b07a09fd61a982bc6b91ee618bc44407c75b4a5d0901eb651201c68",
-    "Sources/AdaInput/InputPlugin.swift": "88ded57eb02196c7438c8903d02cc07d5d828bc485185f7ea35b65a24a886d22",
+    "Sources/AdaInput/InputManager.swift": "080aab9fe87a3ed26c47c2eaec68694d1376f1d6ae1a6229ef4a64100433b1a4",
+    "Sources/AdaInput/InputPlugin.swift": "e43adbfff8b1015686631bcf6513073c7f25b4f3d5248067563ccddd83f84cf8",
     "Sources/AdaInput/InputPointerID.swift": "592cbdb7fc07113fe69fbfac4499857d51503afb36189ce64b0d477a1f65080b",
     "Sources/AdaInput/Keyboard.swift": "4946efe7b44cadec0bf9366c7a6623a89342c44b8d371606660544ffb66be919",
     "Sources/AdaInput/MouseCaptureComponent.swift": "d54a4f305a93878e693bd905c57f5af3e443e1b2ce9429bfbf04bf20219abf67",
+    "Sources/AdaInput/NativeGamepadSource.swift": "e9352062774c605369a14e91299a0b1b9a8aca38bd0a76c35ab8abce5b819100",
+    "Sources/AdaInput/PlatformGamepadInput.swift": "1f6afec3dc4872fb16d8c20bc46eb38fc51dd7f867a63df25e8ca3ce76bd8c95",
+    "Sources/AdaInput/TVGamepadRouting.swift": "7125e9a1990bf19c847ea0e18a56c1bf745aeab8d85221fc8c7674dc59dc1a5e",
     "Sources/AdaPhysics/CollisionCastQueryType.swift": "63d6f1c1cc1691e900e4521381dc6b82f24d790ce962e09159a4d995e9d1b7e6",
     "Sources/AdaPhysics/CollisionEvents.swift": "758a7d758a3240e2c53a2fd631e5337736c7217d6469673454518a518bac0175",
     "Sources/AdaPhysics/Physics2D/Body2D.swift": "6258744f6cb5072f161e142fd85e9f5e89549f7e741111d41f658d4102cecbbd",
@@ -5936,20 +6714,23 @@
     "Sources/AdaRender/Backends/SAGA/SAGAHostParameters.swift": "9b104da1cbdf4612fde7cd1c4597770a687ac15fa32b4e26edf42bd199d25be8",
     "Sources/AdaRender/Backends/SAGA/SAGAMetalFX.swift": "857554eb05bb4b2adb1a78903927d34dac46f9d2bbc1253c5f902c6a0ee98742",
     "Sources/AdaRender/Backends/SAGA/SAGAMetalNativeSubmission.swift": "c65a48d962e0dc4d8284a7c3fc568678f6d35df0142304fe11891b11aab44a9d",
-    "Sources/AdaRender/Backends/SAGA/SAGAMetalRenderBackend.swift": "0bfd346696bb935ec7dcea03d8fcd28d3da25dbb11f93b0054cb4e41fed02ca9",
-    "Sources/AdaRender/Backends/SAGA/SAGANativeRenderBackend.swift": "3bc126b7197ff2e5bc445c942f91e8bf303adacd71440b60bf3fb3982d2810e2",
+    "Sources/AdaRender/Backends/SAGA/SAGAMetalRenderBackend.swift": "20a91f3526772c30f1e5c24f97bbea02299450f78ec7a5497c6d54c2b0e29216",
+    "Sources/AdaRender/Backends/SAGA/SAGANativeRenderBackend.swift": "3076f04fb677ebe84a487eaf29cd684998854267d7f8529e68fb95d556e949a1",
+    "Sources/AdaRender/Backends/SAGA/SAGAOpenXR.swift": "622ea5f0841a8d6b184140096a5f9dc83399254feaf17cc3a6f3897eac7e3519",
     "Sources/AdaRender/Backends/SAGA/SAGARayTracing.swift": "a63bff5aaebbd4edcf5742a3a2deb2dc8ed6e0e21cf966a489a597b76e60119a",
-    "Sources/AdaRender/Backends/SAGA/SAGARenderBackend.swift": "2cdb7044b1242836088e0a351afd2a2a68c25b19ffe4b634e2df290d892e0750",
-    "Sources/AdaRender/Backends/SAGA/SAGARenderDevice.swift": "8c5fa70be8386539db65b327a585a44cd1e81a8b4f6184cd79edc70702f9b50a",
+    "Sources/AdaRender/Backends/SAGA/SAGARenderBackend.swift": "2c2419492a85d3475d5942f7eb6a29dc13e529ef7429acbeceada7c9f24ab672",
+    "Sources/AdaRender/Backends/SAGA/SAGARenderDevice.swift": "52f31402388d14d9114b4253efb744f74a4d73f6ada91544f7f93595932af58c",
     "Sources/AdaRender/Backends/SAGA/SAGARenderPipeline.swift": "83cc684dcd4f3341db55fb4852ba33ded0907572101597aab27e30cb7523adab",
     "Sources/AdaRender/Backends/SAGA/SAGASampler.swift": "8f08fed3377a1f6efaafe92dd55369d16d26de0a55966b7a3ff25b96a72d3727",
     "Sources/AdaRender/Backends/SAGA/SAGAVisibilityProcessor.swift": "7e6e5a04c6111a2f34b69b9788c866868568adb3b0eed67104ed419f1a207e72",
     "Sources/AdaRender/Backends/SAGA/SAGAVisibilityShaders.swift": "2007cce77dee2f0b177464f63c5913f1d76a389f04dab612143c294164ca2e2c",
-    "Sources/AdaRender/Backends/SAGA/SAGAWindow.swift": "b1d92acfa2ddd8967568b4690cc5b7f61dea3f0766c251ac88a1d4b1582947b3",
+    "Sources/AdaRender/Backends/SAGA/SAGAWebXR.swift": "00e1ba1132dd6c71b0f566e044bbdca19e753cdb4f88a51c6f72cead8b43008a",
+    "Sources/AdaRender/Backends/SAGA/SAGAWindow.swift": "0a45b962b647a817bddcbb9eb6f449ec2c02f83d34151dc5734db5a730e3e4e1",
+    "Sources/AdaRender/Backends/SAGA/SAGAWindowBackbuffers.swift": "c376e31c6a164c9fddd33d553fb637673f09e3568d3ad52a78e097c6afb5ad8c",
     "Sources/AdaRender/BatchTransparent2DItemsSystem.swift": "c405c4e307bdf66397bf462f80de890ed3c3bff8231887663666ea88e8d05af2",
     "Sources/AdaRender/BoundingComponent.swift": "670ad210ff25ba6f8e0aefce46a4993b2a11d2e1701e9b71b6fe3aaf8d037791",
-    "Sources/AdaRender/Camera/CameraComponent.swift": "ce4b92013b0e34674e9a3801036a5ea7f6975ae8f2bac118ee17673d27b2fde0",
-    "Sources/AdaRender/Camera/CameraPlugin.swift": "8b0ccabd9f30c66ff1a849f3273d941f1e2157da52f89d4a48267ba8d65cffcf",
+    "Sources/AdaRender/Camera/CameraComponent.swift": "b87e6e2f4f7c482a616a843e70dda8e9a7a4ee2db91b553c1a54bc21dee5ea4e",
+    "Sources/AdaRender/Camera/CameraPlugin.swift": "ee1b007f41f0501121366f5b7609ae8f90d9e775ac2590f5cebe7614fd83e1c1",
     "Sources/AdaRender/Camera/CameraPostEffect.swift": "21c3ed9e8627f14adaf0d865d562b2e2c0ee64f318b58faf72f12983c56f3a61",
     "Sources/AdaRender/Camera/CameraProjection.swift": "ac1956c598ddd60a0bfd2268aea9d01540c1292cd1e26ff5f9a90d9ec3eb0084",
     "Sources/AdaRender/Camera/CameraSystem.swift": "61a1f586f3c587327307a6e98994df150078700b0748da4f2610a69c470b37fb",
@@ -5968,15 +6749,15 @@
     "Sources/AdaRender/Image/ImageLoaders/RawDeflate.swift": "2009d08bcde1503bdf4c35dabb926ba28241117ea5b70b7332933e2d0b34a52c",
     "Sources/AdaRender/Image/ImageMipmaps.swift": "b20041edc1934679b784cf7b2cb06f7dd5419a4ab22b63fdffbbc26b5eafbdff",
     "Sources/AdaRender/Materials/AtmosphereMaterial.swift": "fc373e3f53af428c3a14a581b0672b2f6b1950284b8fac9d6b9e29159dd8c92f",
-    "Sources/AdaRender/Materials/Material.swift": "f63034969630d52d1d2f2abfeb0baa8822086cc07388d8f11221e2249145508c",
-    "Sources/AdaRender/Materials/MaterialStorage.swift": "5dd7c4c4f238b52cce7bbe277044adba1d4416a304b6fceceb4f5738ea8c4ca3",
+    "Sources/AdaRender/Materials/Material.swift": "d8c18138573a8a327c35a9475a52716c40cacb46fea7e14d444f3610acc041a2",
+    "Sources/AdaRender/Materials/MaterialStorage.swift": "e09e8906dd2927ceb38b0a5e530da0a1d173f54a564ad34c0594e6f073cc8ee5",
     "Sources/AdaRender/Materials/PBRMaterial+Instance.swift": "23ec1a4efe504cf939c31958f49b29ea7ca0d3cd3bea07423053fcd81b07bd3b",
     "Sources/AdaRender/Materials/PBRMaterial.swift": "49987832d6539b0899c89784366c1648d0c888b1042d5b71a1f2116513b5b947",
     "Sources/AdaRender/Materials/ReflectedMaterial/CanvasMaterial.swift": "5f83b7f18ba82ddb076b32ceff57f91223aa611c17f956feac58cf999cd0e2bc",
     "Sources/AdaRender/Materials/ReflectedMaterial/CustomMaterial.swift": "8f2a5087a0644d5f96c9a4de14c2c22dd374db7b85c055309e1a676706a98bb4",
     "Sources/AdaRender/Materials/ReflectedMaterial/MaterialBindings.swift": "93336f3490d30d64dbbeda7c60144d8ebed880b1cb3d79f0eb15b6df3266ed18",
     "Sources/AdaRender/Materials/ReflectedMaterial/ReflectedMaterial.swift": "31f9e39785d1ffdb327a301b60dabbf0a7864ae9c7b96d1db5340b33dd7e8ff6",
-    "Sources/AdaRender/Materials/RuntimeWGSLMaterial.swift": "611e7c09468cabae98781809e42e7e9c894764a31502cce72e88e4e2dd6b60bb",
+    "Sources/AdaRender/Materials/RuntimeWGSLMaterial.swift": "443134e5abbbad1a9a1e4d4748a1196751d60b5ff936c562ee14251eee6cf50f",
     "Sources/AdaRender/Materials/TerrainMaterialBindings.swift": "378092d764711985068480fbfee374b19bcdeede11e8be1bf352ce8f2e986dc6",
     "Sources/AdaRender/Materials/TerrainMaterialTextureArrays.swift": "61f9edb7164dc01faa19dfa1ce2ef192667ac7c3c449f5c3b993caf8fd0cf59f",
     "Sources/AdaRender/Mesh/Decal3DDraw.swift": "a041ee6cac523bb9f34b4dac8dbbfbf31f26d78fb121be78d493e326a7e94f3d",
@@ -6012,10 +6793,10 @@
     "Sources/AdaRender/Misc/VertexBuffer.swift": "b5d4304d9628892776a4c18235be1b861c0304909038e868b7ee4bfcd67459bf",
     "Sources/AdaRender/Misc/VertexDescriptor.swift": "b60c4314d526ce9c7c6c97a8bf231c23ac763f462dfe26a2183d43fdabfed38e",
     "Sources/AdaRender/Misc/WindowFrameRequests.swift": "a6c4b53881841309c8a953bed3a399f301a633ba586f6fe3c5b0125527823f30",
-    "Sources/AdaRender/OnDemandRenderWorld.swift": "a496e8b95585b26a75ec499a9c069fe6db207a1bf9fd0d1add6d54015e6b44b7",
+    "Sources/AdaRender/OnDemandRenderWorld.swift": "ee257ea1ef31834a316b62734223e271a4ce541380f191251896aa4a17ca5a7d",
     "Sources/AdaRender/PlaytestRenderMetrics.swift": "f5463d92fcac0a31e8c9d35e39f1be700288467b183e52b8c57d23dd318e0564",
     "Sources/AdaRender/RayTracing/AccelerationStructure.swift": "875f367e025e4f249013df18158c60a6d98b77ff2a24d7d96578c53bed30db39",
-    "Sources/AdaRender/RenderEngine.swift": "d608eb7843b93b0a42912fce4782d14b41214c4c6a8b8905513c23d96ffbc85f",
+    "Sources/AdaRender/RenderEngine.swift": "36c2cd0b2463897f00199c684463e79ca5f8c7a473f2548bb49c77b2b6a45eeb",
     "Sources/AdaRender/RenderGraph/RenderGraph+Completion.swift": "aeeff0c770adb29f2defc1858e712fb3e98313ae989b5a959f02961ebb9351a3",
     "Sources/AdaRender/RenderGraph/RenderGraph.swift": "ceb5bf4a9c6a9b9e201ed647ac15ba9035681999120e97527df9ad90534768fe",
     "Sources/AdaRender/RenderGraph/RenderGraphContext.swift": "32c31e98bc0598fe1adf9a664f31c01b7c014f46df8d82356a57d79caa6de5a5",
@@ -6029,8 +6810,9 @@
     "Sources/AdaRender/RenderPipelines.swift": "4d73b0e4657c2ec859f13a351e9ab5926af565b077b60cb87572bade2446430f",
     "Sources/AdaRender/RenderSceneModifiers.swift": "f7133dee948cf212eeae3a78c9ba6a6856064b8b20e61d08f8c2862fda4b1ace",
     "Sources/AdaRender/RenderSurface.swift": "fb599a035f44607213bae391721e9f28f42b4d3805c43d3a8540076e569b32f7",
-    "Sources/AdaRender/RenderWorldPlugin.swift": "534d71a7cf4e18562e4e70a6f712e287cd71cae1dfe770212a8116578835340c",
+    "Sources/AdaRender/RenderWorldPlugin.swift": "3008bde40a222cead8b3ed2323c5c6ce8ebbc09f77f90d88472cf0155ee10fa1",
     "Sources/AdaRender/ResourceBundle.swift": "5a8d1c8fddc7d55b044a5746f14dea107f2b673f777b017c8bb86d3613107cdd",
+    "Sources/AdaRender/Shaders/BuiltinShaderCache.swift": "7df9aa2f1f3ec906f75e7cca9aec186457c62990227a38a743887084c0bbe678",
     "Sources/AdaRender/Shaders/Graph/ShaderGraph+Lowering.swift": "1fa06aae1727b3460caa1d8265f88d3b1f97dedd414a3dc03e53840672b49dbb",
     "Sources/AdaRender/Shaders/Graph/ShaderGraph.swift": "e31f603053bd58011cc3f3b213bc3e150170546bb2cb380d880fe853752bb4ad",
     "Sources/AdaRender/Shaders/Graph/ShaderGraphArchive.swift": "5c07a439ffb8aa0fb8ffbd9ee540f2e6449a2ff492f94bf979a07da514d36930",
@@ -6045,14 +6827,14 @@
     "Sources/AdaRender/Shaders/RenderShaderCompilerStack.swift": "485aa3f8137eb00c69cdb2987ff219debb6e32a59e1c4d44aff7e7484b8dcb4d",
     "Sources/AdaRender/Shaders/Shader.swift": "fcfd9404ed81a93b535ae00f55fa62b3806cf17ef77624fc7646b3f52e81c46b",
     "Sources/AdaRender/Shaders/ShaderCompiler/ShaderCompiler.swift": "0c13a70d7a6c7933541e94cf5b3b29127f4c15b6ad3fc3f69b8a91ca060974c9",
-    "Sources/AdaRender/Shaders/ShaderModule+Required.swift": "049d3cf207ea792142e2a419e6c5b4c9c4066da6264fa231c00447c3430a4d4b",
+    "Sources/AdaRender/Shaders/ShaderModule+Required.swift": "3f3a3bdbd35f10180b736ea9e3c68a33577859e9b79fc496c60ce178879b11ff",
     "Sources/AdaRender/Shaders/ShaderModule.swift": "f166aaa6ef18fb6b4fee9a34fb8791c127adb0d8a5005f91c6c89e3792411e86",
     "Sources/AdaRender/Shaders/ShaderResource.swift": "b0cc508c7282291c7eab31fcfa9833d3ebe5c31968aef26c6b37bc105eafbda5",
     "Sources/AdaRender/Shaders/ShaderSource.swift": "3c13912ab4dbf45d8cedce81922056aea48e9d3a3be09be49a5cf1421d57e340",
     "Sources/AdaRender/Shaders/ShaderUniformValue.swift": "0c14b99cc6ee85ac5a91e62e0589585194365b3341bd87b38de67d6ee2c8e181",
     "Sources/AdaRender/Shaders/ShaderUtils.swift": "a4b4fe028bf1588e48462432d540c45cc854e73e101088f28c247f59a0ee9832",
     "Sources/AdaRender/Shaders/WESLReflection.swift": "958889325b1572f7a6c487d35619f52ea21b4168cfd0c8cd0b0d03e16aa58ed9",
-    "Sources/AdaRender/Shaders/WESLShaderModule.swift": "4278e018515fedd0f14ab17537998d0cc3c2cb3af3f43debca6c2d34705fd7fb",
+    "Sources/AdaRender/Shaders/WESLShaderModule.swift": "377dd2dfbc39a7819f66199346a86ca970ff4065ee9ba9488ccca3a4f7ec0fc4",
     "Sources/AdaRender/Shaders/WGSLReflection.swift": "812c0e97cbafa7da98aaccee8ccd848407524cfc981b5f390d7e3269a7c7ad21",
     "Sources/AdaRender/Shapes/GeometryShape.swift": "d03acae4c0f80ad75f50fc953a3454fbb401e730119b06cb0ebc6fa0cc256123",
     "Sources/AdaRender/Shapes/Quad.swift": "07fd56e6d657af3b041e46b4850be60c18bcbc58b264f8f3adbecabf7eb71dc3",
@@ -6064,10 +6846,10 @@
     "Sources/AdaRender/Texture/NamedTextureAtlasDescriptor.swift": "ea96e690345641cef15558e256c149165f4abc62a76f59743a782237e45ae845",
     "Sources/AdaRender/Texture/NamedTextureAtlasPacker.swift": "e30c52bc419bf05ac5416a14f1cd2e71be8f9d19dabdb8063283ee405940f388",
     "Sources/AdaRender/Texture/ProgressiveTexture.swift": "237c6cc9d432afca7a0359fb70808aee2f53529473a30b90b005f8a4ab967056",
-    "Sources/AdaRender/Texture/RenderTexture.swift": "cabf1e73b823a299e4f0b78c0218fc4c44401b7e0cf90a0253026e4073753df3",
+    "Sources/AdaRender/Texture/RenderTexture.swift": "4a6b5006d0fbccb2d19713a5902234d4b2671a5f409e2dbca2b81bb28f704825",
     "Sources/AdaRender/Texture/Texture.swift": "c81177523eabfb08440ba6c43bf101b355cd7eec8708f23fc1cc620a674f5666",
     "Sources/AdaRender/Texture/Texture2D+Subresources.swift": "d098cd64d7610845c175fd4fca48be105fcbabe9d4d6fd18cab8fd7d13751501",
-    "Sources/AdaRender/Texture/Texture2D.swift": "f1138d27786d9495931607358f0081f91fcd326cfa58a0c9cb3836207792b976",
+    "Sources/AdaRender/Texture/Texture2D.swift": "49737e46bee40075e64dcef5cd758e0a0beea967bd3845f171a530a50b3d823e",
     "Sources/AdaRender/Texture/Texture2DProxy.swift": "f3b572fd9f56b1b8e6ef4a5c4a21e587534b56b9404d813df59b7a9f78a6bd8c",
     "Sources/AdaRender/Texture/TextureAlphaMask.swift": "b2d673cf84d373ffe9e328a772b2bd0c98ec3a31ca683b4a0ce236ab3c7b8a7a",
     "Sources/AdaRender/Texture/TextureAtlas.swift": "3adb6296f114db6cd1e414ac5d55448ab55fb7267cb833deb5bae6f723cb5223",
@@ -6104,18 +6886,18 @@
     "Sources/AdaScene/3D/Decal3DSource.swift": "751d6adc0eb968d9c5b0bf468830f8033ce273ecbca0678c937c533731e83ff2",
     "Sources/AdaScene/3D/DecalTriangle3D.swift": "e5339cbff77d2f62c19e54ff16988c243e88fb01db4a95e216db6d5ac7d465e6",
     "Sources/AdaScene/3D/ExtractLighting3DSystem.swift": "b604ff859d9512415d94dafe6fc4fc88aa6e76f1967c2d2be289b892fdc8d367",
-    "Sources/AdaScene/3D/Model3DExtractionCache.swift": "99028b00cfc51699ef606d0ced5af9b6ac849ff1bc4152e5845e8d2ca95a6b4e",
+    "Sources/AdaScene/3D/Model3DExtractionCache.swift": "8005d0df07e9ea76d310b613ec405b2a97ceb5fd6452654df82f67fa7d6ccb2e",
     "Sources/AdaScene/3D/Model3DInheritedValues.swift": "b4a9d2427d0425922118dbb53a9773ce68dd37e064d8414835f1f2fda838bf06",
-    "Sources/AdaScene/3D/Model3DPlugin.swift": "93e98435aa090bea9414fd97d2e24c037d65dfb5d0867c8e1f366f2eeed9ceb1",
+    "Sources/AdaScene/3D/Model3DPlugin.swift": "0787146192079465a778716fe20a9b6fb5d6712c9867b7bbafb2abfd5de2f854",
     "Sources/AdaScene/3D/Model3DSource+ShaderGraph.swift": "c81888d20ab5c0e6352e74e4f39fb5863449e645c29aca7806b5802355054b41",
     "Sources/AdaScene/3D/Model3DSource.swift": "55910aa1d0bd083fe016f7ff9bb198f91357edf6b3ee25154da038259d4d3fdd",
-    "Sources/AdaScene/3D/ModelAnimationPlayback3DComponent.swift": "4d7e67769b2964eab2943d1babda307782ae03bf44ad53934971119f1cd03bb4",
+    "Sources/AdaScene/3D/ModelAnimationPlayback3DComponent.swift": "3fc927da56cc81e4907ef39cceed093d80f681bffdf1912f2aa227048f082707",
     "Sources/AdaScene/3D/ModelAsset3D+Animation.swift": "4ecb3a9300cf67970e94e46cca73d9d74c6495b76960d05b3f386b5c1540863b",
     "Sources/AdaScene/3D/ModelAsset3D+Materials.swift": "0550eab807ba31f5487063c4a94789304336371e0a45097339fd9ba88c174c93",
     "Sources/AdaScene/3D/ModelAsset3D+SidecarBudget.swift": "7a817c82603d6606e034979feb8f15930ebace79ab518ff0f708582659364175",
     "Sources/AdaScene/3D/ModelAsset3D+Voxel.swift": "eb4ce032a38e80ed52bad4b1e44a6490eebbadec5759807fce3fd011105aebdd",
     "Sources/AdaScene/3D/ModelAsset3D+VoxelBudget.swift": "41b4f794d0b457393edc3860b9434926cd434af25c524ee184d52e54d36e4df3",
-    "Sources/AdaScene/3D/ModelAsset3D.swift": "141ddc7270e98e0bdd5f75d179999b803d891a2df99582090a75c1ecfb1061dc",
+    "Sources/AdaScene/3D/ModelAsset3D.swift": "fce108fb7619b6594e491f1f576c16c17a7bd7f1898b7663171c1c952217c292",
     "Sources/AdaScene/3D/Navigation3DPlugin.swift": "c2d9cd7d174474b25df77b454a6b426325b4519d0cef22437b010afdacfe1193",
     "Sources/AdaScene/3D/NavigationMap3DSource.swift": "cc2b32300b9f4ddece8c8aecbe0e518cb70cdc8bb9e1c185604f8ddb209e2a4b",
     "Sources/AdaScene/3D/NavigationMeshAsset.swift": "34993e487c4165669da82a46c6932c3a05135a2faef5e65abdff2fe36fc1b424",
@@ -6123,12 +6905,12 @@
     "Sources/AdaScene/3D/Particles/Particle3DSystems.swift": "64a3f690a98a28033df533a17bd1f4ee0858a82e308931be43adfdd8fe138252",
     "Sources/AdaScene/3D/Particles/ParticleEmitter3D.swift": "220838cf5ab74285cc98dbe52a83f3642e664c57016dc54bfb41971123fb6dba",
     "Sources/AdaScene/3D/Particles/ParticleSimulation3D.swift": "c3098078c5ff9d7020344a3999bb0aee0a45ee9152e1c2b7a0695b15d48dfc4a",
-    "Sources/AdaScene/3D/PerspectiveCamera.swift": "f30a7e966030fb4722ff241fefc27c0e7f276ffd43780211d3c15fcf37d42215",
+    "Sources/AdaScene/3D/PerspectiveCamera.swift": "9386620ea87ab7e2b4bea1dc10adf8407ecf780eab4d03c093cb1180500bd257",
     "Sources/AdaScene/3D/PrimitiveMesh3DSource.swift": "385e505dfe6ce0ff0053cdd04c23ddd50fb7f12aa9b874ee7987262b29bc2cd0",
     "Sources/AdaScene/3D/SceneCameraTrack.swift": "57a1c3d050f1be3cbdf7c1b6a6efb0297284163c0bfdc6318124ad6243456686",
     "Sources/AdaScene/3D/SceneMeshAuthoring.swift": "c3fd6839cc1ea21ef3f8eeeafb99abdbdc3835137f88fff3d71a0e78d27fe3db",
     "Sources/AdaScene/3D/SceneMeshCollisionSystem.swift": "5e4bf7a012dc32473df8c3262614265eee88239e9d2edaf65ccd3f721b967334",
-    "Sources/AdaScene/3D/SkeletalAnimation3D.swift": "d4a33d92e71c569e157e881a7438c771b4669338940ecc7a617e9013962751c1",
+    "Sources/AdaScene/3D/SkeletalAnimation3D.swift": "51766b320ea4da01b70eb6f634a758494741d01151554ece4d4a13b77a92b13c",
     "Sources/AdaScene/3D/StaticTriangleMesh3DSource.swift": "70d2658523b90081c8eb8b9e4152efb425221e7e88b2a1e11afd780d914e1cee",
     "Sources/AdaScene/3D/Terrain/MeshTerrain3DSourceModelResource.swift": "bd17179b4007152ecba737da09604d2018a8806982788371e6b2adae549bc352",
     "Sources/AdaScene/3D/Terrain/MeshTerrainBinding.swift": "5bba102b814b72dbbb013afa6f21d5fac6bb02f44cfb8e48a44a19479c0f4467",
@@ -6230,7 +7012,7 @@
     "Sources/AdaScene/Scene.swift": "6748e1c16231899fb808b17af21f9f8aacdb188f617bf24d3999bac9b036c63a",
     "Sources/AdaScene/SceneCameraSettings.swift": "039a5dd434aa97cd1ce815cea7c2c9606ef25fc6216b3513b30877e809ab9249",
     "Sources/AdaScene/SceneExported.swift": "8e92a3d9340eaee247ef7f05ded697cc4bbb566fd25a9717eee67c3a5df82f96",
-    "Sources/AdaScene/SceneNavigator.swift": "a0244da10809f104299192b4e24f9e8d0a40105011fe6147c5313459e223e61a",
+    "Sources/AdaScene/SceneNavigator.swift": "5d50bd77d70ac0125af18a9c596495a1cabca1d028a7c468420a85b948d9eebb",
     "Sources/AdaScene/ScenePlugin.swift": "a7894c103f6fed3b81c5d94c62b57f578dc07ae7830e12a998329cc71bb0085d",
     "Sources/AdaScene/SceneRuntimeBootstrap.swift": "0e7f3e084574cf3de77781649d9d345d7b270672bb1504f328f568329daa33ae",
     "Sources/AdaScene/ScriptableComponents/ScriptComponentUpdateSystem.swift": "ad9f95ed4c25eab4cae8eddaf67b36c046ca883125b087cd6216b1ef68b38e2f",
@@ -6241,128 +7023,145 @@
     "Sources/AdaScene/ScriptableComponents/ScriptableObjectPlugin.swift": "7a45d0cae0d7499b8c7848c65b8a950e15646b449481953a56e251a6a99638e3",
     "Sources/AdaScene/ScriptableComponents/ScriptableObjectRegistry.swift": "7cf8ffc8e54a6176e0c9714cb0f6838ff596c861055dbe6255cd85ef8031d15a",
     "Sources/AdaScene/ScriptableComponents/Utils/RequiredComponent.swift": "4df0873a1811be24894bc6c45d51a71fe1ecda8d9810abca0722b4a7d363a9a0",
-    "Sources/AdaScriptCompilerCore/AdaScriptAPICatalog.swift": "72e9c0cd64cfe11b21730700a55a790932e992c0a39fc3e80331f039c972b645",
-    "Sources/AdaScriptCompilerCore/AdaScriptAgentSchemaCatalog.swift": "5b1403952a02b147fc14e5a2142020071beda33146432625d7290ec449ae3c27",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisLexer.swift": "b1392297330d938f7ace343dae646d52d4cad03940e92153634a9150fef4a84f",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisModels.swift": "a00a584b46583823c089eb23015c58b0d59ef131844446c0134c10cf4c784bd2",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnalyzer.swift": "ef75e563b7c109e961db615f08974196d4c8c7cdc8dd150f88ffb46ddd54087a",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationCatalog.swift": "5142dc85c297113f425a6fd9ff334b67bb5fa6cf7a40f222bb944ac534b1ab80",
-    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationValueParser.swift": "6f0eec22890fe1b946a3eecc408e0f8313e6adfa0dc5a4d46d88b921500cfe88",
+    "Sources/AdaScriptCompilerCore/AdaScriptAPICatalog.swift": "471740255016a415faf4d6e28e9d5a45d0a066e6b267f171675355afc77337a4",
+    "Sources/AdaScriptCompilerCore/AdaScriptAgentSchemaCatalog.swift": "de8c95fbcd11894a21f546035d851b5ab7a69349804b6fe3a4f98d29096846fc",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisLexer.swift": "fb92e4ec97cf27968c07a5ba2fea78cd77832cd80aabdb7019e03a9a2c83e0fe",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnalysisModels.swift": "975d3d1e251b2daa9cd3308df73ef4cbe49d6d79dc781776184af8996d4b34a6",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnalyzer.swift": "fab73500d58d2980a2cde1d574b09860e7c530310d8066ef9929d8d8f1dc0903",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationCatalog.swift": "40fdb6db388ea663cc3ace80150df6977e834e966f2201c97a4aa00a7535096e",
+    "Sources/AdaScriptCompilerCore/AdaScriptAnnotationValueParser.swift": "98117136259bcb69636192e30ceec57561ca37404981e7df3fcaf1e47aaeb8b2",
     "Sources/AdaScriptCompilerCore/AdaScriptAssetsLowerer.swift": "6fe4e21e36129fc3204e97a14c81b64c1bbce76ead86881ddfbf9c031a197bdb",
     "Sources/AdaScriptCompilerCore/AdaScriptAsyncDeclarationScanner.swift": "85ff07f6a5ff38ec912048ffa40c4f42dbb0a21d87793688ca61c8e7ee4fb7a4",
-    "Sources/AdaScriptCompilerCore/AdaScriptCommandSchema.swift": "5015cd4fc96ad22d36bfe347ff8957dfb82e18e1009e8a6f9e7ed72b20790176",
+    "Sources/AdaScriptCompilerCore/AdaScriptAvailability.swift": "3c64608f2a921dbada905ae23ccb359f0cd91d751bc0d87558ea28704edb5123",
+    "Sources/AdaScriptCompilerCore/AdaScriptAvailabilityAnalysis.swift": "64f2b3de00dd692a1ac18366cabf1005354f2f2725032ae812b9ce0d4518350a",
+    "Sources/AdaScriptCompilerCore/AdaScriptAvailabilityFlow.swift": "02ae737f467e2d6edf61bb368f7bf5b8f152be5a354b14ed964292a0f8827289",
+    "Sources/AdaScriptCompilerCore/AdaScriptCommandSchema.swift": "2440b0465a82ea31ac26513ec084a6793cdc7b080016b1ff0f330bceaea0ad92",
     "Sources/AdaScriptCompilerCore/AdaScriptCommunityLowerer.swift": "a6833ba8da1b69ab1a1fe9e5b20b7203302d36ec42161b56c8b216ac948d42c0",
     "Sources/AdaScriptCompilerCore/AdaScriptComponentLowerer.swift": "f280355ce0fced632dfcec1345ac9ae9ba17dccc2b061d9b580d36073f8c5ef1",
+    "Sources/AdaScriptCompilerCore/AdaScriptConditionParser.swift": "56ea671bc0a284f1c02d86b557622523caacbf2978fe3da3cba0a475dc386b48",
+    "Sources/AdaScriptCompilerCore/AdaScriptConditionalCompilation.swift": "ae5503ec6d32a4f89409793d5edb470d6a46d42f33d48be147fa35993e7371db",
+    "Sources/AdaScriptCompilerCore/AdaScriptConditions.swift": "1d168ffcc1ab59f96ef37547f62264644d8ef844dd08670115d0f91977612364",
     "Sources/AdaScriptCompilerCore/AdaScriptContractExpressions.swift": "a71c6c8812deb6d8fe8f6c0ef88a9e4124aa9a5409084dcc9a8b8717ffb119ed",
     "Sources/AdaScriptCompilerCore/AdaScriptContractFlow.swift": "23dbe1e274a1fc260ade2d17f2ebb3b6251649143f884dcec44be966cfe42a81",
-    "Sources/AdaScriptCompilerCore/AdaScriptContracts.swift": "89e256cd9fc3134da043e7c4c93200fe336c71ceeeb83f5ff0131b414d5868fc",
+    "Sources/AdaScriptCompilerCore/AdaScriptContracts.swift": "f36d619dccae2af961268dcc33822642a001e148aa4d2c0fcf22e6d2cf4f831f",
     "Sources/AdaScriptCompilerCore/AdaScriptDefaultValueParser.swift": "085bdfc2ee8a198eb81e16bd91be58b8cbe2bd5ebb330ad28cc2d7c4b8aee4f9",
     "Sources/AdaScriptCompilerCore/AdaScriptDefaultValueResolver.swift": "79fc7f614be9f5781766a1eb466ca2a0ef3022c97e3ce46ae2ab798b265e8fcd",
-    "Sources/AdaScriptCompilerCore/AdaScriptDraftAnalysis.swift": "beac59de64c86065694d4aad3c0963e6aba82038cfd24b4245e69bdd569d9368",
+    "Sources/AdaScriptCompilerCore/AdaScriptDraftAnalysis.swift": "ffbf652ee33b294c4d4796e77fc979da081a9675afa406700b9ee47af338d1ea",
     "Sources/AdaScriptCompilerCore/AdaScriptDraftPresentation.swift": "b54fd360200bf33650c30b8775a3a55672cadc6022b03c547c2c25455c980229",
-    "Sources/AdaScriptCompilerCore/AdaScriptImportSyntax.swift": "53191b599a9c794b93d2e0fa5d0b7a00b1c5408225b6815513e001933c630da9",
+    "Sources/AdaScriptCompilerCore/AdaScriptImportSyntax.swift": "8a127ec10c1a290437dff7f8863fbbadceb1221aa5018acccac4c703e4b13013",
     "Sources/AdaScriptCompilerCore/AdaScriptLexer.swift": "239d1fbe346135a293032c31fd799ffa032dda133a0da2e7b08096ba8e38177b",
     "Sources/AdaScriptCompilerCore/AdaScriptLibrary.swift": "9e69df9eca5a702b9fb0af7f0b4b15efc1899620d5859ee8e136d2f0ff262eab",
     "Sources/AdaScriptCompilerCore/AdaScriptLibraryLock.swift": "9418340b313ec2975fad26a5fd4d2c59b525ab06e8d376d695351b10f772bb6b",
-    "Sources/AdaScriptCompilerCore/AdaScriptLinter.swift": "1aa9d56c437b1486e32b1f43e00c6258b7ac184978688db219c77b1d91d3e08a",
+    "Sources/AdaScriptCompilerCore/AdaScriptLinter.swift": "99aa5b266a2c1837737def960ad84e3ae4165e31e1abee01ef513160a556e329",
     "Sources/AdaScriptCompilerCore/AdaScriptMathLowerer.swift": "4abe8361716697d36b6fd8ef03e2b6052295cef5736c75341f1fd18b88c7b888",
-    "Sources/AdaScriptCompilerCore/AdaScriptModuleGraph.swift": "709067cd058a31a8eaa9c7f9da38c51d5f17faaa2285ea81bec6f0ff32d6a77f",
+    "Sources/AdaScriptCompilerCore/AdaScriptModuleGraph.swift": "170e0581bec67336149d524076f5ca964143bb7e6e5de64ff10d335224f71283",
+    "Sources/AdaScriptCompilerCore/AdaScriptNativeExtensionAPI.swift": "4780313280c8514d8a58062bb2c78b5b982919f9c41f40a64e7f0efe2b8601f4",
     "Sources/AdaScriptCompilerCore/AdaScriptNativeSignatures.swift": "03868fcfa4a34a01601b5feb620a81c690d272994c0812c00c8609f3a8eeb3cf",
-    "Sources/AdaScriptCompilerCore/AdaScriptNativeSourceBuilder.swift": "74caf775c7730df828434fe8733d459d3f237b59ef5591b5dd6d4e2b96cdeed6",
+    "Sources/AdaScriptCompilerCore/AdaScriptNativeSourceBuilder.swift": "a1e8c3ae1408ef6d8b3cffe4440c49de45ce3b8cddf712365c24dedb6cd378f8",
     "Sources/AdaScriptCompilerCore/AdaScriptNetworkLowerer.swift": "e1211986b7ccb35059d82414e3da7afb13fac88ce4666f4141f7ed77deb31c62",
     "Sources/AdaScriptCompilerCore/AdaScriptNonSendableTypes.swift": "6f7efd24306faddd13e0210d26f28209fcef8f2e404f96fe0b32f76e9ffa4afb",
     "Sources/AdaScriptCompilerCore/AdaScriptOutline.swift": "65a94e1b86adb6ded64a579aaaace8427e22dd9e037e86888f326c89b967d239",
+    "Sources/AdaScriptCompilerCore/AdaScriptProjectSettings.swift": "03eca3eda93fcb19a3c1dd77ed33e65f99b88b6841e8781d21dd8c3d1d73207a",
     "Sources/AdaScriptCompilerCore/AdaScriptQueryLowerer.swift": "8194acf2e2b833fd0b678a526b59053184b317a0a60fc0fc558d6db21d63f52b",
-    "Sources/AdaScriptCompilerCore/AdaScriptReferenceIndex.swift": "ba5b340ee4b655277054c5d907e610102651fc85b4af0538c65aac05d03c9ab2",
+    "Sources/AdaScriptCompilerCore/AdaScriptReferenceIndex.swift": "9d3f2a49a5e8b134f5ad835d1b3d521afa86336b984344ec8dcaa1db7f42d2b1",
     "Sources/AdaScriptCompilerCore/AdaScriptSceneSchemaResolver.swift": "c5379fc9d0f4956c9cf0205b0044933dd284a24ac135fda75cbb0b79a836eff5",
-    "Sources/AdaScriptCompilerCore/AdaScriptSchema.swift": "5a568043fb0074420f1cf57c81ca3148ab4909f208e1510faa3dd5ec15b0ac70",
-    "Sources/AdaScriptCompilerCore/AdaScriptSchemaModels.swift": "d3c73e2157f5de9cf5e147b4b63027ef8801973b9247f77afd0f3ad2f3ffa94e",
-    "Sources/AdaScriptCompilerCore/AdaScriptSchemaParser.swift": "9239eecf1cfda54a154e0f27105446bd1d804139b72afa3116703457eaf85e48",
+    "Sources/AdaScriptCompilerCore/AdaScriptSchema.swift": "efede4c82fc8f149670f29f41df51f56650b880c4cb781cdddd2f88988572876",
+    "Sources/AdaScriptCompilerCore/AdaScriptSchemaModels.swift": "e72c57e3a0642734c33f1e9c447e6ec77de71e9eb0bf5f7c508f2a0dd189a7f8",
+    "Sources/AdaScriptCompilerCore/AdaScriptSchemaParser.swift": "b46d530f3781d7993287679663a12f7fca723596a373dfd78d9bc4ce6646e21e",
     "Sources/AdaScriptCompilerCore/AdaScriptSpriteLayoutLibrary.swift": "e6ea9f82182ef3565066808013f5295e4c3bcbe35acdf473d981338eab3f5a39",
-    "Sources/AdaScriptCompilerCore/AdaScriptSwiftProtocol.swift": "1041815e61b51c0b219a95b8cd6312631f4a73ab69bb32e902a4ea8619027d52",
-    "Sources/AdaScriptCompilerCore/AdaScriptSyntaxParser.swift": "43c6cbcf8e79f2d3ecc7f040b15ad5633d29c9a48396266f6207e7dc272e1771",
+    "Sources/AdaScriptCompilerCore/AdaScriptSwiftProtocol.swift": "b2fba1f13968372300b2f48818b40d0a37a9144dfc5c4c4266b899b6b505f1f0",
+    "Sources/AdaScriptCompilerCore/AdaScriptSyntaxParser.swift": "b8f5cb554feb5c3af83cbd03eeefa6bc16971a37e1e1ec9479a7d22f0d0b5078",
+    "Sources/AdaScriptCompilerCore/AdaScriptSystemCatalog.swift": "b1f85c092bb8a6318b6c09d11e35920c7ca50942af602b7842f03e66267ce221",
     "Sources/AdaScriptCompilerCore/AdaScriptTestLowerer.swift": "78ee04a174729da413ca8df2bd1874e49a0d84d4a47e35e7779ccda3aef5a4e1",
     "Sources/AdaScriptCompilerCore/AdaScriptTestSupport.swift": "0f62672be8358ece3370a9ea4e2d30d99942e84ba31b6deb9d43824190876537",
     "Sources/AdaScriptCompilerCore/AdaScriptToolSchemaParser.swift": "e853521949796c310e06fbb5824ad989a395add7c08681ee5f47a59a741ac31f",
     "Sources/AdaScriptCompilerCore/AdaScriptTypeAnnotationLowerer.swift": "ea2b30fda0dd1def785677a1112f9c49d726d1c9cffc5cf7062bf1b03c484d73",
-    "Sources/AdaScriptCompilerCore/AdaScriptUIActionDeclarations.swift": "608cfda3d9ec06b61efbabc8375e8786e5468163a80ada525890eef4e879624e",
+    "Sources/AdaScriptCompilerCore/AdaScriptUIActionDeclarations.swift": "cc47adac7c28feccde787583f5277e64b9a902a9e91e22b24060a19785cbe24e",
     "Sources/AdaScriptCompilerCore/AdaScriptViewBuilderLowerer.swift": "93b27589d2bd66fe5330e535780b882c581134b76b141110e88de63a80c5eb66",
-    "Sources/AdaScriptCompilerCore/AdaScriptViewProgram.swift": "a28973d113f5a39c4715c523573ab4c4782d7e582d029fec4b2e7e066eaeaab5",
+    "Sources/AdaScriptCompilerCore/AdaScriptViewProgram.swift": "d94a4b0c5a9dc2fb40248bfd2d6c9af09e870ce8926939a17a29412e1273d310",
     "Sources/AdaScriptCompilerCore/AdaScriptViewProgramParser.swift": "8f5fcc137f19318da80d2b22b21a3b0dbc5debcee1e641f1e535ffa28947593f",
     "Sources/AdaScriptCompilerCore/AdaScriptWorldUseParser.swift": "d88c3a439ca9db92028e90003b476a9c153b9148ae0fe63e563fc44c18885801",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerAsset.swift": "28c68d6f1df2f9647108b2a78aeb9a258420b57d6a6333ce456d249f9d2a4e92",
-    "Sources/AdaScriptCompilerCore/AdaWebPlayerBundle.swift": "9a69d886abbfa2e486218a1b606fe313f18ad7c5ed3a7361c936d9dec06c24c0",
+    "Sources/AdaScriptCompilerCore/AdaWebPlayerBundle.swift": "66cf65e98aef3ec01070190df686a4b48ee487221767bcb777a13d02bed14b0f",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerMesh2D.swift": "c857e9dd1b4b2a7201c7c696d6943c1aa99d0a4318618161cc72a1011f2d8591",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerModelAnimationPlayback.swift": "935c909d54762408d2f0c1e72e885172c211eaffb7075fbe71ff5e7bb54512d0",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerPhysicsBody3D.swift": "696edce9e4b20904a276ef1c6a7d76cd821b368cd9650481f67b980d6e8e3cc3",
-    "Sources/AdaScriptCompilerCore/AdaWebPlayerProject.swift": "c2f4dd96805b423e994bddcc1b97dcaa1f3cf94d76459f00edee4873b3ce0c77",
+    "Sources/AdaScriptCompilerCore/AdaWebPlayerProject.swift": "fd373d1922a9a39b4a0383532e8657f2f5cc67f7fc9c75736e60db22fc8c4145",
     "Sources/AdaScriptCompilerCore/AdaWebPlayerSpotLight.swift": "b92370cdda74b574d1b0b1ea2253d95185bbfa555fef4537ac6d6c42308fd2c7",
     "Sources/AdaScripting/AdaScriptAnimationToolBridge.swift": "b4816038ab8653cdc9e4b03929391223e0abcfbd4642b4e76c25e2d01785a633",
     "Sources/AdaScripting/AdaScriptAssetsBridge.swift": "cb6ee000b432f858535425e8c5b386ead0d3c1ccfd9491d5fc804ecab7fbd03b",
     "Sources/AdaScripting/AdaScriptAsyncBridge.swift": "ce4830ec04f5d0444323523aaec2738827f8fdc4fd6c38ced56214aff82b9121",
-    "Sources/AdaScripting/AdaScriptCommandRuntime.swift": "d2ff53327581cf4af33da7365d64370e3489c36f916ac1641ac6a68fe5778820",
-    "Sources/AdaScripting/AdaScriptCommunityPolicy.swift": "b2e8bc1286e6fc542c472aa2bb24bb11db7242400e90686438e7f23711708a26",
+    "Sources/AdaScripting/AdaScriptCommandRuntime.swift": "928ef38ac179425b5ad49d65a2fc5c551514cb726cad1bcba7e708fbe55c24b0",
+    "Sources/AdaScripting/AdaScriptCommunityPolicy.swift": "1282ac9f19901c6c70cadd14cc20884a97fc5d37fa765e9b229808e279003287",
     "Sources/AdaScripting/AdaScriptComponentRuntime.swift": "305d8c35052940f5e259e497db0ce1deb8721a5cbbc0f8a4809b5dbb459e1197",
     "Sources/AdaScripting/AdaScriptDecals.swift": "9df04407e031e5a0343daa10e73a76ad3ab04a72612cf7c0b49a6223f4cf6a2e",
     "Sources/AdaScripting/AdaScriptGeneratorDelegate.swift": "20580a2767e3ec8470e2d9f51bd11c29f0e1d53694897ad45f7bb9126bbfac52",
-    "Sources/AdaScripting/AdaScriptGeneratorRunner.swift": "3e901c58cdad72f42be455a22a44ffe9cd1c6e789e31b1a3a4d9c70f28ff8951",
+    "Sources/AdaScripting/AdaScriptGeneratorRunner.swift": "620a387e6670ed9d497ea2bb39f647d562efa2390c0bfe7358b04cc239184414",
     "Sources/AdaScripting/AdaScriptIdentifiers.swift": "93aa1ec64b30490cd2f7781339236522c0ace8bff10a7eeb61fbe7d2b66dbc27",
     "Sources/AdaScripting/AdaScriptInputBridge.swift": "6eb97637e447c1c57838a93ab25e5eb877d3280842eff5f4ad99ce1fc7b36df9",
-    "Sources/AdaScripting/AdaScriptModelGenerator.swift": "23d7f0288ed0db4ee084b320d4089c2a58663df53655c66d6b8b776d4987de7a",
+    "Sources/AdaScripting/AdaScriptModelGenerator.swift": "8651b4ee6e732f1171199fc9e28994cdb38b4436ae85fdc1c632e612fcc1a863",
     "Sources/AdaScripting/AdaScriptModelRigBuilder.swift": "d4b2e62af230f49a1118baa13cb6830e51ca3feea58f4507c20f99caaa1328da",
     "Sources/AdaScripting/AdaScriptNativeAdapters.swift": "1757172ea7f05c7a2c6ec9125d041881e72d1b9fb22350e63ee35531cf6e9685",
-    "Sources/AdaScripting/AdaScriptNativeAsync.swift": "4de9771d98154ab7fcda853b5722dba3454b98bf29375907a15120e24726242f",
-    "Sources/AdaScripting/AdaScriptNativeHost.swift": "a0a238fa14d21e0bfd4a712ff89c4362823a4fc48787a484f30521bf5fe5518c",
+    "Sources/AdaScripting/AdaScriptNativeAsync.swift": "fc43f1317991c0d4ac814e136ec3349afbd7e12787ff00f9013395789d25ca8b",
+    "Sources/AdaScripting/AdaScriptNativeConditions.swift": "a092936855b12b4af8ca31af3cebe7d9c7384a7e56ecf45f3c41f7d817d4bb04",
+    "Sources/AdaScripting/AdaScriptNativeExtensions.swift": "58c8b6adb8cc859e79225cef41649336bcd3fc3df004738018313510f2d44375",
+    "Sources/AdaScripting/AdaScriptNativeHost.swift": "dde865609df472378aeeface916a1f7d9daca622b4365d1c7f113c55d6396321",
     "Sources/AdaScripting/AdaScriptNativeMetadata.swift": "b3b64557114cfa647a5e38e553dc5691c730fbfa786334238bd259cc4cf4260d",
-    "Sources/AdaScripting/AdaScriptNativePlugin.swift": "128a00b70259e32ee90920cfb43944756b5adbc9e2ad2b3e7f01a43ee6d6d272",
+    "Sources/AdaScripting/AdaScriptNativePlugin.swift": "dac9ae57e30a0df1e2654147f7bcbc86a756bb32ab7a0b2866a703958b91164a",
     "Sources/AdaScripting/AdaScriptNativeScene.swift": "457f68e82e722cc27efc51e8a7e1ad3a7573294c58f97816599cd080792535f3",
-    "Sources/AdaScripting/AdaScriptNativeScriptable.swift": "9ce51abead346bd765113fac3cdaade310a8d997122887182db521ce7a84b63e",
+    "Sources/AdaScripting/AdaScriptNativeScriptable.swift": "1af9e687a2229f1821016aa1424959851149c85e7a33bb87e5e45e373981fec6",
     "Sources/AdaScripting/AdaScriptNativeShaderGraph.swift": "c8b20622464c7f6c3dea1e82c193aeb2ffb5bca24265d523fe47c46556760221",
     "Sources/AdaScripting/AdaScriptNetworkBridge.swift": "72afb7ed26b28b519cb5ae2bede79d9097c385f74f7dd4ca80b88da030598d8c",
-    "Sources/AdaScripting/AdaScriptPreviewActions.swift": "89bf6ea234bb0dcd6c8162d1c8cdc818de9c645ff812ee20f17b553ba1aff9d2",
-    "Sources/AdaScripting/AdaScriptPreviewSnapshot.swift": "9a9a104e2896188c01046fa018518aeb2c0a0496581cd1740f2644ce3547c067",
+    "Sources/AdaScripting/AdaScriptPreviewActions.swift": "e3e6338e2e3e9b3e40b75672a0d549db2f20f2dc75e1a748963221d52614b394",
+    "Sources/AdaScripting/AdaScriptPreviewSnapshot.swift": "7ca420cbb4fca7b35f8ccf3f3709f59831b414e1d6d4cf0767977db19804f872",
+    "Sources/AdaScripting/AdaScriptQuerySlots.swift": "636e920fddbce3e52a75f1aa5aa74e88bf5ed0468a839efe97ab8fc990640db5",
     "Sources/AdaScripting/AdaScriptRuntimeCoordinator.swift": "99ce3199475471155dbd53cabe55e42ca446ac5a5651ceddb4fd934123002b25",
+    "Sources/AdaScripting/AdaScriptRuntimeEnvironment.swift": "cffdd918fc56e9d57c565c27305ab362b32c74b01f91b1c4d39664dd1c65a93a",
     "Sources/AdaScripting/AdaScriptSaveWriter.swift": "6a89d7c013e337793e96c9816c4e343160cda109b7f5a024bffaac84b62f7523",
     "Sources/AdaScripting/AdaScriptSceneComponentDecoder.swift": "e62cc86fb81a795fdede54496e2eed013bb85760834f6360bd3cb33873ec57c9",
     "Sources/AdaScripting/AdaScriptSceneSchema.swift": "2a06132b502651b51c8daf6667d358f6c29bb1adf552e400de62e7ac035f68f6",
     "Sources/AdaScripting/AdaScriptShaderGraph.swift": "465e881c25cd38ff91568192693620b91d85bbc99fa3831e062f761dffcd1fd7",
-    "Sources/AdaScripting/AdaScriptShaderGraphBridge.swift": "f937e62de3d43735e0fe5bbd75104385e7967e6424dcc78df0d3784efbc4e56d",
-    "Sources/AdaScripting/AdaScriptSoundGenerator.swift": "9427efbc7d8822a0654024e5a7864fb4083d904cef9d1c68f0cd398ad91fb6e3",
-    "Sources/AdaScripting/AdaScriptSpriteGenerator.swift": "85e518eb8f15818252a0acde08aa0cb1be68aee9be3f1b8156b12fd01ac68d54",
+    "Sources/AdaScripting/AdaScriptShaderGraphBridge.swift": "f2dc8cc0ab31a60ca78b608125fca12d8452dc15fb8afd3db0d896cb14477fd3",
+    "Sources/AdaScripting/AdaScriptSoundGenerator.swift": "aa8769d20f139def59eed03b50f599e3e6b213a994c41358a38967bd7b42c0c5",
+    "Sources/AdaScripting/AdaScriptSpriteGenerator.swift": "d2cc56e470f38c28eada18a53994f5e050392d4e5b8201f6727820dc1b909e2e",
     "Sources/AdaScripting/AdaScriptSpritePalettes.swift": "15d936bf856cc14e435ef17e989c86d23db349686ed88e02245191c575a6ac93",
-    "Sources/AdaScripting/AdaScriptStandardLibrary.swift": "8bbf2acfb7b3daa95ba031711e9da22d16b5896069a5eb5d66601464e5e52523",
+    "Sources/AdaScripting/AdaScriptStandardLibrary.swift": "9b48831f3d050028a3ab51568bc9c958bd97103aeb7d6cb8b8806497f2e9f363",
     "Sources/AdaScripting/AdaScriptSuspensionPolicy.swift": "f6d67f12588b2a4577b8a9cb54aa6fea871604bed78a247053b6b61f0d6534bd",
     "Sources/AdaScripting/AdaScriptSwiftInterfaces.swift": "c7183ae0d994e618f0546b4796877715aa123462ca23e6e640fa131b827b1b7a",
+    "Sources/AdaScripting/AdaScriptSystemBridge.swift": "efae236b580d4167f0f1fb4fd55731dacb1eecaed798929eb7536f835bef46eb",
+    "Sources/AdaScripting/AdaScriptSystemData.swift": "503e7bf43dd83ad94a4c8e44e7f88ffd8b97abe0ab4813f486b1d226ee8202d2",
     "Sources/AdaScripting/AdaScriptSystemDependencyValidator.swift": "7b6699e128160bca50a4d188d510364a4ae3861c8bac40be1b57d2b5bf0b7f3e",
+    "Sources/AdaScripting/AdaScriptSystemJSON.swift": "5c7cd651089d8e4a1eda97a4ca74d6345250d55fd512d698045e5cfae43e034d",
+    "Sources/AdaScripting/AdaScriptSystemValues.swift": "59a16a17f9fde29c78ffeab1a9bf7beb3679385758901750d09182b4ec0dfd88",
     "Sources/AdaScripting/AdaScriptTaskRuntime.swift": "6da778aad05b38d6123a0da1345cf902caac3f52beae3237bf1cb055aaa11f42",
-    "Sources/AdaScripting/AdaScriptTestProject.swift": "fd9a29c5e590fcaa7787a7fba45a79c6eea002f5db64d8222ac5ad83c06c5516",
+    "Sources/AdaScripting/AdaScriptTestProject.swift": "3b93a24c50535ec956dd190107afe58a70c0dac73523358b21ffd91ba068a3fa",
     "Sources/AdaScripting/AdaScriptTestRunner.swift": "a31ec18ed2bb88a264a1d6b4ca5c775159cdfcd66b2b06fd593b51700c46134f",
     "Sources/AdaScripting/AdaScriptTestWorld.swift": "4b9cfb7cdf0c09f5efa7e5286885228e8ff8a2a542a0f10a2905b14b1de187f2",
     "Sources/AdaScripting/AdaScriptTileOrientationCommand.swift": "76a23e66bed5db3a85435103020b940b184dbd1f0ff00838f874be4e6408d330",
-    "Sources/AdaScripting/AdaScriptToolRuntime.swift": "5dd733f885349d44647272b019749b05ac4e5eeb2c4e0255f8088c1702da1ec4",
+    "Sources/AdaScripting/AdaScriptToolRuntime.swift": "c61eff9fbd157d46e548c329d1520baeaaf1084672524fbacb8d2de665efe47e",
     "Sources/AdaScripting/AdaScriptUIExport.swift": "3812cbaf85f1d0855de5edd53badac87659849f9e90ef0f0f10a91ea4e619e74",
-    "Sources/AdaScripting/AdaScriptUISource.swift": "34f6e71b120b8e775ac56bc777f55d3659c2b611650a42b826c5d93560fb2287",
-    "Sources/AdaScripting/AdaScriptUIValueBridge.swift": "2507ec52cd7be1851dc41f15d51d9a10a10acca273c56cd699f09ae9572ddf97",
-    "Sources/AdaScripting/AdaScriptView.swift": "b1abfeb2c26eade91703638fdd4365a38bceabc2d518aff405af1b289b6fef14",
+    "Sources/AdaScripting/AdaScriptUISource.swift": "d060abd87a41f184901d5fc85aef22a4122cd35d5e2179a0cf5e0341e06bb28e",
+    "Sources/AdaScripting/AdaScriptUIValueBridge.swift": "9edbed936ef7de0029b67a3eb6bd490452295316e08d14ee51c57ba9d02bfd50",
+    "Sources/AdaScripting/AdaScriptView.swift": "b635a07347427da0b271c2561b1643898ec25a0a36536a1161bea3b84b2d8e2b",
     "Sources/AdaScripting/AdaScriptViewBridge.swift": "e5de7b728874824dbc25b4610c52d1cb65b0b351613d48cebb507c261e9c78c2",
-    "Sources/AdaScripting/AdaScriptVoxelGenerator.swift": "e0db1ef7266680a4bf08522d971de076dc99843eaf665ccbc5da9009b3c562a3",
+    "Sources/AdaScripting/AdaScriptVoxelGenerator.swift": "805b06ecf6f9091b013b115f762748231f82ed65ffeb2d870d0db1d0d7900eb7",
     "Sources/AdaScripting/AnnotatedGravityComponentPayloads.swift": "17ad66537a15b5566236f42f7e8597e59981e824a7dd997ef8a1c894866b5c83",
     "Sources/AdaScripting/AnnotatedGravityEvents.swift": "a3194b55590bb86cd99add82f5af6f60a7828a04359c7f383a98ecb52c8b01f6",
-    "Sources/AdaScripting/AnnotatedGravityQueryView.swift": "a315e2c5c234baf28467d2c58fd9489c5e2f3d6d769f490fc76b2ac72b4be466",
-    "Sources/AdaScripting/AnnotatedGravityResourceView.swift": "5164b4eb385c5c36d02cd2c62673d93b89c9945d1d9ce36afc95f6c9afd25915",
-    "Sources/AdaScripting/AnnotatedGravityScriptPlugin.swift": "a4d2c4e01cc23b3c50119a6cd20387bad8a32b964e69cfd121f1b1b0f35e01fc",
-    "Sources/AdaScripting/AnnotatedGravityScriptSupport.swift": "41677cc24b96375315709928b64357b0b2bec00f62034713458023d4f1ff596d",
+    "Sources/AdaScripting/AnnotatedGravityQueryView.swift": "394deca5ca2704fce4812e8c7cb69eb6c1d713fea0cb647f26dc20611799d091",
+    "Sources/AdaScripting/AnnotatedGravityResourceView.swift": "ee185cde7485f2923ee379c0c9f4f69d06500813fed178c8f87fe2838e6aa73e",
+    "Sources/AdaScripting/AnnotatedGravityScriptPlugin.swift": "ff8a1799a1688347cfe97c1887d073475beeb3668a79a9d613bc69bb155e7797",
+    "Sources/AdaScripting/AnnotatedGravityScriptSupport.swift": "6b1d687b7fe76367c8de2c6f57766ae9d8dc0073ed9494bcfa5bb3ac82c1b99b",
     "Sources/AdaScripting/AnnotatedGravityWorldCapabilities.swift": "9df3f28dae305b82833f4e1078115bc45d00b25cc6f7cca29cb564a54cadfde9",
-    "Sources/AdaScripting/AnnotatedGravityWorldContext.swift": "7c5fb26c156654b48aac375da63769f05534fdea3d3cd8596395a6e2b0ca29df",
-    "Sources/AdaScripting/GravityAttachedDataView.swift": "e9d038220493068436dd962e71ae0cd74a1a7705bd17787c7aa58504f9067244",
-    "Sources/AdaScripting/GravityScriptModule.swift": "24505a7fd2b5500ec7df27e2997933ef5813d4c5962ddb19a18dd53a6e26690a",
-    "Sources/AdaScripting/GravityScriptableObject.swift": "957f97332ca651fe831a9782bbd6a2cd5e5cb4747948c402f320ec53a6a2e1a1",
+    "Sources/AdaScripting/AnnotatedGravityWorldContext.swift": "29e0974edc226dafad95286fd4a35a86d6bde87d04d95e181990f551cd92f100",
+    "Sources/AdaScripting/GravityAttachedDataView.swift": "0de92f0d53b7daa6aacb9b6a725adb8a614bf92e28163039a78b519df1e8f46a",
+    "Sources/AdaScripting/GravityScriptModule.swift": "efe2058424d068fe0d23b00c30c5ef9643564af53db0fa9dfdaf4690974e3f9c",
+    "Sources/AdaScripting/GravityScriptableObject.swift": "16617a6f021a4787ea5e8841993fa4018581d7366d1664755a1561114ce8f4c8",
     "Sources/AdaScripting/GravityScriptablePayload.swift": "127b14c5c1e5b54d42be979eab2cc884d4d711db1aea3f34286f270dc874ca2a",
     "Sources/AdaScripting/NativeViewActions.swift": "33643fd955f6725742984c6b9c53edf655ff85d2288940ceb88c0bdc12449068",
     "Sources/AdaScripting/NativeViewCollections.swift": "b5b7f6ab9c3ff5ccbdedc47469ca649f7c28ae76b54f5b77b6603d0c8c01a67a",
-    "Sources/AdaScripting/NativeViewExpressions.swift": "9670ec64056b374975582b13fb3404486fde7f0cba9efcd771e62192010f7f5d",
+    "Sources/AdaScripting/NativeViewExpressions.swift": "8bf18c73091a7e76b0562d09f21f4096d6437d773587875d46168c929b3a717c",
     "Sources/AdaScripting/NativeViewRegistry.swift": "7b7c3208f7bc018879c6d16ee25c622c87e2cfc1526d2a0c255d750db9adbda5",
-    "Sources/AdaScripting/NativeViewSession.swift": "cb0905a1b77903db4217d0211b011c516042fcca2e5265b2d78420d5b98bc5c7",
+    "Sources/AdaScripting/NativeViewSession.swift": "b3a66fa35cf3a4cd99f891d787ea0ff2c36f9a23e823edc24007065e393a04f6",
     "Sources/AdaScripting/NativeViewWorldSystem.swift": "ca689a74304cddd928cdd919fc7ac71221774a15864da46d288efa0631e5778f",
     "Sources/AdaScripting/SpatialViewDeclaration.swift": "bea14812fbbbbddb722ad7efae7d7389be7a0c657bad580f194459a5f4f05fab",
     "Sources/AdaSprite/Animation/AsepriteImport.swift": "25b03a05899412640e89bb265c261c4466ea30652cd8bb0bd4c5c5e252e564e4",
@@ -6373,14 +7172,14 @@
     "Sources/AdaSprite/Lighting2D/ExtractLighting2DSystem.swift": "a7221b3abe7066049763ac4fbf7f6f167860c3ffb15b3a96002b467a87ca126e",
     "Sources/AdaSprite/Lighting2D/ExtractedLighting2D.swift": "4a5249ebf00ab3d1ee800366c1e9c5a55acf78e32a54e99d7fc93f1372c42e45",
     "Sources/AdaSprite/Lighting2D/Light2DComponents.swift": "b56bdc140b5af4adacd622456e766fc60987218d65b6e32b3fc4bd8812ca8ed4",
-    "Sources/AdaSprite/Lighting2D/Light2DCompositeRenderNode.swift": "60dcec56e5cd609d6392aaea6ac0f767c0e199f04d831a413d68a1f4134b38b9",
+    "Sources/AdaSprite/Lighting2D/Light2DCompositeRenderNode.swift": "aa9cb55f141dd9d7c8fb30b55f4405ea08ca64a1d3495948abac520abdaa513e",
     "Sources/AdaSprite/Lighting2D/Light2DPipelines.swift": "bb3265da8f12800f9bb52096e42f6ec622ae4ecc187f37ea82451fee202702ee",
     "Sources/AdaSprite/Lighting2D/Light2DPlugin.swift": "a96ce35f4c7badcf2fad0fd9c23225da7d5623e14e80765e3d7d1298bb0a6200",
     "Sources/AdaSprite/Lighting2D/Lighting2DShadowMath.swift": "36ff7a79730165e42af104c1b3501154e859bf1a4e36039dfda83eaf378be688",
     "Sources/AdaSprite/Lighting2D/PrepareLighting2DTexturesSystem.swift": "cbaf4a839684262fc58ba44bcf43e80eec95fe6dfcf7c36fc72717dc1a1547b2",
     "Sources/AdaSprite/Mesh2d/Mesh2DComponent.swift": "7fe21f0bed858d51739e3869348086b17ff20cb92da1feea8e75cff9f6b40ec9",
-    "Sources/AdaSprite/Mesh2d/Mesh2DDrawPass.swift": "42db6bbbdbbce3b185d7334b624590e7d9ed2c965d8abe2b0cb8f3469daeaf74",
-    "Sources/AdaSprite/Mesh2d/Mesh2DSystem.swift": "d7ffcade90220e5853a99a8cefdeeac48273a0670d4baec0bb5057e5b6f33ce0",
+    "Sources/AdaSprite/Mesh2d/Mesh2DDrawPass.swift": "f1e936978b419cbeda5dc56abcd57b6877f6192f2591b07ad80024cfba05bbf8",
+    "Sources/AdaSprite/Mesh2d/Mesh2DSystem.swift": "e136066a17622db2cf3aae214631ca3a83039671e71b8d915a37b0dec772259c",
     "Sources/AdaSprite/Particles/ParticleEffect.swift": "5bb3c890d4368ac44f60dc06ac456b090fc153f5d7b8c104ac56090c3ad59f3f",
     "Sources/AdaSprite/Particles/ParticleEffectDescriptor.swift": "1458ee2bc22800ed90262fe22ce755d3baa3247f6b7189c3ccee10308d99ebef",
     "Sources/AdaSprite/Particles/ParticleEmitter.swift": "ed40db7d7fcc84cd0649fae1159ffd5928417b3e4076fdf5fed77558611ae5f2",
@@ -6388,7 +7187,7 @@
     "Sources/AdaSprite/Particles/ParticleSystems.swift": "a924040b17f0a720a8dd1e08c32d5ac90a33c68092bf890aeb696171bf1db7f1",
     "Sources/AdaSprite/ResourceBundle.swift": "ca0819883f8b673b8efbf514663cfd8c7562515dd2f6e3bdeda15516390e7bed",
     "Sources/AdaSprite/SpriteComponent.swift": "a77f3765e154daae30c8a45f6c27f5a95271cb735271c686f57900a54a1e1ee4",
-    "Sources/AdaSprite/SpriteDrawPass.swift": "788862a7dd546e75e2070bae459aa42bcdf7dfa8940ec38eacd9347208082b00",
+    "Sources/AdaSprite/SpriteDrawPass.swift": "f731a7cd5b1aef954af78d0d56da040ea48b5ce500548fa991221d775389a7cc",
     "Sources/AdaSprite/SpriteGeometry.swift": "25d9b7eddaa01a1892062d4a174406b3fce3f9accc0eb04d970c6025f948af14",
     "Sources/AdaSprite/SpriteGraphPipeline.swift": "379a46fb6aad805469b45786a29af2d040bdd1cc01ef45953572981af112f889",
     "Sources/AdaSprite/SpriteInstancedRenderPipeline.swift": "0f6796c58f34922951db6860081942c7fd760e02313ba87ba5d1c892c9e6d6f5",
@@ -6400,10 +7199,11 @@
     "Sources/AdaSprite/SpritePlugin.swift": "ffe80f00e39929d19652489fbe91cd01d990b09d0a9dac8293f9bedf8b0a7480",
     "Sources/AdaSprite/SpritePointerEvents.swift": "105d2fa0503291a025517a06770106c48af0073299c978d5450abebcd9bac115",
     "Sources/AdaSprite/SpriteRenderPipeline.swift": "bb99bb564d340e0280883b3dac38db789d2b228f80ce920846571d7ed4850582",
-    "Sources/AdaSprite/SpriteRenderSystem.swift": "508a39cc0bc651bf52bb73f519be056e82d339b1ab350ab70ad9069d34493e40",
+    "Sources/AdaSprite/SpriteRenderSystem.swift": "60bca7ada4156f638745a4030cdb80aa9af14e593f987d2f8e8bae62d080b9ca",
     "Sources/AdaSprite/SpriteRuns.swift": "80c63235c561aa5d8ed8d5d7762a5949527903da64dbceafa739962042603c5d",
     "Sources/AdaSprite/Text2DRenderSystem.swift": "98886fb78f7b7b96969ccd1337c8ff0bffffbd23d08f30429677ff1ee340947e",
     "Sources/AdaSprite/Text2DSystem.swift": "21ed42c04475a56226364630b0982910378c2c8e7e0802daa09c885a9ef8c14a",
+    "Sources/AdaSprite/WebSpriteRuns.swift": "7528dae74bdcec2b7872f6d00f971b25231f6a3e50760c3c851dce8d741fe645",
     "Sources/AdaTilemap/LdtkTileMap.swift": "12571a572778d19588917890a0c199af432f9780c467437c6e7cdfda8b43b46f",
     "Sources/AdaTilemap/ResourceBundle.swift": "64b851ad8308165dcab44e461766ec151049fe41885d521c4623feed5aaeed7b",
     "Sources/AdaTilemap/TextureAtlasTileSource.swift": "95badf8b0d0c6ab5ca36e558ae7f6317788f290c242050853a8ebe892d3c381a",
@@ -6424,7 +7224,7 @@
     "Sources/AdaTilemap/TileSourceImageDescriptor.swift": "92c9dc0c984274ef579d9169e284ca91eec4b77495d11385e3e1dc1752042611",
     "Sources/AdaTransform/Transform.swift": "92576a647f27cc355f84eb51b7cf3ddbf39b6c338a615a93ef8a76ce4212cba3",
     "Sources/AdaTransform/TransformPlugin.swift": "bb108f818da63560d0950c884cfbdcb4dbf8911a4bffd60526b67c48a2f08292",
-    "Sources/AdaTransform/TransformSystem.swift": "74f8cbe01e04383ba84c557ae1cf381881f03aba815e4ac0d0c9202a158de848",
+    "Sources/AdaTransform/TransformSystem.swift": "14673a76eb28566455c6e25863edc83be432faaeba7174ba43bdbc5e933af161",
     "Sources/Math/Angle.swift": "01fb7762ecf6973e77485a25f0a6fccbd63d16b5571dda0334a5135fd431eb41",
     "Sources/Math/Geometry/ScalarBooleanOperation.swift": "d6aeddd92e3d2926b41a517c54c82bc41ee99e4afa3cd59a4318c2d23e27e788",
     "Sources/Math/Geometry/ScalarFieldGrid.swift": "54ad6a36a3c2611945acd3334493c33d98edfe60aedc146476beda50992384c0",
@@ -6454,12 +7254,12 @@
     "Sources/Math/Size.swift": "cdebd7abe0ac99a0f90307ab2a6e4c117b173b6b23f5e2963bb1807a5ffbfb15",
     "Sources/Math/SizeInt.swift": "993f7829bc5fee35b48b37ba5be2bd53749df8d2b4da2eb1c42832e72364ef02",
     "Sources/Math/Transform2D.swift": "cec34df23a509c539960fbce3bfe8b34d827bda0a21ea5bfdf1b88adbc795d1d",
-    "Sources/Math/Transform3D.swift": "188e26ae49aeb7590b412af2fafae3cff5411a2b95328a106513e7f2a19caf63",
+    "Sources/Math/Transform3D.swift": "7deece3bb5c2dbb2edfd35711052ab20516a21186dee09ff23bafcb5623b7b5f",
     "Sources/Math/Vectors/Vector2.swift": "07c003fec1a38a3365b7549127d69e486c5ac77af283cecb154d69ec44e0e519",
-    "Sources/Math/Vectors/Vector3.swift": "405617b1195dfffcb87905853424f7b5ea7afbd36599d79f20ee82525afce6b5",
+    "Sources/Math/Vectors/Vector3.swift": "a1a61c079cf50060746e06d8f4751f9cef3501f98dd1b0a7f8285ac6e988479e",
     "Sources/Math/Vectors/Vector4.swift": "43aacd169d3b34456df92f77a11de2ecd0b810b275ff8c219d06edc86a6a3bf7",
     "Tools/AdaWebPlayer/AdaWebPlayer.swift": "df8767c58c448723c6a3b1220b7047cf6bbdac068d69b1a7703cad68ae537bf7",
-    "Tools/AdaWebPlayer/PlayerAgentBridge.swift": "2f9ecbf5eaba58c1db69b21a67a75c8177e6cc257b94dbaf9833eab79384386c",
+    "Tools/AdaWebPlayer/PlayerAgentBridge.swift": "48dde919bdb7729ce1ea3c2b861da4ab802d79ea409199fd74ce91d931d7be64",
     "Tools/AdaWebPlayer/PlayerGameInput.swift": "6c8fce6180f5969360082ec1fab1033db0b3a43fb803db0c7287c425e08eab1e",
     "Tools/AdaWebPlayer/PlayerScene.swift": "cc9dccde7795abd51cfedc2f29cd8a7c787c0f04f97e7b30e923bc09c7b5622d",
     "Tools/AdaWebPlayer/PlayerSceneComponents.swift": "0502dd38abf10dd68dd55bedaf275b3c3dcf9c8f58988c727c6a26c51d090a5f",

@@ -11,7 +11,7 @@ struct EditorSceneHierarchySidebar: View {
     let document: EditorSceneDocument?
     let presentation: EditorSceneHierarchyPresentation
     let showsHeader: Bool
-    let showsGroupShortcut: Bool
+    let groupShortcutMinimumWidth: Float
     let touchSelection: Bool
     let onSelectEntity: (String) -> Void
     let onToggleEntityExpanded: (String) -> Void
@@ -109,7 +109,7 @@ struct EditorSceneHierarchySidebar: View {
         document: EditorSceneDocument?,
         presentation: EditorSceneHierarchyPresentation = .workspacePanel,
         showsHeader: Bool = true,
-        showsGroupShortcut: Bool = true,
+        groupShortcutMinimumWidth: Float = 0,
         touchSelection: Bool = false,
         onSelectEntity: @escaping (String) -> Void,
         onToggleEntityExpanded: @escaping (String) -> Void,
@@ -131,7 +131,7 @@ struct EditorSceneHierarchySidebar: View {
         self.document = document
         self.presentation = presentation
         self.showsHeader = showsHeader
-        self.showsGroupShortcut = showsGroupShortcut
+        self.groupShortcutMinimumWidth = groupShortcutMinimumWidth
         self.touchSelection = touchSelection
         self.onSelectEntity = onSelectEntity
         self.onToggleEntityExpanded = onToggleEntityExpanded
@@ -259,21 +259,23 @@ struct EditorSceneHierarchySidebar: View {
         }
 
         if let document, let sceneModel = document.sceneModel {
-            GeometryReader { geometry in
-                // Runs during layout, after this sidebar's state is bound. A body-time write could reach
-                // an unbound state copy, leaving reused rows with old inputs. Rebuilding the keys on each
-                // layout pass is cheap: only rows whose key changed are rebuilt.
-                let items = EditorSceneHierarchyModel.visibleItems(
-                    for: sceneModel, query: searchText, componentType: componentType, includesResources: false, localize: L10n.tr
-                )
-                let rows = rowKeys(for: items, document: document, sceneModel: sceneModel, width: geometry.size.width)
-                rowInputs.update(actions: actions, items: items, sceneModel: sceneModel, geometry: geometry)
+            // Only search matches wrap at a width threshold. With no matches
+            // or popover the tree simply fills its current layout bounds.
+            let hasFilter = isFiltering
+            let hasPopover = showsComponentPicker && !usesTouchSearch
+            GeometryReader(projecting: { size in
+                hasPopover ? size : Size(width: hasFilter ? size.width : 0, height: 0)
+            }) { size in
+                let items = rowInputs.visibleItems(for: sceneModel, query: searchText, componentType: componentType)
+                let rows = rowKeys(for: items, document: document, sceneModel: sceneModel, width: size.width)
+                rowInputs.update(actions: actions, items: items, sceneModel: sceneModel)
+                let height = rowHeight
                 return ZStack(anchor: .topLeading) {
-                    hierarchyBackground(sceneModel: sceneModel, size: geometry.size)
+                    hierarchyBackground(sceneModel: sceneModel)
 
                     ScrollViewReader { scroll in
                         rowInputs.update(scroll: scroll)
-                        return ScrollView(showsIndicators: true) {
+                        return ScrollView(showsIndicators: true, respectsSafeArea: !touchSelection) {
                             // A row key holds everything the row draws, so unchanged rows survive selection
                             // and other document updates instead of being rebuilt every time.
                             LazyVStack(
@@ -281,8 +283,8 @@ struct EditorSceneHierarchySidebar: View {
                                 id: \.item.id,
                                 alignment: .leading,
                                 spacing: 0,
-                                estimatedRowHeight: rowHeight,
-                                rowHeight: { _ in rowHeight }
+                                estimatedRowHeight: height,
+                                rowHeight: { _ in height }
                             ) { row in
                                 hierarchyRow(row)
                             }
@@ -308,17 +310,17 @@ struct EditorSceneHierarchySidebar: View {
                             let topRow = Int(offset / previousHeight)
                             if rows.indices.contains(topRow) { scroll.scrollTo(rows[topRow].item.id, anchor: .top) }
                         }
-                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                     }
                     .disabled(showsComponentPicker)
-                    if showsComponentPicker && !usesTouchSearch {
+                    if hasPopover {
                         Color.clear
-                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .frame(width: size.width, height: size.height)
                             .onTapGesture { closeComponentPicker() }
-                        componentPicker(for: sceneModel, availableHeight: geometry.size.height)
-                            .frame(width: min(295, max(0, geometry.size.width - 16)))
+                        componentPicker(for: sceneModel, availableHeight: size.height)
+                            .frame(width: min(295, max(0, size.width - 16)))
                             .padding(.trailing, 8)
-                            .frame(width: geometry.size.width, alignment: .topTrailing)
+                            .frame(width: size.width, alignment: .topTrailing)
                     }
                 }
             }
@@ -333,60 +335,72 @@ struct EditorSceneHierarchySidebar: View {
         case .workspacePanel:
             adaEditorPanelTitle("HIERARCHY", trailing: trailingTitle, theme: theme)
         case .embedded:
-            HStack(spacing: compactChrome ? 3 : 8) {
-                Text(L10n.text("Hierarchy"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(theme.editorColors.text)
-                    .lineLimit(compactChrome ? 2 : 1)
-                    .padding(.horizontal, compactChrome ? 0 : 8)
-                    .frame(height: compactChrome ? 26 : 30)
-                    .background(RoundedRectangleShape(cornerRadius: 6).fill(compactChrome ? .clear : theme.editorColors.blue.opacity(0.16)))
-                Spacer(minLength: 0)
-                if !compactChrome {
-                    Text(trailingTitle)
-                        .font(.system(size: 10))
-                        .foregroundColor(theme.editorColors.muted)
-                        .lineLimit(1)
+            if groupShortcutMinimumWidth > 0 {
+                let threshold = groupShortcutMinimumWidth
+                GeometryReader(projecting: { $0.width >= threshold }) { visible in
+                    embeddedHeader(showsGroupShortcut: visible)
                 }
-                if showsGroupShortcut, let onAddGroup {
-                    Button(action: { onAddGroup(nil) }) {
-                        Text("\u{E2CC}")
-                            .font(AdaEditorMaterialSymbolFont.font(size: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16))
-                            .foregroundColor(theme.editorColors.blue)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-                    .editorCommandHelp("Add Group")
-                    .accessibilityLabel(L10n.tr("Add Group"))
-                    .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddGroup")
-                }
-                Button(action: { onAddEntity(defaultParentID) }) {
-                    HStack(spacing: 0) {
-                        #if os(iOS)
-                            Text("\u{E145}")
-                                .font(AdaEditorMaterialSymbolFont.font(size: 18))
-                        #else
-                            Text("\u{E145}")
-                                .font(AdaEditorMaterialSymbolFont.font(size: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16))
-                        #endif
-                    }
-                    .foregroundColor(theme.editorColors.blue)
-                    .frame(width: 28, height: 28)
-                    .background(RoundedRectangleShape(cornerRadius: 6).fill(compactChrome ? .clear : theme.editorColors.blue.opacity(0.14)))
-                }
-                .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-                .editorCommandHelp("Add Entity")
-                .accessibilityLabel(L10n.tr("Add Entity"))
-                .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddEntity")
+                .frame(height: AdaEngineStyleLayoutSpec.workspaceHeaderHeight)
+            } else {
+                embeddedHeader(showsGroupShortcut: true)
             }
-            .frame(height: compactChrome ? AdaEngineStyleLayoutSpec.workspaceHeaderHeight : 32)
-            .padding(.horizontal, compactChrome ? 8 : 10)
-            .padding(.vertical, compactChrome ? 0 : 10)
-            .background(compactChrome ? theme.editorColors.surface : .clear)
             RectangleShape()
                 .fill(compactChrome ? theme.editorColors.border : theme.editorColors.border.opacity(0.45))
                 .frame(height: 1)
         }
+    }
+
+    private func embeddedHeader(showsGroupShortcut: Bool) -> some View {
+        HStack(spacing: compactChrome ? 3 : 8) {
+            Text(L10n.text("Hierarchy"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(theme.editorColors.text)
+                .lineLimit(compactChrome ? 2 : 1)
+                .padding(.horizontal, compactChrome ? 0 : 8)
+                .frame(height: compactChrome ? 26 : 30)
+                .background(RoundedRectangleShape(cornerRadius: 6).fill(compactChrome ? .clear : theme.editorColors.blue.opacity(0.16)))
+            Spacer(minLength: 0)
+            if !compactChrome {
+                Text(trailingTitle)
+                    .font(.system(size: 10))
+                    .foregroundColor(theme.editorColors.muted)
+                    .lineLimit(1)
+            }
+            if showsGroupShortcut, let onAddGroup {
+                Button(action: { onAddGroup(nil) }) {
+                    Text("\u{E2CC}")
+                        .font(AdaEditorMaterialSymbolFont.font(size: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16))
+                        .foregroundColor(theme.editorColors.blue)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                .editorCommandHelp("Add Group")
+                .accessibilityLabel(L10n.tr("Add Group"))
+                .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddGroup")
+            }
+            Button(action: { onAddEntity(defaultParentID) }) {
+                HStack(spacing: 0) {
+                    #if os(iOS)
+                        Text("\u{E145}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: 18))
+                    #else
+                        Text("\u{E145}")
+                            .font(AdaEditorMaterialSymbolFont.font(size: compactChrome ? AdaEngineStyleLayoutSpec.workspaceIconSize : 16))
+                    #endif
+                }
+                .foregroundColor(theme.editorColors.blue)
+                .frame(width: 28, height: 28)
+                .background(RoundedRectangleShape(cornerRadius: 6).fill(compactChrome ? .clear : theme.editorColors.blue.opacity(0.14)))
+            }
+            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+            .editorCommandHelp("Add Entity")
+            .accessibilityLabel(L10n.tr("Add Entity"))
+            .accessibilityIdentifier("AdaEditor.SceneHierarchy.AddEntity")
+        }
+        .frame(height: compactChrome ? AdaEngineStyleLayoutSpec.workspaceHeaderHeight : 32)
+        .padding(.horizontal, compactChrome ? 8 : 10)
+        .padding(.vertical, compactChrome ? 0 : 10)
+        .background(compactChrome ? theme.editorColors.surface : .clear)
     }
 
     private var panelBackground: some View {
@@ -439,21 +453,24 @@ struct EditorSceneHierarchySidebar: View {
         .accessibilityIdentifier("AdaEditor.SceneHierarchy.EmptyState")
     }
 
-    private func hierarchyBackground(sceneModel: EditorSceneModel, size: Size) -> some View {
-        Color.clear
-            .frame(width: size.width, height: size.height)
-            .contextMenu(workbenchStyle: usesDesktopTreeMetrics) {
-                if let onAddGroup {
-                    Button(L10n.text("Add Group")) { onAddGroup(nil) }
-                }
-                Button(L10n.text("Add")) {
-                    onAddEntity(sceneModel.rootEntityID)
-                }
-                Button(L10n.text("Paste")) {
-                    onPasteEntity(sceneModel.rootEntityID)
-                }
+    private func hierarchyBackground(sceneModel: EditorSceneModel) -> some View {
+        GeometryReader { geometry in
+            // Drag previews use the latest viewport independently of row reuse.
+            rowInputs.update(geometry: geometry)
+            return Color.clear.frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .contextMenu(workbenchStyle: usesDesktopTreeMetrics) {
+            if let onAddGroup {
+                Button(L10n.text("Add Group")) { onAddGroup(nil) }
             }
-            .accessibilityIdentifier("AdaEditor.SceneHierarchy.Background")
+            Button(L10n.text("Add")) {
+                onAddEntity(sceneModel.rootEntityID)
+            }
+            Button(L10n.text("Paste")) {
+                onPasteEntity(sceneModel.rootEntityID)
+            }
+        }
+        .accessibilityIdentifier("AdaEditor.SceneHierarchy.Background")
     }
 
     private func rowKeys(
@@ -471,16 +488,22 @@ struct EditorSceneHierarchySidebar: View {
             canOpenPrefab: onOpenPrefab != nil,
             canChangeColor: onSetEntityColor != nil && !document.isReadOnly
         )
+        // Read settings, search and state once, outside the per-entity loop.
+        let filtering = isFiltering
+        let height = rowHeight
+        let renaming = renamingEntityID
+        let dropTarget = dropTargetEntityID
+        let indent: Float = chrome.compact ? 13 : 16
         return items.map { item in
             EditorSceneHierarchyRowKey(
                 documentID: document.id,
                 item: item,
                 isRoot: item.id == rootID,
-                isRenaming: renamingEntityID == item.id,
-                isDropTarget: dropTargetEntityID == item.id,
-                isFiltering: isFiltering,
-                height: rowHeight,
-                stacksMatchLabel: width - Float(item.level) * (compactChrome ? 13 : 16) < 280,
+                isRenaming: renaming == item.id,
+                isDropTarget: dropTarget == item.id,
+                isFiltering: filtering,
+                height: height,
+                stacksMatchLabel: item.matchedComponentLabel != nil && width - Float(item.level) * indent < 280,
                 chrome: chrome
             )
         }
@@ -580,7 +603,7 @@ struct EditorSceneHierarchySidebar: View {
                 Text(disclosureIcon(for: item))
                     .font(AdaEditorMaterialSymbolFont.font(size: 13))
                     .foregroundColor(item.hasChildren ? theme.editorColors.muted : Color.clear)
-                    .frame(width: 16, height: rowHeight)
+                    .frame(width: usesTouchActionTargets ? 44 : 16, height: rowHeight)
             }
             .buttonStyle(DefaultButtonStyle())
             .disabled(row.isFiltering)
@@ -597,7 +620,8 @@ struct EditorSceneHierarchySidebar: View {
                         .font(.system(size: treeTextSize, weight: .bold))
                         .foregroundColor(theme.editorColors.text)
                         .padding(.horizontal, 6)
-                        .frame(minWidth: 60, maxWidth: .infinity, minHeight: 24, maxHeight: 24)
+                        .frame(minWidth: 60, maxWidth: .infinity)
+                        .frame(height: rowActionSize)
                         .background(RoundedRectangleShape(cornerRadius: 5).fill(theme.editorColors.surface))
                         .accessibilityIdentifier("AdaEditor.SceneHierarchy.RenameField.\(item.id)")
                     renameButton(symbol: "\u{E86C}", identifier: "Confirm", action: commitRename)
@@ -780,9 +804,10 @@ struct EditorSceneHierarchySidebar: View {
             Text(symbol)
                 .font(AdaEditorMaterialSymbolFont.font(size: 14))
                 .foregroundColor(theme.editorColors.text)
-                .frame(width: 22, height: 22)
+                .frame(width: usesTouchActionTargets ? 44 : 22, height: usesTouchActionTargets ? 44 : 22)
         }
         .buttonStyle(DefaultButtonStyle())
+        .accessibilityLabel(identifier == "Confirm" ? L10n.text("Confirm") : L10n.text("Cancel"))
         .accessibilityIdentifier("AdaEditor.SceneHierarchy.Rename.\(identifier)")
     }
 

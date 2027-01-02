@@ -12,6 +12,9 @@ ADR-0026.
 | `source` | `@res://` path to a WAV, MP3, FLAC or Ogg Vorbis file. |
 | `volume` | Linear gain, 0 to 1. |
 | `spatializationEnabled` | Apply distance attenuation and listener-relative stereo panning. Defaults to `true`. |
+| `bus` | Stable project mixer bus identifier. The default route is Master. |
+| `pitchScale` | Playback pitch and speed multiplier. The default is `1`. |
+| `pitchVariation` | Random deviation in percent, selected once per play. The default is `0`. |
 | `loops` | Repeat the sound until stopped. |
 | `autoplay` | Play once as soon as the sound has loaded. |
 | `play` | Request: start or restart the sound. The engine clears it. |
@@ -68,6 +71,16 @@ main scheduler order to update positional sounds and the mixer.
 
 For more examples, see <doc:AudioPlayback>.
 
+## Route sounds and expose volume settings
+
+Use the [Studio Audio Mixer](doc:StudioAudioMixer) to create the project mixer at
+`@res://Audio/ProjectMixer.adamix`. Put menu sounds on `ui`, footsteps on `sfx`,
+and background audio on `music`. Use stable identifiers from the project mixer
+when assigning `AudioSource.bus` or calling `AudioPlaybackController.setBus(_:)`.
+`AudioServer.setBusVolume(_:for:)` applies a linear player volume in `0...1` without
+changing the authored snapshot gain. `AudioServer.applyMixerSnapshot(_:duration:)`
+applies saved bus settings by identifier over a duration in seconds.
+
 ## Generated sounds
 
 Studio's agent can synthesize WAV files from an AdaScript program (`editor.audio.generate`) and measure any WAV
@@ -84,3 +97,73 @@ spec.voices = [blip]
 let wav = try WAVWriter().encode(SoundSynth.render(spec))
 let report = AudioAnalyzer.analyze(try WAVReader().decode(wav))   // peak, loudness, pitch, silence
 ```
+
+## Recognize audio from your host
+
+Import AdaEngine and provide a `SpeechRecognitionProvider`. Your host chooses the
+provider, requests permission if needed and owns capture. Opening a session never
+starts a microphone. The [Studio dictation extension](doc:StudioAgentInterface#Dictate-a-prompt-offline)
+belongs to the editor. Apps supply their own recognizer and permissions.
+
+This command-line example uses a deterministic provider and silent input to exercise
+the API without devices, network access or models. Replace the three closures with
+your recognizer's input, finalization and cancellation operations for real speech.
+
+```swift
+import AdaEngine
+import Foundation
+
+struct ExampleRecognizer: SpeechRecognitionProvider {
+    let languages = ["en"]
+    let isAvailable = true
+
+    func start(language: String) async throws -> SpeechRecognitionSession {
+        guard languages.contains(language) else {
+            throw SpeechRecognitionError.unsupportedLanguage
+        }
+        return SpeechRecognitionSession(
+            append: { _ in "Add a" },
+            finish: { "Add a bridge." },
+            cancel: {}
+        )
+    }
+}
+
+func recognize(_ provider: any SpeechRecognitionProvider,
+               audio: [AudioCaptureChunk]) async throws -> String {
+    guard provider.isAvailable else { throw SpeechRecognitionError.unavailable }
+    let session = try await provider.start(language: "en")
+    let reader = Task {
+        for await preview in session.previews {
+            // Replace the previous text in a temporary view.
+            _ = preview
+        }
+    }
+    do {
+        for chunk in audio { try await session.append(chunk) }
+        let text = try await session.finish()
+        await reader.value
+        return text
+    } catch {
+        await session.cancel()
+        reader.cancel()
+        throw error
+    }
+}
+
+let chunk = AudioCaptureChunk(format: .init(), frameCount: 480,
+                              data: Data(count: 480 * MemoryLayout<Float>.size))
+let result = try await recognize(ExampleRecognizer(), audio: [chunk])
+precondition(result == "Add a bridge.")
+```
+
+Check `languages` before selecting a language. Supply mono Float32 audio in a format
+your provider accepts. Await each append before the next one. A concurrent operation
+reports `busy`. Check the capture session's `droppedFrameCount` and cancel if frames
+were lost. Each preview replaces the entire previous preview. The stream can skip
+intermediate updates when a reader falls behind.
+
+Stop your source, drain its buffered chunks and call `finish()` once. The result can
+be empty for silence. To discard a take, call `await session.cancel()` instead.
+Cancellation is safe to repeat and suppresses a late result. Provider cancellation
+must unblock pending I/O, and successful finalization must free provider resources.

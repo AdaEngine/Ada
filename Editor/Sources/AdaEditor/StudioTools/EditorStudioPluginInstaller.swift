@@ -1,5 +1,7 @@
 import AdaScriptCompilerCore
+import AdaScripting
 import AdaStudioCore
+import AdaUIDescription
 #if canImport(CryptoKit)
 import CryptoKit
 #else
@@ -21,6 +23,11 @@ enum EditorStudioPluginInstaller {
         storeAsset: UUID? = nil,
         replacing: (String, () throws -> Void) throws -> Void = { _, publish in try publish() }
     ) throws -> String {
+        if let native = try EditorNativeExtensions.installStoreZIPIfPresent(
+            archive, in: project, requiresExisting: requiresExisting, expectedVersion: expectedVersion
+        ) {
+            return native
+        }
         let failure = EditorStudioPluginManifest.Failure.archive
         let archiveBytes = try EditorStudioPluginManifest.readFile(archive, limit: archiveLimit)
         let files: [StudioFile]
@@ -31,20 +38,31 @@ enum EditorStudioPluginInstaller {
                 maximumFileBytes: EditorStudioPluginManifest.fileLimit,
                 maximumFiles: 12,
                 regularFilesOnly: true,
-                permits: { $0 == EditorStudioPluginManifest.filename || EditorStudioPluginManifest.sourceLayout(of: $0) != nil }
+                permits: {
+                    $0 == EditorStudioPluginManifest.filename || EditorStudioPluginManifest.sourceLayout(of: $0) != nil
+                }
             )
         } catch { throw failure }
         guard let manifestFile = files.first(where: { $0.path == EditorStudioPluginManifest.filename }) else { throw failure }
         let manifest = try EditorStudioPluginManifest.decode(manifestFile.data)
         guard manifest.view == nil else { throw EditorStudioPluginManifest.Failure.platform }
         try manifest.validatePackagePaths(files.map(\.path))
-        let sources: [AdaScriptCompilerSource] = try files.filter { $0.path.hasSuffix(".ada") }.map {
+        let inputs: [AdaScriptCompilerSource] = try files.filter { $0.path.hasSuffix(".ada") }.map {
             guard let text = String(data: $0.data, encoding: .utf8) else { throw failure }
             return .init(path: $0.path, source: text)
         }
+        let sources = try EditorAdaScriptStudioHost.select(inputs)
         let tools = try AdaScriptSchemaParser.parseTools(sources: sources)
         guard tools.count == 1, let schema = tools.first, schema.id == manifest.id,
               manifest.supports(apiVersion: schema.apiVersion, permissions: Set(schema.permissions.map(\.rawValue))) else { throw failure }
+        if let system = manifest.system {
+            try system.inspect(sources, schema: schema)
+            try AdaScriptToolRuntime.inspectSystemTool(sources: sources, schema: schema, studioVersion: EditorAdaScriptStudioHost.version)
+            for file in files where file.path.hasSuffix(".ui") {
+                guard let text = String(data: file.data, encoding: .utf8) else { throw failure }
+                _ = try UISceneDocument.decode(text)
+            }
+        }
         if let expectedVersion, schema.version != expectedVersion {
             throw EditorCLIError.project("The Store package declares version \(schema.version), expected \(expectedVersion).")
         }
@@ -86,6 +104,9 @@ enum EditorStudioPluginInstaller {
         storeAsset: UUID?,
         replacing: (String, () throws -> Void) throws -> Void
     ) throws -> String {
+        guard !EditorSystemGrant.hasSignedPackage(manifest.id) else {
+            throw EditorStudioToolDiscovery.Failure(L10n.tr(EditorSystemGrant.duplicate))
+        }
         let manager = FileManager.default
         let existing = manager.fileExists(atPath: root.path)
             ? try EditorStudioToolDiscovery.discoverLocked(at: project, in: root).first { $0.schema.id == manifest.id }
@@ -107,7 +128,8 @@ enum EditorStudioPluginInstaller {
             if Set(installed) == Set(files.map(\.path)), try files.allSatisfy({
                 try EditorStudioPluginManifest.readFile(destination.appendingPathComponent($0.path)) == $0.data
             }) { return manifest.id }
-            guard manifest.version == 2, let existing, existing.directory.pathComponents == destination.pathComponents,
+            guard (manifest.version == 2 || manifest.version == 3 && existing?.manifest?.version == 3),
+                  let existing, existing.directory.pathComponents == destination.pathComponents,
                   existing.manifest != nil, isNewVersion(schema.version, after: existing.schema.version) else {
                 throw EditorStudioPluginManifest.Failure.destination
             }

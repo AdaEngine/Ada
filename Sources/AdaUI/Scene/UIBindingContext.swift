@@ -13,14 +13,19 @@ public final class UIBindingContext {
     @ObservationIgnored private var handlers: [String: Action] = [:]
     @ObservationIgnored var declaredActions: [String: UIActionSignature] = [:]
     public private(set) var diagnostics: [UIDiagnostic] = []
-    // Script slots expose their own observed values. A text-only update
+    // Script slots expose their own observed values. A change within the same scalar type
     // increments the public revision without invalidating unrelated bindings.
     @ObservationIgnored var scriptSlots: [String: UIScriptBindingData.Slot] = [:]
     private var invalidations: UInt64 = 0
-    private var textUpdates: UInt64 = 0
-    public var revision: UInt64 { invalidations &+ textUpdates }
+    private var scalarUpdates: UInt64 = 0
+    public var revision: UInt64 { invalidations &+ scalarUpdates }
 
-    func scriptTextChanged() { textUpdates &+= 1 }
+    func scriptValueChanged() { scalarUpdates &+= 1 }
+
+    func scriptNumber(_ path: String) -> UIScriptBindingData.Slot? {
+        _ = invalidations
+        return scriptSlots[path]
+    }
 
     func scriptText(_ path: String) -> UIScriptBindingData.Slot? {
         _ = invalidations

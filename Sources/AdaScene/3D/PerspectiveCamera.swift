@@ -46,3 +46,26 @@ public struct PerspectiveCameraBundle {
         self.cameraRenderGraph = CameraRenderGraph(subgraphLabel: .main3D, inputSlot: Core3DPlugin.InputNode.view)
     }
 }
+
+/// The early camera update supplies the viewport to gameplay. Publish the view
+/// again after movement so extraction sees the same pose for the eye and scene.
+@PlainSystem(dependencies: [.after(TransformSystem.self), .after(ChildTransformSystem.self)])
+struct Camera3DFrameSystem {
+    @Query<Ref<Camera>, GlobalTransform, CameraRenderGraph, Ref<GlobalViewUniform>>
+    private var cameras
+    @Res private var primaryWindow: PrimaryWindowId?
+
+    init(world _: World) {}
+
+    @MainActor
+    func update(context _: UpdateContext) {
+        // Camera3D already owns the uniform. Mutate the declared component
+        // in place, without changing archetypes while traversing the query.
+        cameras.forEach { camera, pose, graph, view in
+            guard graph.subgraphLabel == .main3D else {
+                return
+            }
+            view.wrappedValue = CameraSystem.refreshView(of: camera, globalTransform: pose, primaryWindow: primaryWindow)
+        }
+    }
+}

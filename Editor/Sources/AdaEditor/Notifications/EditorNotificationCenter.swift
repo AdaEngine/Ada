@@ -166,6 +166,16 @@ final class EditorNotificationCenter {
         markRead(id)
     }
 
+    func remove(_ id: String) {
+        guard notifications.contains(where: { $0.id == id }) else {
+            return
+        }
+        hideToast(id)
+        notifications.removeAll { $0.id == id }
+        recoveries.removeValue(forKey: id)
+        removeDelivered?([id])
+    }
+
     func markRead(_ id: String) {
         if let index = notifications.firstIndex(where: { $0.id == id }) {
             notifications[index].isRead = true

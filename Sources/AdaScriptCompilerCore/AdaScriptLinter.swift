@@ -39,7 +39,11 @@ public enum AdaScriptLinter {
         "&", "|", "^", "<<", ">>", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=", "~=", "->", "?",
     ]
 
-    public static func lint(source: String) -> [AdaScriptLintIssue] {
+    public static func lint(source: String, context: AdaScriptBuildContext = .init()) -> [AdaScriptLintIssue] {
+        guard let selected = try? AdaScriptConditionalCompilation(sources: [.init(path: "<memory>", source: source)], context: context) else {
+            return []
+        }
+        let source = selected.sources[0].source
         var lexer = AdaScriptAnalysisLexer(source: source)
         let tokens = coalescingOperators(lexer.lex())
         var issues: [AdaScriptLintIssue] = []
@@ -80,6 +84,8 @@ public enum AdaScriptLinter {
                     }
                 default:
                     let operand = previous?.kind == .comment ? tokens.prefix(index).last { $0.kind != .comment } : previous
+                    // A final wildcard argument in an availability check has no left operand.
+                    if token.text == "*", operand?.text == "," { continue }
                     if binaryOperators.contains(token.text),
                         !isNumericRangeEnd(token, after: previous),
                         !isUnary(token, after: operand), previous != nil, next != nil,

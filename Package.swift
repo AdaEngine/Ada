@@ -70,12 +70,15 @@ let isSAGAD3D12Enabled = false
 let isSAGAMetalNativePassEnabled = isSAGAMetalEnabled
 
 // Local compiler development can override the checked-in, patched AdaScript runtime.
-let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"]
+let gravityDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_GRAVITY_PACKAGE_PATH"].flatMap {
+    $0.isEmpty ? nil : $0
+}
 let madoDevelopmentPath = ProcessInfo.processInfo.environment["ADAENGINE_MADO_PACKAGE_PATH"]
 let madoWindowPlatforms: [Platform] = [.windows, .linux, .android, .wasi]
-let gravityAOTDependencies: [Target.Dependency] = [
-    .product(name: "GravityAOT", package: "gravity-lang")
-]
+
+func gravityTarget(_ name: String) -> Target.Dependency {
+    gravityDevelopmentPath == nil ? .target(name: name) : .product(name: name, package: "gravity-lang")
+}
 
 #if canImport(Darwin)
 import Darwin.C
@@ -112,6 +115,7 @@ var products: [Product] = [
     .library(name: "AdaSpineRuntime", targets: ["AdaSpineRuntime"]),
     .library(name: "AdaNavigation", targets: ["AdaNavigation"]),
     .library(name: "AdaNavigationBaking", targets: ["AdaNavigationBaking"]),
+    .library(name: "AdaStudioCore", targets: ["AdaStudioCore"]),
     .library(name: "AdaSpine", targets: ["AdaSpine"]),
     .library(name: "CAndroid", targets: ["CAndroid"]),
     .executable(name: "AdaWebPlayer", targets: ["AdaWebPlayer"]),
@@ -259,7 +263,12 @@ let wasmExecutableLinkerSettings: [LinkerSetting] = [
 
 // MARK: Ada Engine SDK
 
-var adaEngineSwiftSettings = swiftSettings
+// AdaScriptBuildPlugin reads the destination's evaluated settings from the AdaEngine target.
+let adaEngineSwiftSettings = swiftSettings + [
+    .define("ADASCRIPT_BUILD_DEBUG", .when(configuration: .debug)),
+    .define("ADASCRIPT_BUILD_RELEASE", .when(configuration: .release)),
+    .define("WATCHOS", .when(platforms: [.watchOS])),
+]
 
 var adaEngineDependencies: [Target.Dependency] = [
     "Math",
@@ -409,8 +418,15 @@ var targets: [Target] = [
     .testTarget(name: "AdaSpineTests", dependencies: ["AdaSpineRuntime"], resources: [.copy("Fixtures")]),
     .testTarget(name: "AdaSpineIntegrationTests", dependencies: ["AdaSpine", "AdaApp", "AdaAssets", "AdaCorePipelines", "AdaECS", "AdaRender", "AdaTransform", "AdaUtils", "Math"]),
     .target(
+        name: "CGamepad",
+        linkerSettings: [.linkedLibrary("xinput", .when(platforms: [.windows]))]
+    ),
+    .target(
         name: "CAndroid",
+        dependencies: [.target(name: "CGamepad", condition: .when(platforms: [.android]))],
         linkerSettings: [
+            // Sample gamepad input at the queue read shared by the NativeActivity hosts.
+            .unsafeFlags(["-Xlinker", "--wrap=AInputQueue_getEvent"], .when(platforms: [.android])),
             .linkedLibrary("android", .when(platforms: [.android])),
             .linkedLibrary("log", .when(platforms: [.android])),
         ]
@@ -529,12 +545,19 @@ var targets: [Target] = [
         name: "AdaScriptCompilerCore",
         swiftSettings: swiftSettings
     ),
+    .target(
+        name: "CAdaNativeExtension",
+        publicHeadersPath: "include",
+        linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux, .android]))]
+    ),
     .adaTarget(
         name: "AdaScripting",
         dependencies: [
             "AdaAnimation",
             "AdaEngineMacros",
             "AdaScriptCompilerCore",
+            .target(name: "CAdaNativeExtension", condition: .when(platforms: [.windows, .linux, .android, .macOS])),
+            .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.android])),
             "AdaApp",
             "AdaAssets",
             "AdaECS",
@@ -544,8 +567,9 @@ var targets: [Target] = [
             "AdaTilemap",
             "AdaScene",
             "AdaUI",
-            .product(name: "Gravity", package: "gravity-lang")
-        ] + gravityAOTDependencies,
+            gravityTarget("Gravity"),
+            gravityTarget("GravityAOT")
+        ],
         swiftSettings: swiftSettings
     ),
     .adaTarget(
@@ -712,6 +736,9 @@ var targets: [Target] = [
             "AdaApp",
             "AdaECS",
             "AdaTransform",
+            .target(name: "CGamepad", condition: .when(platforms: [.windows, .linux, .android])),
+            .target(name: "CAndroid", condition: .when(platforms: [.android])),
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi])),
         ],
         swiftSettings: swiftSettings
     ),
@@ -826,7 +853,7 @@ targets.append(
     .executableTarget(
         name: "AdaWebPlayer",
         dependencies: [
-            .product(name: "AdaStudioCore", package: "StudioCore"),
+            "AdaStudioCore",
             "AdaEngine", "AdaScriptCompilerCore", "AdaAssets", "AdaScripting", "AdaA2UI", "AdaUIDescription",
             .product(name: "Yams", package: "Yams"),
             "AdaMultiplayer",
@@ -870,6 +897,37 @@ if isWebExportEnabled || !isAndroidBuildEnabled {
 }
 
 if isWebExportEnabled {
+    products.append(.executable(name: "WASMShowcase", targets: ["WASMShowcase"]))
+    targets.append(.executableTarget(
+        name: "WASMShowcase",
+        dependencies: [
+            "AdaEngine",
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
+        ],
+        path: "Benchmarks/WASM/Sources",
+        linkerSettings: wasmExecutableLinkerSettings + [
+            .unsafeFlags(["-Xlinker", "--strip-debug"], .when(platforms: [.wasi], configuration: .release))
+        ]
+    ))
+    products.append(.executable(name: "WebXRRoom", targets: ["WebXRRoom"]))
+    targets.append(.executableTarget(
+        name: "WebXRRoom",
+        dependencies: ["AdaEngine", "AdaWebXR"],
+        path: "Sources/OpenXRRoom",
+        swiftSettings: swiftSettings,
+        linkerSettings: wasmExecutableLinkerSettings
+    ))
+    targets.append(.target(
+        name: "AdaWebXR",
+        dependencies: [
+            "AdaEngine", "AdaApp", "AdaRender", "AdaAssets", "AdaPlatform",
+            .product(name: "JavaScriptEventLoop", package: "JavaScriptKit", condition: .when(platforms: [.wasi])),
+            .product(name: "JavaScriptKit", package: "JavaScriptKit", condition: .when(platforms: [.wasi]))
+        ],
+        path: "Sources/AdaOpenXR",
+        exclude: ["OpenXRFrame.swift"],
+        swiftSettings: swiftSettings
+    ))
     products.append(.library(name: "AdaWGSLCompiler", targets: ["AdaWGSLCompiler"]))
     products.append(
         .plugin(name: "AdaWebExportPlugin", targets: [
@@ -1308,7 +1366,7 @@ if isECSBenchmarkEnabled {
 targets += [
     .testTarget(
         name: "AdaEngineTests",
-        dependencies: ["AdaEngine", "AdaNavigationBaking", "AdaScriptAOTFixture", .product(name: "GravityAOT", package: "gravity-lang")],
+        dependencies: ["AdaEngine", "AdaNavigationBaking", "AdaScriptAOTFixture", gravityTarget("GravityAOT")],
         exclude: ["Fixtures"],
     ),
     .testTarget(
@@ -1484,19 +1542,49 @@ let package = Package(
 if let gravityDevelopmentPath {
     package.dependencies.append(.package(name: "gravity-lang", path: gravityDevelopmentPath))
 } else {
-    package.dependencies.append(.package(name: "gravity-lang", path: "Sources/gravity-lang"))
+    // Source-control consumers cannot resolve local package dependencies.
+    // Build the patched AdaScript sources from this checkout as engine targets.
+    package.products += [
+        .library(name: "GravityAOT", targets: ["GravityAOT"]),
+        .library(name: "CGravity", targets: ["CGravity"]),
+    ]
+    package.targets += [
+        .target(
+            name: "CGravity",
+            path: "Sources/gravity-lang/src",
+            exclude: ["cli"],
+            publicHeadersPath: ".",
+            // Both libc implementations hide POSIX declarations such as setenv in C17 mode.
+            cSettings: [.define("_DEFAULT_SOURCE", .when(platforms: [.linux, .wasi]))]
+        ),
+        .target(name: "GravityAOT", dependencies: ["CGravity"], path: "Sources/gravity-lang/binding/GravityAOT"),
+        .target(name: "Gravity", dependencies: ["CGravity", "GravitySwiftMacros"], path: "Sources/gravity-lang/binding/GravitySwift"),
+        .macro(
+            name: "GravitySwiftMacros",
+            dependencies: [
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+            ],
+            path: "Sources/gravity-lang/binding/GravitySwiftMacros"
+        ),
+    ]
 }
 
 package.targets.append(.target(
+    name: "AdaStudioCore",
+    dependencies: [.product(name: "Yams", package: "Yams"), .product(name: "ZLib", package: "zlib")],
+    path: "Editor/StudioCore/Sources/AdaStudioCore"
+))
+
+package.targets.append(.target(
     name: "AdaScriptAOTFixture",
-    dependencies: [.product(name: "CGravity", package: "gravity-lang")],
+    dependencies: [gravityTarget("CGravity")],
     path: "Tests/AdaScriptAOTFixture",
-    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada"],
+    exclude: ["Movement.ada", "HostAdapters.ada", "Async.ada", "Navigation.ada", "ShaderGraph.ada", "SwiftInterfaces.ada", "QuerySlots.ada"],
     publicHeadersPath: "include"
 ))
 
 package.dependencies += [
-    .package(path: "Editor/StudioCore"),
     // The supported WASI SDK traps in _swift_stdlib_immortalize with Swift Collections 1.7.6.
     isWebExportEnabled
         ? .package(url: "https://github.com/apple/swift-collections", exact: "1.4.1")
@@ -1506,6 +1594,7 @@ package.dependencies += [
     .package(url: "https://github.com/apple/swift-service-context", from: "1.0.0"),
     .package(url: "https://github.com/apple/swift-numerics", from: "1.1.1"),
     .package(url: "https://github.com/apple/swift-atomics", from: "1.3.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", from: "4.0.0"),
     .package(url: "https://github.com/the-swift-collective/zlib.git", from: "1.3.2"),
     .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
     // TODO: SpectralDragon packages should move to AdaEngine
@@ -1549,8 +1638,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Ordered Metal submission and grouped indexed draws.
-    let sagaRevision = "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
+    // Android Vulkan orientation and swapchain sizing for unrotated frames.
+    let sagaRevision = "257de7af3bed4b70f6101a56368c19835acf7e18"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision
@@ -1630,6 +1719,40 @@ private extension Target {
 }
 
 // MARK: - Traits
+
+if ProcessInfo.processInfo.environment["ADAENGINE_OPENXR"] == "1", isSAGANativeEnabled {
+    let platform = isAndroidBuildEnabled ? "android" : "windows"
+    var headers: [CSetting] = [.headerSearchPath("../../.build-tools/sdk/\(platform)/include")]
+    if let vulkan = ProcessInfo.processInfo.environment["VULKAN_SDK"], !isAndroidBuildEnabled {
+        headers.append(.unsafeFlags(["-I", vulkan + "/Include"], .when(platforms: [.windows])))
+    }
+    let xrSettings: [SwiftSetting] = [.define("ADA_OPENXR", .when(platforms: [.windows, .android]))]
+    if isAndroidBuildEnabled, let android = package.targets.first(where: { $0.name == "CAndroid" }) {
+        android.cSettings = (android.cSettings ?? []) + [.define("ADA_OPENXR")]
+    }
+    for render in package.targets where ["AdaRender", "AdaCorePipelines"].contains(render.name) {
+        render.swiftSettings = (render.swiftSettings ?? []) + xrSettings
+    }
+    package.products.append(.library(name: "AdaOpenXR", targets: ["AdaOpenXR"]))
+    package.targets.append(.target(name: "COpenXR", cSettings: headers))
+    package.targets.append(.target(
+        name: "AdaOpenXR",
+        dependencies: [
+            "AdaEngine", "COpenXR", "AdaApp", "AdaAssets", "AdaRender", "AdaPlatform",
+            .target(name: "CAndroid", condition: .when(platforms: [.android])),
+            .product(name: "SAGAVulkan", package: "SAGA")
+        ],
+        swiftSettings: swiftSettings
+    ))
+    package.targets.append(.testTarget(name: "AdaOpenXRTests", dependencies: ["AdaOpenXR", "COpenXR", "AdaEngine", "AdaRender"]))
+    if isAndroidBuildEnabled {
+        package.products.append(.library(name: "OpenXRRoom", type: .dynamic, targets: ["OpenXRRoom"]))
+        package.targets.append(.target(name: "OpenXRRoom", dependencies: ["AdaEngine", "AdaOpenXR", "CAndroid"]))
+    } else {
+        package.products.append(.executable(name: "OpenXRRoom", targets: ["OpenXRRoom"]))
+        package.targets.append(.executableTarget(name: "OpenXRRoom", dependencies: ["AdaEngine", "AdaOpenXR"]))
+    }
+}
 
 var defaultTraits: Set<String> = []
 

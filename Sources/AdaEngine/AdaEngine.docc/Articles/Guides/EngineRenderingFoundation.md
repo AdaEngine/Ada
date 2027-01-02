@@ -94,6 +94,34 @@ targets together take about 16.6 MB, excluding the bounded cache of resized targ
 
 ## Shadows
 
+### Four directional cascades
+
+On a camera with a shadow-casting directional light, divide the visible range
+into up to four maps. The nearest map concentrates texels close to the camera.
+For example, set these values on the camera's environment before rendering.
+
+```swift
+var environment = Environment3D()
+environment.shadowCascadeCount = 4
+environment.shadows.resolution = 2048
+environment.shadows.splitLambda = 0.65
+environment.shadows.blendFraction = 0.1
+```
+
+Set `environment.debugView = .cascades` to check the ranges on a long receiver.
+Red, green, blue and cyan mark the intervals in order of increasing depth.
+Dark gray marks points beyond the last interval. Return to `.none` for shaded
+output. Increasing `splitLambda` toward 1 gives more resolution to near
+receivers. The blend fraction controls overlap at each boundary.
+
+The default remains one cascade. The renderer clamps the count to 1 through 4
+and the tile size to 256–4096 pixels for one or two maps, or 256–2048 for
+three or four. Native and WebGPU paths use the same horizontal layout. Four
+2048-pixel maps occupy an 8192 × 2048 atlas. The R32F color attachment stores
+one 32-bit depth per pixel and uses 64 MiB. Depth, stencil and optional Studio
+cache textures require additional memory. Casters can be drawn in multiple tiles. Use 1024-pixel tiles to cut the pixel count by
+a factor of four on a tighter memory budget. Local lights use separate settings.
+
 PCSS searches 16 blockers, estimates world-space receiver/blocker separation
 from the directional shadow matrix and filters 24 comparison taps. Angular
 radius controls emitter size; both search and penumbra are bounded. Every tap

@@ -77,6 +77,8 @@ checks the Ada Done evidence. A failed gate or check identifies what is missing.
 with the relevant Codex skill, rerun the affected checks and review, and resume the same run.
 For runtime, platform, or dependency checks that need explicit adapters, use the commands in
 [Contributor Validation](ContributorValidation.md) to create the full review report before resuming.
+Use [Review preflight and log diagnostics](ContributorValidation.md#review-preflight-and-log-diagnostics)
+to find missing prerequisites early and inspect retained failures within a fixed output budget.
 
 ## Fix a bug
 

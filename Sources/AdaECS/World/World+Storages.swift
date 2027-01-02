@@ -99,7 +99,7 @@ extension World {
         struct ResourceData: @unchecked Sendable {
             let pointer: BlobArray
             let resourceType: any Resource.Type
-            let addedTick: UnsafeBox<Tick>
+            let ticks: TickContext
             let changedTick: UnsafeBox<Tick>
 
             var erasedResource: any Resource {
@@ -110,13 +110,11 @@ extension World {
                 _: T.Type
             ) -> (
                 pointer: UnsafeMutablePointer<T>,
-                addedTick: UnsafeBox<Tick>,
-                changedTick: UnsafeBox<Tick>
+                ticks: TickContext
             ) {
                 unsafe (
                     pointer.getMutablePointer(at: 0, as: T.self),
-                    addedTick,
-                    changedTick
+                    ticks
                 )
             }
         }
@@ -253,14 +251,15 @@ extension World {
                     .deinitialize(count: count)
             }
             array.insert(resource, at: 0)
+            // The context keeps both boxes with typed views. Dynamic views
+            // keep the changed box directly. Either lease retains the buffer.
+            let added = unsafe UnsafeBox(tick, retaining: array.buffer)
+            let changed = unsafe UnsafeBox(tick, retaining: array.buffer)
             return ResourceData(
                 pointer: array,
                 resourceType: T.self,
-                // Tick boxes already travel with typed/dynamic resource views.
-                // Their leases keep this allocation valid until the last view
-                // releases it, without changing Ref's public layout.
-                addedTick: unsafe UnsafeBox(tick, retaining: array.buffer),
-                changedTick: unsafe UnsafeBox(tick, retaining: array.buffer)
+                ticks: TickContext(added: added, change: changed),
+                changedTick: changed
             )
         }
     }

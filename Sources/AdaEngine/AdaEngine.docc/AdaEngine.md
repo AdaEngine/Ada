@@ -26,6 +26,9 @@ Ada provides a suite of built-in features, including:
 
 With Ada, both beginners and experienced Swift developers can build games rapidly, focusing on gameplay instead of low-level boilerplate. Extensive documentation and tutorials make it easy to get started, from setting up your first scene to advanced gameplay mechanics.
 
+For voice input, learn how to [dictate a prompt in Studio](doc:StudioAgentInterface#Dictate-a-prompt-offline)
+or [use a speech provider in Swift](doc:EngineAudio#Recognize-audio-from-your-host).
+
 Ada is actively developed, and contributions from the community are welcome.
 For more details and guides, check out the tutorials below.
 
@@ -63,6 +66,7 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioWindowsPerformance>
 - <doc:SceneViewQuality>
 - <doc:StudioTools>
+- <doc:StudioSystemPlugins>
 - <doc:StudioTweaks>
 
 ### Scenes, animation and gameplay
@@ -74,11 +78,17 @@ For more details and guides, check out the tutorials below.
 - <doc:StudioSpine2D>
 - <doc:StudioSpriteLayout>
 - <doc:StudioShaderEditor>
+- <doc:StudioAudioMixer>
 - <doc:StudioShaderGraph>
 - <doc:StudioMovieMaker>
 - <doc:StudioUIScenes>
 - <doc:StudioProceduralRigging>
 - <doc:StudioAdaScriptGameplayRecipes>
+
+### Mobile Studio
+
+- <doc:StudioMobileWorkspace>
+- <doc:StudioAndroidMobile>
 
 ### Agents and automation
 
@@ -97,8 +107,8 @@ For more details and guides, check out the tutorials below.
 ### Build, run and publish
 
 - <doc:StudioBuildExport>
+- <doc:StudioNativeRuntimeExtensions>
 - <doc:StudioAndroid>
-- <doc:StudioAndroidMobile>
 - <doc:StudioCommunityPublishing>
 - <doc:StudioVRStudio>
 
@@ -121,6 +131,8 @@ For more details and guides, check out the tutorials below.
 
 ### 3D rendering
 
+- <doc:OpenXRVR>
+- <doc:WebXRRoom>
 - <doc:EngineBakedGI>
 - <doc:EngineColorCorrection>
 - <doc:EngineDistanceFields3D>
@@ -136,6 +148,7 @@ For more details and guides, check out the tutorials below.
 - <doc:EngineLinux>
 - <doc:EngineTooling>
 - <doc:EngineHordeSurvival>
+- <doc:WASMFramePerformance>
 - <doc:AndroidApps>
 - <doc:MeshletPreparation>
 - <doc:PlayerPreview>
@@ -143,6 +156,7 @@ For more details and guides, check out the tutorials below.
 
 ### Guides
 
+- <doc:GamepadCompatibility>
 - <doc:Release110Guides>
 - <doc:Building>
 - <doc:WindowingAndInput>

@@ -371,7 +371,7 @@ final class EditorCLIWorkspaceServer {
             return .init(error: "Closing a Studio workspace is available on macOS and Windows.")
             #endif
         case ("editor.playmode", "status"):
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 if let player = workspace.windowPlayer {
                     return .init(result: #"{"playing":true,"playerPID":\#(player.pid),"playerReady":\#(player.ready)}"#)
                 }
@@ -379,7 +379,7 @@ final class EditorCLIWorkspaceServer {
             let result = workspace.playModeState.isPlaying ? #"{"playing":true}"# : #"{"playing":false}"#
             return .init(result: result)
         case ("editor.playmode", "stop"):
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 if workspace.buildingWindowPlayer { workspace.cancelWorkspaceCommand() }
                 if let player = workspace.windowPlayer {
                     player.stop()

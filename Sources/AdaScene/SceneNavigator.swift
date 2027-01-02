@@ -1,5 +1,6 @@
 import AdaAssets
 import AdaECS
+import AdaUtils
 import Foundation
 
 /// Errors raised by a scene navigation request.
@@ -48,12 +49,15 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
         let generation: UInt64
         let scene: Scene
         let source: Source
-        let completion: CheckedContinuation<Void, any Error>?
     }
 
-    private let world: World
+    // The world owns the navigator both as a resource and through the post-update
+    // system. A navigator held by an async caller must not keep the world alive.
+    private weak var world: World?
+    private typealias Completion = CheckedContinuation<Void, any Error>
     private let lock = NSLock()
     private var generation: UInt64 = 0
+    private var pendingCompletion: Completion?
     private var active: ActiveScene?
     private var prepared: PreparedScene?
     private var lastFailure: String?
@@ -119,7 +123,7 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
     /// Start a restart without waiting for the next frame. Returns false if no scene is active.
     @discardableResult
     public func requestReloadScene(onFailure: (@Sendable (String) -> Void)? = nil) -> Bool {
-        guard let source = lock.withLock({ active?.source }) else {
+        guard world != nil, let source = lock.withLock({ active?.source }) else {
             return false
         }
         enqueue(source, completion: nil, onFailure: onFailure)
@@ -137,50 +141,94 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
         _ scene: Scene,
         make: @escaping @MainActor @Sendable () throws -> Scene
     ) {
+        guard let world else {
+            return
+        }
         install(scene, source: .factory(make), in: world)
+    }
+
+    // Called with the request lock held. Exactly one of frame delivery, load
+    // failure, a newer request or world teardown owns the continuation.
+    private func takePendingCompletion() -> Completion? {
+        defer { pendingCompletion = nil }
+        return pendingCompletion
+    }
+
+    func cancelIfWorldReleased() {
+        guard world == nil else {
+            return
+        }
+        let waiting = lock.withLock {
+            generation &+= 1
+            prepared = nil
+            active = nil
+            progress = LoadingProgress(fraction: 0, stage: "idle")
+            return takePendingCompletion()
+        }
+        waiting?.resume(throwing: CancellationError())
     }
 
     @MainActor
     func applyPending(in world: World) {
-        let candidate = lock.withLock { () -> PreparedScene? in
-            defer { prepared = nil }
-            return prepared
+        let ready = lock.withLock { () -> (PreparedScene, Completion?)? in
+            guard let candidate = prepared else {
+                return nil
+            }
+            prepared = nil
+            return (candidate, takePendingCompletion())
         }
-        guard let candidate else { return }
+        guard let (candidate, waiting) = ready else {
+            return
+        }
         guard lock.withLock({ generation == candidate.generation }) else {
-            candidate.completion?.resume(throwing: SceneNavigationError.superseded)
+            waiting?.resume(throwing: SceneNavigationError.superseded)
             return
         }
         install(candidate.scene, source: candidate.source, in: world)
-        lock.withLock { progress = LoadingProgress(fraction: 1, stage: "ready") }
-        candidate.completion?.resume()
+        lock.withLock {
+            if generation == candidate.generation {
+                progress = LoadingProgress(fraction: 1, stage: "ready")
+            }
+        }
+        waiting?.resume()
     }
 
     private func enqueue(
         _ source: Source,
-        completion: CheckedContinuation<Void, any Error>?,
+        completion: Completion?,
         onFailure: (@Sendable (String) -> Void)? = nil
     ) {
-        let request = lock.withLock { () -> UInt64 in
-            generation &+= 1
-            prepared?.completion?.resume(throwing: SceneNavigationError.superseded)
-            prepared = nil
-            lastFailure = nil
-            progress = LoadingProgress(fraction: 0, stage: "reading")
-            return generation
+        guard let owner = world else {
+            let error = CancellationError()
+            completion?.resume(throwing: error)
+            onFailure?(error.localizedDescription)
+            return
         }
+        // Register the waiter before the last owner can disappear. Do not
+        // capture that owner in the asynchronous load below.
+        let (request, displaced) = withExtendedLifetime(owner) {
+            lock.withLock {
+                generation &+= 1
+                let displaced = pendingCompletion
+                pendingCompletion = completion
+                prepared = nil
+                lastFailure = nil
+                progress = LoadingProgress(fraction: 0, stage: "reading")
+                return (generation, displaced)
+            }
+        }
+        displaced?.resume(throwing: SceneNavigationError.superseded)
         Task {
+            guard lock.withLock({ generation == request }) else {
+                return
+            }
             do {
                 let scene: Scene
                 switch source {
                 case let .path(path):
                     if let sceneLoader = lock.withLock({ sceneLoader }) {
                         scene = try await sceneLoader(path) { [weak self] update in
-                            self?.lock.withLock {
-                                guard self?.generation == request, self?.progress.stage != "failed", update.fraction.isFinite,
-                                      let current = self?.progress, update.fraction >= current.fraction else { return }
-                                self?.progress = LoadingProgress(fraction: min(0.99, max(0, update.fraction)), stage: update.stage)
-                            }
+                            self?.updateProgress(update, for: request)
                         }
                     } else {
                         scene = try unsafe await AssetsManager.loadFresh(Scene.self, at: path)
@@ -190,26 +238,34 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
                 }
                 lock.withLock {
                     guard generation == request else {
-                        completion?.resume(throwing: SceneNavigationError.superseded)
                         return
                     }
-                    prepared = PreparedScene(generation: request, scene: scene, source: source, completion: completion)
+                    prepared = PreparedScene(generation: request, scene: scene, source: source)
                     progress = LoadingProgress(fraction: 0.99, stage: "installing")
                 }
             } catch {
                 let message = error.localizedDescription
-                let shouldReport = lock.withLock { () -> Bool in
+                let (shouldReport, waiting) = lock.withLock { () -> (Bool, Completion?) in
                     guard generation == request else {
-                        completion?.resume(throwing: SceneNavigationError.superseded)
-                        return false
+                        return (false, nil)
                     }
                     lastFailure = message
                     progress = LoadingProgress(fraction: progress.fraction, stage: "failed")
-                    completion?.resume(throwing: error)
-                    return true
+                    return (true, takePendingCompletion())
                 }
+                waiting?.resume(throwing: error)
                 if shouldReport { onFailure?(message) }
             }
+        }
+    }
+
+    private func updateProgress(_ update: LoadingProgress, for request: UInt64) {
+        lock.withLock {
+            guard generation == request, progress.stage != "failed", update.fraction.isFinite,
+                  update.fraction >= progress.fraction else {
+                return
+            }
+            progress = LoadingProgress(fraction: min(0.99, max(0, update.fraction)), stage: update.stage)
         }
     }
 
@@ -290,20 +346,30 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
     }
 }
 
-struct SceneNavigationSystem: System {
-    @Res<SceneNavigator>
-    private var navigator
+final class SceneNavigationSystem: System {
+    private let navigator = Res<SceneNavigator>()
+    private let installedNavigator: WeakBox<SceneNavigator>?
 
     // Replacing a scene changes archetypes and invalidates component pointers.
     // It must finish before another system starts traversing the world.
     var queries: SystemQueries {
-        SystemQueries(queries: [_navigator, ExclusiveWorldAccess()])
+        SystemQueries(queries: [navigator, ExclusiveWorldAccess()])
     }
 
-    init(world _: World) {}
+    init(world: World) {
+        // The scheduler can inspect access in an empty world. Leave the required
+        // query to the normal frame binding. A real plugin installs its navigator
+        // first, and can shut down before that first frame.
+        installedNavigator = world.getResource(SceneNavigator.self).map { WeakBox($0) }
+    }
+
+    deinit {
+        // A stopped world can no longer run the frame that would resume a waiter.
+        installedNavigator?.value?.cancelIfWorldReleased()
+    }
 
     @MainActor
     func update(context: UpdateContext) {
-        navigator.applyPending(in: context.world)
+        navigator.wrappedValue.applyPending(in: context.world)
     }
 }

@@ -1,29 +1,43 @@
 #if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
+#if os(iOS)
+@_spi(Internal) import AdaUI
+#endif
 import Foundation
+
+#if os(iOS)
+extension MobileEditorPlayScreen: OpaqueFullScreenCoverContent {}
+#endif
 
 struct MobileEditorPlayScreen: View {
     @Environment(\.theme) private var theme
+    #if os(iOS)
+    @Environment(\.userInterfaceIdiom) private var idiom
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displaySafeAreaInsets) private var displaySafeAreaInsets
     @Environment(\.safeAreaInsets) private var safeAreaInsets
-    @State private var runtimeID = UUID()
     @State private var screenshot: Image?
     @State private var isCapturing = false
     @State private var captureError: String?
-    @State private var captureTimeout: Task<Void, Never>?
+    @State private var captureTask: Task<Void, Never>?
 
     let project: MobileEditorProject
     let runtimeSession: EditorAdaScriptProjectRuntimeSession?
     let capture: EditorProjectPreviewCapture?
     let message: String?
     let isAgentRunning: Bool
+    var guidedPlay: EditorAgentWorkflowRecord?
+    var workflowPresentation: EditorAgentWorkflowPresentation?
     let submitFeedback: (Image, EditorGameScreenshotMarkup, String) async throws -> Void
 
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
                 toolbar
+                if let guidedPlay, let workflowPresentation {
+                    EditorAgentGuidedPlayPanel(record: guidedPlay, presentation: workflowPresentation)
+                }
                 game
                     .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 if let captureError {
@@ -48,7 +62,7 @@ struct MobileEditorPlayScreen: View {
         .background(theme.editorColors.background.ignoresSafeArea())
         .accessibilityIdentifier("AdaEditor.Mobile.FullScreenPlay")
         .onDisappear {
-            captureTimeout?.cancel()
+            captureTask?.cancel()
             capture?.stop()
         }
     }
@@ -56,25 +70,33 @@ struct MobileEditorPlayScreen: View {
     private var toolbar: some View {
         HStack(spacing: 10) {
             MobileEditorPlayControl(symbol: "\u{E5CD}", identifier: "ClosePlay") { dismiss() }
+                .accessibilityLabel(L10n.text("Close"))
             Text(project.title)
                 .font(MobileEditorFont.navigationFont(size: 16))
                 .foregroundColor(theme.editorColors.text)
                 .lineLimit(1)
             Spacer()
+            if let playback = runtimeSession?.playback {
+                MobileEditorPlayControl(symbol: playback.isPaused ? "\u{E037}" : "\u{E034}", identifier: "PausePlay") {
+                    playback.togglePause()
+                }
+                .disabled(!playback.isReady)
+                .accessibilityLabel(playback.isPaused ? L10n.text("Resume") : L10n.text("Pause"))
+            }
             MobileEditorPlayControl(symbol: "\u{E5D5}", identifier: "RestartPlay") {
                 capture?.cancelFrameRequest()
-                captureTimeout?.cancel()
+                captureTask?.cancel()
                 do {
                     try runtimeSession?.restart()
                     withTransaction(Transaction()) {
                         isCapturing = false
                         captureError = nil
-                        runtimeID = UUID()
                     }
                 } catch {
                     captureError = error.localizedDescription
                 }
             }
+            .accessibilityLabel(L10n.text("Restart"))
             Button(action: captureFrame) {
                 HStack(spacing: 6) {
                     Text(isCapturing ? L10n.text("Capturing…") : L10n.text("Ask Ada"))
@@ -102,7 +124,11 @@ struct MobileEditorPlayScreen: View {
     @ViewBuilder
     private var game: some View {
         if let runtime = runtimeSession?.view {
-            runtime.id(runtimeID)
+            #if os(iOS)
+            runtime.fullScreenPlayback(for: idiom).id(ObjectIdentifier(runtime.performanceSession))
+            #else
+            runtime.id(ObjectIdentifier(runtime.performanceSession))
+            #endif
         } else {
             MobileEditorPlayEmptyScreen(message: message) { dismiss() }
         }
@@ -110,18 +136,21 @@ struct MobileEditorPlayScreen: View {
 
     private func captureFrame() {
         captureError = nil
-        guard let capture else { return }
-        isCapturing = true
-        capture.requestFrame { image in
-            captureTimeout?.cancel()
-            isCapturing = false
-            screenshot = image
+        guard let capture else {
+            return
         }
-        captureTimeout = Task { @MainActor in
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            capture.cancelFrameRequest()
-            isCapturing = false
-            captureError = "The game frame is not ready. Try again."
+        isCapturing = true
+        captureTask = Task { @MainActor in
+            do {
+                let image = try await capture.nextFrame()
+                try Task.checkCancellation()
+                screenshot = image
+            } catch is CancellationError {
+                return
+            } catch {
+                captureError = L10n.text("The game frame is not ready. Try again.")
+            }
+            if !Task.isCancelled { isCapturing = false }
         }
     }
 }
@@ -134,16 +163,11 @@ private struct MobileEditorPlayControl: View {
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if symbol == "\u{E5D5}" {
-                    Text(L10n.text("Restart")).font(MobileEditorFont.font(size: 11))
-                } else {
-                    Text(symbol).font(AdaEditorMaterialSymbolFont.font(size: 22))
-                }
-            }
-            .foregroundColor(theme.editorColors.text)
-            .frame(width: symbol == "\u{E5D5}" ? 68 : 44, height: 44)
-            .background(CapsuleShape().fill(theme.editorColors.surface))
+            Text(symbol)
+                .font(AdaEditorMaterialSymbolFont.font(size: 22))
+                .foregroundColor(theme.editorColors.text)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular, in: .circle)
         }
         .buttonStyle(DefaultButtonStyle())
         .accessibilityIdentifier("AdaEditor.Mobile.\(identifier)")
@@ -277,7 +301,9 @@ private struct MobileEditorScreenshotPrompt: View {
     }
 
     private func send() {
-        guard !isSending, !isAgentRunning else { return }
+        guard !isSending, !isAgentRunning else {
+            return
+        }
         isSending = true
         errorMessage = nil
         sendTask = Task { @MainActor in
@@ -291,8 +317,6 @@ private struct MobileEditorScreenshotPrompt: View {
             }
         }
     }
-
-
 }
 
 private struct MobileEditorMarkupShape: Shape {

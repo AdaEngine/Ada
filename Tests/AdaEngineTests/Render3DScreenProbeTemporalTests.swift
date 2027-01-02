@@ -103,6 +103,7 @@ extension Render3DGPUTests.ScreenProbes {
     func guidedRaysFlickerLess() async throws {
         func flicker(guided: Bool) async throws -> Float {
             let room = try await Self.bounceRoom()
+            try room.synchronizeMeshFields()
             let renderWorld = try #require(room.scene.app.getSubworldBuilder(by: .renderWorld))
             // The probes' own light: the pixels' temporal filter would hide the change the rays make (human decision,
             // 2026-12-09).

@@ -1,10 +1,23 @@
 @testable import AdaEditor
+@_spi(AdaEngine) import AdaEngine
+import AdaSpine
 import Foundation
 import Testing
 
 @MainActor
 @Suite("Mobile Studio scene validation", .serialized)
 struct MobileEditorSceneValidationTests {
+    @Test("Built-in components retain the qualified names used by saved projects")
+    func storedComponentNames() throws {
+        EditorComponentRegistry.registerBuiltIns()
+        #expect(EditorBuiltInComponentType.spineSource == String(reflecting: SpineSource.self))
+        #expect(EditorBuiltInComponentType.transform == String(reflecting: Transform.self))
+        #expect(EditorBuiltInComponentType.camera == String(reflecting: Camera.self))
+        #expect(EditorBuiltInComponentType.model3DSource == String(reflecting: Model3DSource.self))
+        let component = try EditorComponentRegistry.decode(typeName: String(reflecting: NoFrustumCulling.self), payload: [:])
+        #expect(component is NoFrustumCulling)
+    }
+
     @Test("The mobile build check loads a real scene and rejects unknown components")
     func rejectsUnknownComponentAndAcceptsRepair() throws {
         let root = try makeProject()
@@ -57,6 +70,77 @@ struct MobileEditorSceneValidationTests {
         } catch let error as EditorAdaScriptProjectBuildError {
             #expect(error.localizedDescription.contains("@res://Scenes/Enemy.ascn"))
             #expect(error.localizedDescription.contains("Unknown component: Game.MissingEnemy"))
+        }
+    }
+
+    @Test("Play checks other project scenes and can retry after a repair")
+    func playValidatesAllScenes() async throws {
+        let root = try makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let initialScene = root.appendingPathComponent(SceneDocumentFormat.defaultScenePath)
+        let otherScene = root.appendingPathComponent("Assets/Scenes/Other.ascn")
+        let valid = try String(contentsOf: initialScene, encoding: .utf8)
+        var model = try EditorSceneModel.decode(from: valid)
+        let entity = model.addEntity(name: "Enemy")
+        let index = try #require(model.entities.firstIndex { $0.id == entity.id })
+        model.entities[index].components["Game.MissingEnemy"] = [:]
+        try model.encodedYAML().write(to: otherScene, atomically: true, encoding: .utf8)
+
+        let builds = MobileEditorPlayPreparation()
+        let service = EditorMobileAgentToolService(projectURL: root)
+        let invalid = await service.buildForAgent()
+        #expect(!invalid.ok)
+        #expect(invalid.payload.contains("Game.MissingEnemy"))
+        do {
+            _ = try await builds.run { try await service.buildForPlay() }
+            Issue.record("Play accepted an invalid non-startup scene")
+        } catch let error as EditorAdaScriptProjectBuildError {
+            guard case let .startupSceneInvalid(path, message) = error else { throw error }
+            #expect(path == "Assets/Scenes/Other.ascn")
+            #expect(message.contains("Game.MissingEnemy"))
+        }
+
+        try valid.write(to: otherScene, atomically: true, encoding: .utf8)
+        let repaired = await service.buildForAgent()
+        #expect(repaired.ok)
+        #expect(repaired.payload == service.build().payload)
+        let artifact = try await builds.run { try await service.buildForPlay() }
+        #expect(artifact.report == (try service.buildArtifact()).report)
+        #expect(artifact.entry.scene == SceneDocumentFormat.defaultScenePath)
+    }
+
+    @Test("Only the newest Play request can return a prepared runtime")
+    func supersededPlayIsDiscarded() async throws {
+        let root = try makeProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = EditorMobileAgentToolService(projectURL: root)
+        let builds = MobileEditorPlayPreparation()
+        let compiled = try await service.buildForPlay()
+        var completedReplacement = false
+        do {
+            _ = try await builds.run {
+                // Finish a second request before the first one returns. Simulate a
+                // compiler that cannot be interrupted in the middle of a pass.
+                let replacement = Task { @MainActor in
+                    try await builds.run { try await service.buildForPlay() }
+                }
+                let latest = try await replacement.value
+                completedReplacement = latest.report == compiled.report
+                return compiled
+            }
+            Issue.record("A superseded artifact escaped to the presenter")
+        } catch is CancellationError {
+            #expect(completedReplacement)
+        }
+        do {
+            _ = try await builds.run {
+                builds.cancel()
+                return compiled
+            }
+            Issue.record("A cancelled artifact escaped to the presenter")
+        } catch is CancellationError {
+            let retry = try await builds.run { try await service.buildForPlay() }
+            #expect(retry.report == compiled.report)
         }
     }
 

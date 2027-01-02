@@ -131,7 +131,7 @@ typedef enum {
                                                 //  *** CALL METADATA AND RESERVED (6) ***
             CHECK,          //  A               //  checkpoint for structs                  R(A) = R(A).clone (if A is a struct)
             CALL_NAMED,     //  A, B, C         //  call with trailing argument-label list
-            RESERVED3,      //                  //  reserved for future use
+            TRYQUERY,       //  A, B            //  try R(A) on iterable R(B); R(A) = needs ordinary iteration
             RESERVED4,      //                  //  reserved for future use
             RESERVED5,      //                  //  reserved for future use
             RESERVED6       //                  //  reserved for future use

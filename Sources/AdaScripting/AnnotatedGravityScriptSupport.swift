@@ -120,68 +120,87 @@ final class AnnotatedGravityRuntimeDelegate: GravityVirtualMachineDelegate, @unc
     func virtualMachine(_: GravityVirtualMachine, didRequestStringWith _: UInt32) -> String { "" }
 }
 
+// These callbacks are only reached after Gravity has resolved methods and stored properties.
+// The view owns the live cursor, lease and access policy, including all error reporting.
+extension AnnotatedGravityRuntimeDelegate: GravityBorrowedPropertyDelegate {
+    static func readProperty(_ key: String, on receiver: Any) -> gravity_value_t? {
+        if let component = receiver as? AnnotatedGravityComponentView {
+            return unsafe component.readField(key)
+        }
+        return unsafe (receiver as? AnnotatedGravityQueryRow)?.componentValue(named: key)?.value
+    }
+
+    static func writeProperty(_ key: String, on receiver: Any, value: gravity_value_t) -> Bool? {
+        unsafe (receiver as? AnnotatedGravityComponentView)?.writeField(key, value)
+    }
+}
+
 enum AnnotatedGravityValueBridge {
     static func makeGravityValue(_ value: ReflectedFieldValue, virtualMachine: GravityVirtualMachine) -> GSValue {
+        unsafe GSValue(value: makeRawValue(value, virtualMachine: virtualMachine), in: virtualMachine)
+    }
+
+    static func makeRawValue(_ value: ReflectedFieldValue, virtualMachine: GravityVirtualMachine) -> gravity_value_t {
         switch value {
-        case .null: GSValue(nullIn: virtualMachine)
-        case let .bool(value): GSValue(boolean: value, in: virtualMachine)
-        case let .int(value): GSValue(integer: value, in: virtualMachine)
-        case let .double(value): GSValue(double: value, in: virtualMachine)
-        case let .string(value): GSValue(string: value, in: virtualMachine)
+        case .null: unsafe gravity_value_from_null()
+        case let .bool(value): unsafe gravity_value_from_bool(value)
+        case let .int(value): unsafe gravity_value_from_int(gravity_int_t(value))
+        case let .double(value): unsafe gravity_value_from_float(value)
+        case let .string(value): unsafe GSValue.makeStringValue(value, in: virtualMachine)
         case let .array(values):
-            makeArray(values, virtualMachine: virtualMachine)
+            unsafe makeArray(values, virtualMachine: virtualMachine)
         case let .object(values):
-            makeArray(["red", "green", "blue", "alpha"].compactMap { values[$0] }, virtualMachine: virtualMachine)
+            unsafe makeArray(["red", "green", "blue", "alpha"].compactMap { values[$0] }, virtualMachine: virtualMachine)
         }
     }
 
-    private static func makeArray(_ values: [ReflectedFieldValue], virtualMachine: GravityVirtualMachine) -> GSValue {
-        var scalars: [gravity_value_t] = []
-        scalars.reserveCapacity(values.count)
+    private static func makeArray(_ values: [ReflectedFieldValue], virtualMachine: GravityVirtualMachine) -> gravity_value_t {
+        var scalars: [gravity_value_t] = unsafe []
+        unsafe scalars.reserveCapacity(values.count)
         for value in values {
             switch value {
-            case .null: scalars.append(gravity_value_from_null())
-            case let .bool(value): scalars.append(gravity_value_from_bool(value))
-            case let .int(value): scalars.append(gravity_value_from_int(gravity_int_t(value)))
-            case let .double(value): scalars.append(gravity_value_from_float(value))
+            case .null: unsafe scalars.append(gravity_value_from_null())
+            case let .bool(value): unsafe scalars.append(gravity_value_from_bool(value))
+            case let .int(value): unsafe scalars.append(gravity_value_from_int(gravity_int_t(value)))
+            case let .double(value): unsafe scalars.append(gravity_value_from_float(value))
             default:
                 // Strings and nested lists retain their existing construction path.
-                return GSValue(newArrayIn: virtualMachine, items: values.map { makeGravityValue($0, virtualMachine: virtualMachine) as Any })
+                return unsafe GSValue(newArrayIn: virtualMachine, items: values.map { makeGravityValue($0, virtualMachine: virtualMachine) as Any }).value
             }
         }
-        return virtualMachine.makeScalarList(scalars)
+        return unsafe virtualMachine.makeScalarListValue(scalars)
     }
 
     static func makeReflectedFieldValue(_ value: GSValue) -> ReflectedFieldValue? {
-        makeReflectedFieldValue(value.value)
+        unsafe makeReflectedFieldValue(value.value)
     }
 
-    private static func makeReflectedFieldValue(_ value: gravity_value_t) -> ReflectedFieldValue? {
-        if gravity_value_isa_null(value) || gravity_value_isa_undefined(value) {
+    static func makeReflectedFieldValue(_ value: gravity_value_t) -> ReflectedFieldValue? {
+        if unsafe gravity_value_isa_null(value) || gravity_value_isa_undefined(value) {
             return .null
         }
-        if gravity_value_isa_bool(value) {
-            return .bool(gravity_cast_value_as_bool(value))
+        if unsafe gravity_value_isa_bool(value) {
+            return unsafe .bool(gravity_cast_value_as_bool(value))
         }
-        if gravity_value_isa_int(value) {
-            guard let integer = Int(exactly: value.n) else {
+        if unsafe gravity_value_isa_int(value) {
+            guard let integer = unsafe Int(exactly: value.n) else {
                 return nil
             }
             return .int(integer)
         }
-        if gravity_value_isa_float(value) {
-            return .double(value.f)
+        if unsafe gravity_value_isa_float(value) {
+            return unsafe .double(value.f)
         }
-        if gravity_value_isa_string(value) {
-            return .string(String(cString: gravity_cast_value_as_cString(value)))
+        if unsafe gravity_value_isa_string(value) {
+            return unsafe .string(String(cString: gravity_cast_value_as_cString(value)))
         }
-        if gravity_value_isa_list(value) {
-            let count = gravity_list_count(value)
+        if unsafe gravity_value_isa_list(value) {
+            let count = unsafe gravity_list_count(value)
             var result: [ReflectedFieldValue] = []
             result.reserveCapacity(Int(count))
             for index in 0..<count {
-                let item = gravity_list_get_value_at_index(value, Int32(index))
-                guard let converted = makeReflectedFieldValue(item) else {
+                let item = unsafe gravity_list_get_value_at_index(value, Int32(index))
+                guard let converted = unsafe makeReflectedFieldValue(item) else {
                     return nil
                 }
                 result.append(converted)

@@ -40,12 +40,14 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
     let actions: [Action]
     let changelog: String?
     let network: EditorStudioNetworkPolicy?
+    let system: EditorSystemManifest?
 
     func supports(apiVersion: Int, permissions: Set<String>) -> Bool {
         switch apiVersion {
         case 1, 2: return version == 1 && !permissions.contains("network")
         case 3: return version == 2 && network == nil && !permissions.contains("network")
         case 4: return version == 2 && network != nil && permissions == ["network", "editor.plugins.library"]
+        case 5: return version == 3 && system?.permissions == permissions
         default: return false
         }
     }
@@ -92,8 +94,12 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
         let layouts = sources.compactMap(Self.sourceLayout(of:))
         guard paths.contains(Self.filename), Set(paths.map { $0.lowercased() }).count == paths.count,
               sources.count == layouts.count, Set(layouts).count == 1,
-              version == 2 || layouts.first == .flat,
+              version >= 2 || layouts.first == .flat,
               workbench.map(paths.contains) != false else { throw Failure.archive }
+        if let system {
+            guard layouts.first == .sources, paths.contains(system.entry), paths.count <= 12,
+                  system.kind != .panel || paths.contains(where: { $0.hasSuffix(".ui") }) else { throw Failure.archive }
+        }
     }
 
     func workbenchURL(in directory: URL) throws -> URL? {
@@ -109,11 +115,14 @@ struct EditorStudioPluginManifest: Decodable, Sendable {
     }
 
     private func validate() throws {
-        guard [1, 2].contains(version), Self.acceptsID(id, punctuation: ".-"), actions.count <= 12,
+        guard [1, 2, 3].contains(version), (version == 3) == (system != nil), Self.acceptsID(id, punctuation: ".-"), actions.count <= 12,
               Set(actions.map(\.id)).count == actions.count, changelog.map({ $0.utf8.count <= 16_384 }) != false else {
             throw Failure.manifest
         }
-        if version == 1 {
+        if let system {
+            guard actions.isEmpty, workbench == nil, view == nil, network == nil else { throw Failure.manifest }
+            try system.validate(signed: false)
+        } else if version == 1 {
             guard workbench == nil, network == nil, view.map({ Self.acceptsID($0.lowercased(), punctuation: "-") }) != false else { throw Failure.manifest }
         } else {
             guard view == nil, let workbench, workbench.hasSuffix(".ui"),

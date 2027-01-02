@@ -821,7 +821,9 @@ extension Parser {
             if let problem = syntax.problem {
                 throw error(problem)
             }
-            result.append(Annotation(arguments: arguments, name: syntax.name, positionalArguments: positionalArguments))
+            if syntax.name != "available" && syntax.name != "deprecated" {
+                result.append(Annotation(arguments: arguments, name: syntax.name, positionalArguments: positionalArguments))
+            }
             while let token = current, token.startOffset < syntax.offsets.upperBound {
                 advance()
             }

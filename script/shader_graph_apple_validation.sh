@@ -35,9 +35,9 @@ case "$check" in
     export ADAENGINE_HEADLESS=1 ADAENGINE_SKIP_WEBGPU_PLUGINS=1 ADAENGINE_WEB_EXPORT=1
     package="$(python3 script/shader_graph_validation_package.py "$RUNNER_TEMP/cpu-validation-package")"
     scratch="$RUNNER_TEMP/cpu-validation-build"
-    swift build --package-path "$package" --scratch-path "$scratch" --jobs 3 --product ShaderGraphValidationBaker
+    swift build --package-path "$package" --scratch-path "$scratch" --jobs 3 --product AdaShaderGraphBaker
     bin="$(swift build --package-path "$package" --scratch-path "$scratch" --show-bin-path)"
-    ADAENGINE_SHADER_GRAPH_BAKER="$bin/ShaderGraphValidationBaker" \
+    ADAENGINE_SHADER_GRAPH_BAKER="$bin/AdaShaderGraphBaker" \
       swift test --package-path "$package" --scratch-path "$scratch" --jobs 3 --no-parallel
     ;;
   saga-default)
@@ -109,6 +109,13 @@ PY
     build_args=(-project Editor/AdaEditor.xcodeproj -scheme AdaEditor-iPadOS
       -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ipad-build"
       CODE_SIGNING_ALLOWED=NO build)
+    if [[ "${ADA_VALIDATE_TINYASR:-false}" == true ]]; then
+      rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      framework="$(bash Editor/scripts/build-ipad-tinyasr.sh --prepare | tail -n 1)"
+      [[ -d "Editor/$framework" && "$framework" == */CTinyASR.xcframework ]]
+      export ADA_STUDIO_TINYASR_XCFRAMEWORK="$framework"
+      build_args+=("ADA_STUDIO_TINYASR_XCFRAMEWORK=$framework" STRIP_INSTALLED_PRODUCT=NO)
+    fi
     build_status=0
     xcodebuild "${build_args[@]}" || build_status=$?
     # Xcode can abort while inserting package references during a cold resolution.
@@ -120,17 +127,32 @@ PY
     fi
     bundle="$RUNNER_TEMP/ipad-build/Build/Products/Debug-iphonesimulator/Ada Studio.app"
     xcrun simctl install "$device" "$bundle"
+    container="$(xcrun simctl get_app_container "$device" org.adaengine.editor data)"
+    mkdir -p "$container/Documents"
+    fixture="$(mktemp -d "$container/Documents/shader-graph.XXXXXX")/ShaderGraphSmoke.adaproject"
+    ditto Editor/Tests/Fixtures/ShaderGraphSmoke "$fixture"
+    fixture_url="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$fixture")"
     console="$evidence/ipad-console.log"
     SIMCTL_CHILD_ADAENGINE_SAGA_DEBUG=1 SIMCTL_CHILD_NSUnbufferedIO=YES \
       xcrun simctl launch --console --terminate-running-process "$device" org.adaengine.editor >"$console" 2>&1 &
     launch_pid=$!
     trap 'kill "$launch_pid" 2>/dev/null || true' EXIT
-    for attempt in {1..90}; do
-      if grep -Fq "[SAGA] pipeline 'Upscale Pipeline'" "$console"; then break; fi
-      if ! kill -0 "$launch_pid" 2>/dev/null; then break; fi
-      sleep 2
-    done
-    grep -F "[SAGA] pipeline 'Upscale Pipeline'" "$console"
+    wait_for_pipeline() {
+      local marker="[SAGA] pipeline '$1'"
+      local first_line="${2:-1}"
+      local attempt
+      for attempt in {1..90}; do
+        if tail -n "+$first_line" "$console" | grep -F "$marker"; then return 0; fi
+        if ! kill -0 "$launch_pid" 2>/dev/null; then break; fi
+        sleep 2
+      done
+      echo "Studio did not create $marker" >&2
+      return 1
+    }
+    wait_for_pipeline 'Quad Pipeline'
+    startup_lines="$(wc -l < "$console")"
+    xcrun simctl openurl "$device" "$fixture_url"
+    wait_for_pipeline 'Sprite Instanced Pipeline Shader Graph (Scene 2D)' "$((startup_lines + 1))"
     sleep 2
     xcrun simctl io "$device" screenshot "$evidence/ipad-studio.png"
     xcrun simctl spawn "$device" launchctl list | grep org.adaengine.editor

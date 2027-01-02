@@ -54,17 +54,55 @@ final class EditorSceneProgressiveLoad {
         for path in paths { waiting[path, default: []].append(entity.id) }
     }
 
-    func makeGuides(using cache: EditorSceneAssetCache) {
-        var cached = cache.guideBounds
-        for (id, placement) in placements {
-            var current: Entity? = placement.entity
+    /// One pass over the shared ancestors of pending placements. Resolve the
+    /// chain iteratively so a deeply nested model does not use the call stack.
+    private struct GuideTransforms {
+        private enum State {
+            case blocked
+            case visible(Transform3D)
+        }
+
+        private var resolved: [Entity.ID: State] = [:]
+        private var path: [Entity] = []
+
+        mutating func matrix(for entity: Entity) -> Transform3D? {
+            path.removeAll(keepingCapacity: true)
+            var current: Entity? = entity
             var matrix = Transform3D.identity
-            var visited: Set<Entity.ID> = []
-            while let node = current, node.isActive, node.components[Visibility.self] != .hidden, visited.insert(node.id).inserted {
-                if let transform = node.components[Transform.self] { matrix = transform.matrix * matrix }
+            while let node = current {
+                if let state = resolved[node.id] {
+                    guard case let .visible(parent) = state else {
+                        return nil
+                    }
+                    matrix = parent
+                    break
+                }
+                // During the walk a second visit means a cycle. Hidden or
+                // inactive ancestors leave the whole pending path blocked.
+                resolved[node.id] = .blocked
+                guard node.isActive, node.components[Visibility.self] != .hidden else {
+                    return nil
+                }
+                path.append(node)
                 current = node.parent
             }
-            guard current == nil else { continue }
+            for node in path.reversed() {
+                if let transform = node.components[Transform.self] {
+                    matrix = matrix * transform.matrix
+                }
+                resolved[node.id] = .visible(matrix)
+            }
+            return matrix
+        }
+    }
+
+    func makeGuides(using cache: EditorSceneAssetCache) {
+        var cached = cache.guideBounds
+        var transforms = GuideTransforms()
+        guides.removeAll(keepingCapacity: true)
+        guides.reserveCapacity(placements.count)
+        for (id, placement) in placements {
+            guard let matrix = transforms.matrix(for: placement.entity) else { continue }
             var bounds: AABB?
             if case let .aabb(box)? = placement.entity.components[BoundingComponent.self]?.bounds, !box.isEmpty {
                 bounds = box
@@ -78,13 +116,14 @@ final class EditorSceneProgressiveLoad {
         }
     }
 
-    func ready(for path: String?, cache: EditorSceneAssetCache) -> [Entity.ID] {
+    func ready(for path: String?, cache: EditorSceneAssetCache) -> (owners: [Entity.ID], guidesChanged: Bool) {
         // At end of discovery, unmatched paths must become diagnostics, never synchronous imports.
         guard let path else {
-            return Array(placements.keys)
+            return (Array(placements.keys), false)
         }
         let ids = waiting.removeValue(forKey: path) ?? []
         var ready: [Entity.ID] = []
+        var guidesChanged = false
         var bounds: AABB?
         for id in ids {
             guard var placement = placements[id] else { continue }
@@ -95,11 +134,14 @@ final class EditorSceneProgressiveLoad {
                 placements[id] = placement
                 if placement.model?.assetPath == path, let asset = cache.models[path]?.asset {
                     if bounds == nil { bounds = EditorModelAssetPreviewModel.bounds(of: asset) }
-                    guides[id]?.bounds = bounds
+                    if let guide = guides[id], guide.bounds != bounds {
+                        guides[id]?.bounds = bounds
+                        guidesChanged = true
+                    }
                 }
             }
         }
-        return ready
+        return (ready, guidesChanged)
     }
 
     func install(_ id: Entity.ID, cache: EditorSceneAssetCache) {
@@ -123,8 +165,10 @@ extension EditorSceneViewportModel {
 
     func attachReadyAssets(_ load: EditorSceneProgressiveLoad, path: String?, cache: EditorSceneAssetCache, world: World) async throws {
         try Task.checkCancellation()
-        let ready = load.ready(for: path, cache: cache)
-        if ready.isEmpty && path != nil {
+        let (ready, guidesChanged) = load.ready(for: path, cache: cache)
+        // Another LOD arriving changes progress but may leave every guide
+        // and placement intact. The progress strip observes its own state.
+        if ready.isEmpty && guidesChanged {
             invalidatePreviewFrame()
             onPreviewBatch?()
         }
@@ -144,8 +188,9 @@ extension EditorSceneViewportModel {
                 self.invalidatePreviewFrame()
                 self.onPreviewBatch?()
             }
-            // Yield outside exclusive world access so the host may actually extract a frame.
-            await Task.yield()
+            // Further batches must yield outside exclusive world access.
+            // After the last one, prepare already returns to the import worker.
+            if index < ready.count { await Task.yield() }
             try Task.checkCancellation()
         }
     }
@@ -153,12 +198,22 @@ extension EditorSceneViewportModel {
     func installSceneRuntimeIncrementally(_ model: EditorSceneModel, in world: World, progressive: EditorSceneProgressiveLoad) async throws {
         let previousEntityIDs = takeRuntimeOwners()
         var batchStart = ContinuousClock.now
+        // A single owner can contain the whole scene. Check the budget
+        // inside that subtree and preserve the world's depth-first order.
+        var pending: [Entity.ID] = []
         for id in previousEntityIDs where id != cameraEntityID {
-            world.removeEntity(id, recursively: true)
-            if batchStart.duration(to: .now) >= .milliseconds(8) {
-                world.flush()
-                await Task.yield()
-                batchStart = .now
+            pending.append(id)
+            while let next = pending.popLast() {
+                guard let entity = world.getEntityByID(next) else { continue }
+                if let relation = entity.components[RelationshipComponent.self] {
+                    pending.append(contentsOf: relation.children.reversed())
+                }
+                world.removeEntity(entity)
+                if batchStart.duration(to: .now) >= .milliseconds(8) {
+                    world.flush()
+                    await Task.yield()
+                    batchStart = .now
+                }
             }
         }
         world.flush()

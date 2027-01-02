@@ -35,6 +35,7 @@ enum EditorStudioToolsPlatform {
 @Observable
 final class EditorStudioToolHost {
     typealias AnimationExecutor = @MainActor (AnimationAuthoringRequest, EditorWorkbenchViewModel) async throws -> [String: Any]
+    private(set) var pluginListRevision = 0
     private(set) var definitions: [EditorStudioToolDefinition] = []
     private(set) var panels: [EditorStudioToolPanel] = []
     var selectedPanelID: String?
@@ -50,6 +51,7 @@ final class EditorStudioToolHost {
     @ObservationIgnored private var signatures: [String: String] = [:]
     @ObservationIgnored private var uiSignatures: [String: String] = [:]
     @ObservationIgnored private var runtimes: [String: AdaScriptToolRuntime] = [:]
+    @ObservationIgnored private var systems: [String: EditorSystemSession] = [:]
     @ObservationIgnored private var projectURL: URL?
     @ObservationIgnored private var projectPath: String?
     @ObservationIgnored private weak var editor: EditorViewModel?
@@ -117,6 +119,7 @@ final class EditorStudioToolHost {
     }
 
     func reload() {
+        defer { pluginListRevision &+= 1 }
         guard let projectURL else {
             return
         }
@@ -135,7 +138,7 @@ final class EditorStudioToolHost {
                 do {
                     try install(candidate, projectURL: projectURL, overrides: overrides)
                     enabledIDs.insert(id)
-                    if candidate.manifest != nil, defaults.string(forKey: pluginAIKey(id)) == pluginRevision(candidate) {
+                    if candidate.manifest?.actions.isEmpty == false, defaults.string(forKey: pluginAIKey(id)) == pluginRevision(candidate) {
                         pluginAIIDs.insert(id)
                         if pluginGrants[id] == nil { pluginGrants[id] = UUID() }
                     } else {
@@ -186,8 +189,16 @@ final class EditorStudioToolHost {
         if keepsRuntime, let previous = runtimes[id] {
             runtime = previous
         } else {
-            runtime = try AdaScriptToolRuntime(sources: definition.sources, schema: definition.schema, grantedPermissions: definition.schema.permissions)
-            try runtime.activate(requirePanel: definition.manifest == nil)
+            runtime = try AdaScriptToolRuntime(
+                sources: definition.sources,
+                schema: definition.schema,
+                grantedPermissions: definition.schema.permissions,
+                studioVersion: definition.studioVersion
+            )
+            try runtime.activate(requirePanel: definition.manifest == nil || definition.manifest?.system?.kind == .panel)
+            if let system = definition.manifest?.system, system.kind != .panel, !runtime.panels.isEmpty {
+                throw EditorStudioPluginManifest.Failure.manifest
+            }
             for action in definition.manifest?.actions ?? [] { try runtime.validateAction(action.binding) }
         }
         do {
@@ -206,15 +217,18 @@ final class EditorStudioToolHost {
             if let primary = definition.schema.panelID, !mounted.contains(where: { $0.id == id + ":" + primary }) {
                 throw EditorStudioToolDiscovery.Failure(L10n.tr("The tool's primary panel was not registered."))
             }
+            let session = keepsRuntime ? systems[id] : try systemSession(definition, runtime: runtime, project: projectURL)
             for panel in mounted { panel.bindActions { [weak self] panel, action in self?.enqueue(panel: panel, action: action) } }
             for panel in panels where panel.toolID == id { panel.isRetired = true }
             panels.removeAll { $0.toolID == id }
             if !keepsRuntime {
                 animationTasks.removeValue(forKey: id)?.cancel()
                 animationQueues.removeValue(forKey: id)
+                systems.removeValue(forKey: id)?.retire()
                 runtimes[id]?.deactivate()
             }
             runtimes[id] = runtime
+            systems[id] = session
             signatures[id] = definition.signature
             uiSignatures[id] = uiSignature
             panels.append(contentsOf: mounted)
@@ -226,6 +240,7 @@ final class EditorStudioToolHost {
     }
 
     private func retire(_ id: String) {
+        systems.removeValue(forKey: id)?.retire()
         animationTasks.removeValue(forKey: id)?.cancel()
         animationQueues.removeValue(forKey: id)
         for panel in panels where panel.toolID == id { panel.isRetired = true }
@@ -342,6 +357,7 @@ final class EditorStudioToolHost {
                 updated.statusMessage = "Applied \(panel.title)"
                 editor.workbench.replaceSceneDocument(updated)
             }
+            systems[panel.toolID]?.drain()
             enqueueAnimationJobs(toolID: panel.toolID, runtime: panel.runtime)
             for item in panels where item.toolID == panel.toolID {
                 for (key, value) in panel.runtime.values { item.session.context.set(key, to: EditorStudioToolPanel.uiValue(value)) }
@@ -423,7 +439,39 @@ extension EditorStudioToolHost {
         permissionRequest = .init(definition: definition, presentation: presentation)
     }
 
+    func reviewAndApprove(_ requestID: UUID) async {
+        guard let request = permissionRequest, request.id == requestID, !request.checking, request.picking == nil else {
+            return
+        }
+        guard let manifest = request.definition.manifest?.system, let projectURL else {
+            approve(requestID)
+            return
+        }
+        permissionRequest?.checking = true
+        let selections = request.selections
+        let revision = pluginRevision(request.definition)
+        let valid = await Task.detached {
+            guard let grant = try? EditorSystemGrant.make(project: projectURL, revision: revision, selections: selections) else {
+                return false
+            }
+            return grant.valid(for: manifest, project: projectURL, revision: grant.revision, programs: true)
+        }.value
+        guard permissionRequest?.id == requestID else {
+            return
+        }
+        permissionRequest?.checking = false
+        guard valid else {
+            permissionRequest?.selectionError = L10n.tr("Plugin access changed. Review access again.")
+            return
+        }
+        approve(requestID, programsChecked: true)
+    }
+
     func approve(_ requestID: UUID) {
+        approve(requestID, programsChecked: false)
+    }
+
+    private func approve(_ requestID: UUID, programsChecked: Bool) {
         guard let request = permissionRequest, request.id == requestID else {
             return
         }
@@ -432,12 +480,33 @@ extension EditorStudioToolHost {
             error = "The tool is no longer available in this project."
             return
         }
+        guard request.picking == nil, !request.checking else {
+            return
+        }
+        if let system = definition.manifest?.system, Set(request.selections.keys) != system.selections {
+            permissionRequest?.selectionError = L10n.tr("Choose each required file, folder or program.")
+            return
+        }
         guard definition.signature == request.definition.signature,
+            definition.manifest?.system == nil || currentRevision(definition),
             approvalIdentity(definition) == approvalIdentity(request.definition)
         else {
             permissionRequest = nil
             error = "The tool changed while access was being reviewed. Review it again before enabling."
             return
+        }
+        if let manifest = definition.manifest?.system {
+            guard let projectURL, !EditorSystemGrant.hasSignedPackage(definition.schema.id), let grant = try? EditorSystemGrant.make(
+                project: projectURL, revision: pluginRevision(definition), selections: request.selections
+            ), grant.valid(for: manifest, project: projectURL, revision: grant.revision, programs: !programsChecked),
+                let data = try? JSONEncoder().encode(grant) else {
+                permissionRequest = nil
+                error = L10n.tr("Plugin access changed. Review access again.")
+                return
+            }
+            EditorSystemSession.invalidate(definition.schema.id, project: projectURL)
+            defaults.removeObject(forKey: systemKey(definition.schema.id) + ".suspended")
+            defaults.set(data, forKey: systemKey(definition.schema.id))
         }
         permissionRequest = nil
         var approvals = defaults.dictionary(forKey: preferenceKey) as? [String: String] ?? [:]
@@ -476,6 +545,12 @@ extension EditorStudioToolHost {
         guard (defaults.dictionary(forKey: preferenceKey) as? [String: String])?[id] == approvalIdentity(definition) else {
             return false
         }
+        if let manifest = definition.manifest?.system {
+            guard let projectURL, !EditorSystemGrant.hasSignedPackage(id), let grant = systemGrant(id) else {
+                return false
+            }
+            return grant.valid(for: manifest, project: projectURL, revision: pluginRevision(definition), programs: false)
+        }
         guard let network = definition.manifest?.network else {
             return true
         }
@@ -485,10 +560,13 @@ extension EditorStudioToolHost {
     }
 
     func unavailabilityReason(_ definition: EditorStudioToolDefinition) -> String? {
+        if EditorSystemGrant.hasSignedPackage(definition.schema.id) {
+            return L10n.tr(EditorSystemGrant.duplicate)
+        }
         if definition.manifest?.view != nil {
             return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
         }
-        guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3, 4].contains(definition.schema.apiVersion),
+        guard let platform = EditorStudioToolsPlatform.current, [1, 2, 3, 4, 5].contains(definition.schema.apiVersion),
               definition.schema.platforms.contains(platform), platform != .iPadOS || definition.manifest?.version == 2 else {
             return "This tool requires an unsupported Studio API or platform."
         }
@@ -496,7 +574,7 @@ extension EditorStudioToolHost {
            !manifest.supports(apiVersion: definition.schema.apiVersion, permissions: Set(definition.schema.permissions.map(\.rawValue))) {
             return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
         }
-        if definition.manifest == nil && definition.schema.apiVersion == 4 {
+        if definition.manifest == nil && definition.schema.apiVersion >= 4 {
             return L10n.tr("The Studio plugin manifest is invalid or unsupported.")
         }
         let supported = AdaScriptToolRuntime.supportedPermissions(apiVersion: definition.schema.apiVersion)
@@ -524,11 +602,16 @@ extension EditorStudioToolHost {
     }
 
     private func recordRevocation(_ definition: EditorStudioToolDefinition) {
+        if let projectURL, definition.manifest?.system != nil {
+            EditorSystemSession.invalidate(definition.schema.id, project: projectURL)
+        }
         var approvals = defaults.dictionary(forKey: preferenceKey) as? [String: String] ?? [:]
         approvals[definition.schema.id] = "denied:" + approvalIdentity(definition)
         defaults.set(approvals, forKey: preferenceKey)
         defaults.removeObject(forKey: pluginAIKey(definition.schema.id))
         defaults.removeObject(forKey: networkApprovalKey(definition.schema.id))
+        defaults.removeObject(forKey: systemKey(definition.schema.id))
+        defaults.removeObject(forKey: systemKey(definition.schema.id) + ".suspended")
     }
 
     private func approvalIdentity(_ definition: EditorStudioToolDefinition) -> String {
@@ -540,6 +623,133 @@ extension EditorStudioToolHost {
             return identity
         }
         return identity + "|" + pluginRevision(definition)
+    }
+}
+
+extension EditorStudioToolHost {
+    private func systemKey(_ id: String) -> String { preferenceKey + ".resources." + id }
+
+    func accessSuspended(_ definition: EditorStudioToolDefinition) -> Bool {
+        definition.manifest?.system != nil && (systemGrant(definition.schema.id) != nil || defaults.bool(forKey: systemKey(definition.schema.id) + ".suspended"))
+            && !isAuthorized(definition)
+    }
+
+    func systemGrant(_ id: String) -> EditorSystemGrant? {
+        guard let data = defaults.data(forKey: systemKey(id)) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(EditorSystemGrant.self, from: data)
+    }
+
+    private func systemSession(_ definition: EditorStudioToolDefinition, runtime: AdaScriptToolRuntime, project: URL) throws -> EditorSystemSession? {
+        guard let manifest = definition.manifest?.system else {
+            return nil
+        }
+        let id = definition.schema.id
+        guard let grant = systemGrant(id), grant.valid(for: manifest, project: project, revision: pluginRevision(definition), programs: false) else {
+            throw EditorStudioPluginManifest.Failure.unavailable
+        }
+        var access = EditorSystemAccess(
+            manifest: manifest,
+            grant: grant,
+            project: project,
+            package: definition.directory,
+            pluginID: id,
+            isCurrent: { [weak self, weak runtime] in
+                guard let self, let runtime, self.runtimes[id] === runtime, self.enabledIDs.contains(id) else {
+                    return false
+                }
+                return self.systemGrant(id)?.generation == grant.generation && !EditorSystemGrant.hasSignedPackage(id)
+            },
+            inUse: { [weak self] url in
+                guard let editor = self?.editor else {
+                    return true
+                }
+                return EditorSystemAccess.isOpen(url, owner: editor.workbench, project: project)
+            }
+        )
+        let folder = definition.directory
+        let revision = definition.manifestRevision
+        access.verifySource = { [weak self] in
+            guard let overrides = await self?.sourceOverrides() else {
+                return false
+            }
+            return await EditorSystemGrant.matchesSource(project: project, folder: folder, revision: revision, overrides: overrides)
+        }
+        let session = EditorSystemSession(runtime: runtime, access: access)
+        session.invalidated = { [weak self, weak runtime] in
+            if let self, let runtime, self.runtimes[id] === runtime { self.retire(id) }
+        }
+        session.inputs = { [weak self] in try self?.panels.first { $0.toolID == id }?.inputs() ?? [:] }
+        session.refresh = { [weak self] in
+            for panel in self?.panels ?? [] where panel.toolID == id {
+                for (key, value) in panel.runtime.values {
+                    panel.session.context.set(key, to: EditorStudioToolPanel.uiValue(value))
+                }
+            }
+        }
+        session.failed = { [weak self] message in
+            self?.disable(id)
+            if let self { self.defaults.set(true, forKey: self.systemKey(id) + ".suspended") }
+            self?.error = message
+        }
+        return session
+    }
+
+    func runService(_ definition: EditorStudioToolDefinition) {
+        let id = definition.schema.id
+        guard definition.manifest?.system?.kind == .service, let session = systems[id], !session.retired, session.access.isCurrent() else {
+            return
+        }
+        do {
+            _ = try session.runtime.perform("run", inputs: [:], scene: nil)
+            session.drain()
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func chooseResource(_ slot: String, requestID: UUID) async {
+        guard let request = permissionRequest, request.id == requestID, !request.checking, request.picking == nil,
+              let manifest = request.definition.manifest?.system, manifest.selections.contains(slot) else {
+            return
+        }
+        permissionRequest?.picking = slot
+        let url: URL?
+        if manifest.roots?.contains(where: { $0.id == slot && $0.kind == .folder }) == true {
+            url = await EditorStudioPluginPicker.pickFolder(title: "Choose a folder for this plugin")
+        } else if manifest.programs?.contains(where: { $0.id == slot }) == true {
+            #if os(Windows)
+            let types = ["exe"]
+            #else
+            let types: [String] = []
+            #endif
+            url = await EditorStudioPluginPicker.pick(title: "Choose a program for this plugin", extensions: types)
+        } else {
+            url = await EditorStudioPluginPicker.pick(title: "Choose a file for this plugin", extensions: [])
+        }
+        guard permissionRequest?.id == requestID else {
+            return
+        }
+        permissionRequest?.picking = nil
+        if let url { await bindResource(url, to: slot, requestID: requestID) }
+    }
+
+    func bindResource(_ url: URL, to slot: String, requestID: UUID) async {
+        guard let request = permissionRequest, request.id == requestID, !request.checking, request.picking == nil,
+              let manifest = request.definition.manifest?.system, manifest.selections.contains(slot) else {
+            return
+        }
+        permissionRequest?.picking = slot
+        let end = EditorStudioPluginPicker.openAccess(url)
+        defer { end() }
+        let selection = await Task.detached {
+            try? EditorSystemGrant.selection(url, for: slot, in: manifest)
+        }.value
+        guard permissionRequest?.id == requestID else {
+            return
+        }
+        permissionRequest?.picking = nil
+        permissionRequest?.selections[slot] = selection
+        permissionRequest?.selectionError = selection == nil ? L10n.tr("This selection is unavailable. Choose a different item.") : nil
     }
 }
 
@@ -607,7 +817,11 @@ extension EditorStudioToolHost {
     }
 
     func pluginDefinitionIsCurrent(_ definition: EditorStudioToolDefinition) -> Bool {
-        guard let projectURL, enabledIDs.contains(definition.schema.id),
+        enabledIDs.contains(definition.schema.id) && currentRevision(definition)
+    }
+
+    private func currentRevision(_ definition: EditorStudioToolDefinition) -> Bool {
+        guard let projectURL,
               let latest = try? EditorStudioToolDiscovery.discover(at: projectURL, overrides: sourceOverrides())
                 .first(where: { $0.schema.id == definition.schema.id }) else { return false }
         return latest.signature == definition.signature

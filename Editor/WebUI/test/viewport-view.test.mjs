@@ -75,4 +75,11 @@ test("editing one shadow setting preserves other fields and uses scene Undo", ()
   });
   document.undo();
   assert.deepEqual(studio.entity.components[component].shadows, before);
+  studio.setField(component, ["shadows", "cascadeCount"], 4);
+  assert.deepEqual(studio.entity.components[component].shadows, {
+    ...before,
+    cascadeCount: 4,
+  });
+  document.undo();
+  assert.deepEqual(studio.entity.components[component].shadows, before);
 });

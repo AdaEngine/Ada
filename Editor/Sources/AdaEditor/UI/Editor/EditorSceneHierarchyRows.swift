@@ -49,16 +49,38 @@ final class EditorSceneHierarchyRowInputs {
     private(set) var sceneModel: EditorSceneModel?
     private(set) var geometry: GeometryProxy?
     private(set) var scroll: ScrollViewProxy?
+    private var filter: Filter?
+
+    private struct Filter: Equatable {
+        let query: String
+        let componentType: String?
+        let language: EditorLanguage
+    }
+
+    func visibleItems(for model: EditorSceneModel, query: String, componentType: String?) -> [EditorSceneHierarchyItem] {
+        let current = Filter(query: query, componentType: componentType, language: EditorLocalization.shared.language)
+        if filter == current, let sceneModel, sceneModel.entities == model.entities,
+           sceneModel.editor?.expandedEntities == model.editor?.expandedEntities,
+           sceneModel.editor?.selectedEntity == model.editor?.selectedEntity {
+            return items
+        }
+        filter = current
+        return EditorSceneHierarchyModel.visibleItems(
+            for: model, query: query, componentType: componentType, includesResources: false, localize: L10n.tr
+        )
+    }
 
     func update(
         actions: EditorSceneHierarchyRowActions,
         items: [EditorSceneHierarchyItem],
-        sceneModel: EditorSceneModel,
-        geometry: GeometryProxy
+        sceneModel: EditorSceneModel
     ) {
         self.actions = actions
         self.items = items
         self.sceneModel = sceneModel
+    }
+
+    func update(geometry: GeometryProxy) {
         self.geometry = geometry
     }
 
@@ -69,6 +91,7 @@ final class EditorSceneHierarchyRowInputs {
     /// Releases the document and callbacks once the hierarchy leaves the screen.
     func reset() {
         actions = nil
+        filter = nil
         items = []
         sceneModel = nil
         geometry = nil

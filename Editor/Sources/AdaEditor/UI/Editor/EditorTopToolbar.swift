@@ -57,6 +57,7 @@ struct EditorTopToolbar: View {
                 }
                 #endif
             }
+            .drawingGroup()
 
             SearchBar(text: viewModel.searchTextBinding, prompt: viewModel.searchPrompt)
                 .searchBarStyle(EditorToolbarSearchBarStyle(theme: theme))
@@ -248,12 +249,20 @@ struct EditorTopToolbar: View {
             Text("\u{E5D4}")
                 .font(AdaEditorMaterialSymbolFont.font(size: 18))
                 .foregroundColor(theme.editorColors.text)
-                .frame(width: 30, height: 30)
+                .frame(width: max(30, runDestinationControlHeight), height: max(30, runDestinationControlHeight))
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .editorCommandHelp("More Toolbar Actions")
         .accessibilityLabel(L10n.tr("More Toolbar Actions"))
         .accessibilityIdentifier("AdaEditor.Toolbar.More")
+    }
+
+    private var runDestinationControlHeight: Float {
+        #if os(iOS)
+        44
+        #else
+        compact ? 26 : 28
+        #endif
     }
 
     private var runDestinationControls: some View {
@@ -271,7 +280,10 @@ struct EditorTopToolbar: View {
                     .foregroundColor(theme.editorColors.muted)
             }
             .padding(.horizontal, 8)
-            .frame(width: destinationName == nil ? metrics.toolbarRunDestinationWidth : (metrics.size.width < 1120 ? 128 : 190), height: compact ? 26 : 28)
+            .frame(
+                width: destinationSymbol == nil ? metrics.toolbarRunDestinationWidth : (metrics.size.width < 1120 ? 128 : 190),
+                height: runDestinationControlHeight
+            )
         }
         .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
         .background {
@@ -286,8 +298,8 @@ struct EditorTopToolbar: View {
             }
         }
         .editorCommandHelp("Run Destination", shortcut: EditorWorkspaceShortcut.runDestination.label)
-        .disabled(destinationName != nil && !canChangeBuildTarget)
-        .accessibilityLabel(destinationName ?? L10n.text("Run Destination"))
+        .disabled(project == nil)
+        .accessibilityLabel(L10n.text("Run Destination: \(destinationName ?? runDestination.pickerLabel)"))
         .accessibilityIdentifier("AdaEditor.RunDestination.Button")
     }
 
@@ -365,92 +377,6 @@ extension EditorCloudAccount {
                 throw error
             }
         }
-    }
-}
-
-struct EditorRunDestinationMenu: View {
-    let selectedDestination: EditorRunDestination
-    let onSelect: (EditorRunDestination) -> Void
-    var androidTargets: [EditorAndroidTarget] = []
-    var selectedAndroidTargetID: String?
-    var androidStatus = ""
-    var onSelectAndroid: ((EditorAndroidTarget) -> Void)?
-    var onRefreshAndroid: (() -> Void)?
-    var onAndroidSettings: (() -> Void)?
-
-    private var menuWidth: Float { selectedDestination == .android ? 300 : EditorRunDestinationMenuLayout.width }
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(EditorRunDestination.toolbarDestinations, id: \.self) { destination in
-                Button(
-                    action: { onSelect(destination) },
-                    label: {
-                        HStack(spacing: 8) {
-                            Text(destination.rawValue)
-                                .font(.system(size: 12))
-                            Spacer()
-                            if selectedDestination == destination {
-                                Text("\u{E5CA}")
-                                    .font(AdaEditorMaterialSymbolFont.font(size: 15))
-                            }
-                        }
-                        .foregroundColor(selectedDestination == destination ? theme.editorColors.blue : theme.editorColors.text)
-                        .padding(.horizontal, 10)
-                        .frame(width: menuWidth, height: EditorRunDestinationMenuLayout.rowHeight)
-                    }
-                )
-                .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
-                .accessibilityIdentifier("AdaEditor.RunDestination.\(destination.rawValue)")
-            }
-            if selectedDestination == .android {
-                Text(androidStatus).font(.system(size: 11)).foregroundColor(theme.editorColors.muted)
-                    .lineLimit(3).padding(.horizontal, 10).frame(width: menuWidth)
-                ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: 0) {
-                ForEach(androidTargets) { target in
-                    Button(action: { onSelectAndroid?(target) }) {
-                        HStack(spacing: 8) {
-                            Text((target.kind == .emulator ? L10n.text("Emulator · ") : L10n.text("Device · ")) + target.title)
-                                .font(.system(size: 11)).lineLimit(2)
-                            Spacer()
-                            if selectedAndroidTargetID == target.id { Text("✓").font(.system(size: 12)) }
-                        }
-                        .foregroundColor(theme.editorColors.text).padding(.horizontal, 10)
-                        .frame(width: menuWidth, height: 42)
-                    }
-                    .buttonStyle(EditorChromeHoverButtonStyle(theme: theme)).disabled(!target.isAvailable)
-                    .accessibilityIdentifier("AdaEditor.Android.Target." + target.id)
-                }
-                }
-                }.frame(width: menuWidth, height: min(Float(androidTargets.count) * 42, 210))
-                HStack(spacing: 16) {
-                    Button(L10n.text("Refresh")) { onRefreshAndroid?() }.foregroundColor(theme.editorColors.blue)
-                    Button(L10n.text("Android Settings…")) { onAndroidSettings?() }.foregroundColor(theme.editorColors.blue)
-                }
-                .font(.system(size: 11)).padding(10)
-            }
-        }
-        .padding(4)
-        .frame(width: menuWidth + 8)
-        .background(RoundedRectangleShape(cornerRadius: 8).fill(theme.editorColors.surfaceElevated))
-        .overlay {
-            RoundedRectangleShape(cornerRadius: 8)
-                .stroke(theme.editorColors.border, lineWidth: 1)
-        }
-        .accessibilityIdentifier("AdaEditor.RunDestination.Menu")
-    }
-}
-
-enum EditorRunDestinationMenuLayout {
-    static let width: Float = 108
-    static let rowHeight: Float = 30
-    static let trailingOffset: Float = 92
-
-    static func topOffset(toolbarHeight: Float) -> Float {
-        toolbarHeight - 2
     }
 }
 

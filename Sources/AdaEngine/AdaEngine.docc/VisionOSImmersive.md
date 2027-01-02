@@ -7,6 +7,9 @@ backend. Add the AdaEngine and AdaEngineEmbeddable products. Set
 The system can provide indirect selection rays even without hand permission.
 There is no raw gaze stream.
 
+To try a portable AdaScript scene from desktop Studio on a headset, see
+<doc:PlayerPreview>.
+
 ## Put a live AdaUI button beside an entity
 
 Keep the declaration in a file importing AdaEngine. This example places a

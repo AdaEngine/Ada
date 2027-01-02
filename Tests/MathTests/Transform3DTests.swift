@@ -18,6 +18,21 @@ import QuartzCore
 
 @Suite("Transform 3D Tests")
 struct Transform3DTests {
+    @Test("Direct TRS composition preserves signed, nonuniform and degenerate bone scales")
+    func boneTransformComposition() {
+        let translations: [Vector3] = [.zero, [1.25, -2, 43]]
+        let rotations = [Quat(axis: .right, angle: 0), Quat(axis: .up, angle: 1.23), Quat(axis: .right, angle: -0.75)]
+        let scales: [Vector3] = [.one, [-1, 0.125, 3], [0, -4, 0]]
+        for translation in translations {
+            for rotation in rotations {
+                for scale in scales {
+                    let reference = Transform3D(translation: translation) * Transform3D(quat: rotation) * Transform3D(scale: scale)
+                    #expect(Transform3D(translation: translation, rotation: rotation, scale: scale) == reference)
+                }
+            }
+        }
+    }
+
     @Test func `matrix scale`() {
         // given
         var a = Transform3D(columns: [
@@ -33,14 +48,14 @@ struct Transform3DTests {
             [18, 30, 44, 12],
             [26, 42, 60, 16]
         ])
-        
+
         // then
         a.scale = b
-        
+
         // when
         #expect(a == c)
     }
-    
+
     @Test func `matrix multiply`() {
         // given
         let matA = Transform3D(
@@ -49,39 +64,39 @@ struct Transform3DTests {
             [8, 10, 2, 3],
             [3, 3, 4, 8]
         )
-        
+
         let matB = Transform3D(
             [3, 10, 12, 18],
             [12, 1, 4, 9],
             [9, 10, 12, 2],
             [3, 12, 4, 10]
         )
-        
+
         let expectedRes = Transform3D(
             [210, 267, 236, 271],
             [93, 149, 104, 149],
             [171, 146, 172, 268],
             [105, 169, 128, 169]
         )
-        
+
         // when
         let res = matB * matA
-        
+
         // then
         #expect(expectedRes == res)
     }
-    
+
     #if canImport(QuartzCore)
     @Test
     func `affine Transform To 3D equals Quartz affine to Transform3D`() {
         // given
         let cgAffine = CGAffineTransform(translationX: 30, y: 4).scaledBy(x: 2, y: 2).rotated(by: 30)
         let myAffine = Transform2D(translation: [30, 4]).scaledBy(x: 2, y: 2).rotated(by: 30)
-        
+
         // when
         let caTransform3D = CATransform3DMakeAffineTransform(cgAffine)
         let myTransform3D = Transform3D(fromAffineTransform: myAffine)
-        
+
         // then
         TestUtils.assertEqual(cgAffine, myAffine)
         TestUtils.assertEqual(caTransform3D, myTransform3D)
@@ -264,7 +279,7 @@ extension Transform3DTests {
 
     @Test func `ortho transform3D multiple by vector is equal simd ortho multiply by vector`() {
         // given
-        let aspectRation: Float = 800.0/600.0
+        let aspectRation: Float = 800.0 / 600.0
         let scale: Float = 1.0
 
         let myTransform = Transform3D.orthographic(left: -aspectRation * scale, right: aspectRation * scale, top: scale, bottom: -scale, zNear: 0, zFar: 1)

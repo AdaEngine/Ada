@@ -147,10 +147,11 @@ struct EditorBuildExportSettingsView: View {
     #endif
 }
 
-private struct EditorBuildToolButtonStyle: ButtonStyle {
+struct EditorBuildToolButtonStyle: ButtonStyle {
     let theme: Theme
     var height: Float = 30
     var width: Float?
+    var prominent = false
 
     func makeBody(configuration: Configuration) -> some View {
         let highlighted = configuration.state.isEnabled
@@ -163,11 +164,11 @@ private struct EditorBuildToolButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .frame(minWidth: 68)
             .frame(width: width, height: height)
-            .background(shape.fill(theme.editorColors.surface))
+            .background(shape.fill(prominent ? theme.editorColors.blue.opacity(0.35) : theme.editorColors.surface))
             .overlay {
                 shape.fill(highlighted ? theme.editorColors.text.opacity(0.10) : .clear)
             }
-            .overlay { shape.stroke(theme.editorColors.border, lineWidth: 1) }
+            .overlay { shape.stroke(prominent ? theme.editorColors.blue : theme.editorColors.border, lineWidth: 1) }
             .opacity(configuration.state.isEnabled ? 1 : 0.45)
     }
 }

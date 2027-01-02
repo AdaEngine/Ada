@@ -45,8 +45,19 @@ public struct ContactShadows3D: Codable, Equatable, Sendable {
     }
 }
 
-/// Directional shadow quality. One cascade preserves the original coverage; up to three fit camera frustum slices.
+/// Directional shadow quality. One cascade preserves the original coverage. Up to four fit camera frustum slices.
 public struct ShadowSettings3D: Codable, Sendable {
+    static let maximumCascadeCount = 4
+
+    static func clampedCascadeCount(_ count: Int) -> Int {
+        min(max(count, 1), maximumCascadeCount)
+    }
+
+    /// Keep the horizontal atlas within the 8192-pixel texture limit.
+    var tileResolution: Int {
+        min(max(resolution, 256), cascadeCount >= 3 ? 2048 : 4096)
+    }
+
     public var isEnabled: Bool
     public var cascadeCount: Int
     public var splitLambda: Float

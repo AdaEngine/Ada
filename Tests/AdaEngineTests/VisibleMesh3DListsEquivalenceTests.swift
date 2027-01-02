@@ -145,11 +145,17 @@ struct VisibleMesh3DListsEquivalenceTests {
                 digest.add("frame \(frame) pass \(entry.pass)")
                 let count = lists.count(view: view, pass: entry.pass)
                 lastCount = count
-                digest.add("count \(count.candidates) \(count.visibleMeshes) \(count.frustumRejected) \(count.distanceRejected) \(count.drawCalls) \(count.triangles) \(count.lod0Triangles) \(count.lodInstances)")
+                digest.add(
+                    "count \(count.candidates) \(count.visibleMeshes) \(count.frustumRejected) \(count.distanceRejected) "
+                        + "\(count.drawCalls) \(count.triangles) \(count.lod0Triangles) \(count.lodInstances)"
+                )
                 for item in lists.items(view: view, pass: entry.pass) {
                     let materialIndex = scene.materials.firstIndex { $0 === item.material } ?? -1
                     let meshIndex = scene.meshes.firstIndex { $0.models.count == item.mesh.models.count && $0.bounds == item.mesh.bounds } ?? -1
-                    digest.add("item \(item.entity) m\(item.modelIndex) p\(item.partIndex) mat\(materialIndex) mesh\(meshIndex) range \(String(describing: item.batchRange)) cast \(item.castShadows) recv \(item.receiveShadows) skin \(item.skinningBuffer != nil)")
+                    digest.add(
+                        "item \(item.entity) m\(item.modelIndex) p\(item.partIndex) mat\(materialIndex) mesh\(meshIndex) "
+                            + "range \(String(describing: item.batchRange)) cast \(item.castShadows) recv \(item.receiveShadows) skin \(item.skinningBuffer != nil)"
+                    )
                 }
                 for instance in lists.buffers(view: view, pass: entry.pass).instances?.elements ?? [] {
                     digest.add("\(instance.modelMatrix) \(instance.color) \(instance.material) \(instance.textureFlags) \(instance.shadowFlags) \(instance.previousModelMatrix)")
@@ -177,6 +183,71 @@ struct VisibleMesh3DListsEquivalenceTests {
         let first = digest(of: try makeScene(count: 150))
         let second = digest(of: try makeScene(count: 150))
         #expect(first.0 == second.0)
+    }
+
+    @Test("Grouped placements match separate submissions for camera, shadows, culling and LOD changes")
+    func groupedPlacementEquivalence() throws {
+        let scene = try makeScene(count: 4)
+        let device = unsafe RenderEngine.shared.renderDevice
+        let projection = Transform3D.perspective(fieldOfView: .degrees(70), aspectRatio: 1, zNear: 0.1, zFar: 200)
+        var source = scene.sources[3]
+        source.transform = Transform3D(translation: [0, 0, 1])
+        source.previousTransform = .identity
+        source.alternatives = [scene.meshes[1]]
+        source.thresholds = [0.1]
+        source.maximumDistance = 70
+        source.fadeDistance = 12
+        source.materials = [scene.materials[3], scene.materials[5]]
+        let depths: [Float] = [3, 5, 65, 66, 90, 6, 8]
+        let placements = depths.indices.map { index in
+            Mesh3DInstance(id: UInt64(index), transform: Transform3D(translation: [0, 0, depths[index]]), color: [1, Float(index) / 8, 1, 1])
+        }
+        source.instances = placements
+        source.previousInstances = placements.map { Mesh3DInstance(id: $0.id) }
+        let separate = placements.map { placement in
+            var single = source
+            single.instances = [placement]
+            single.previousInstances = [Mesh3DInstance(id: placement.id)]
+            return single
+        }
+        func prepare(_ sources: [Mesh3DRenderSource], pass: Int) -> VisibleMesh3DLists {
+            var lists = VisibleMesh3DLists()
+            var materials = PBR3DUniforms()
+            materials.beginFrame()
+            lists.prepare(
+                sources: sources,
+                view: 1,
+                pass: pass,
+                viewMatrix: .identity,
+                projection: projection,
+                cullingProjection: projection,
+                settings: MeshVisibilitySettings3D(gpuOcclusion: true),
+                device: device,
+                materials: &materials
+            )
+            return lists
+        }
+        for pass in [-1, 0] {
+            let grouped = prepare([source], pass: pass)
+            let reference = prepare(separate, pass: pass)
+            let count = grouped.count(view: 1, pass: pass)
+            let expected = reference.count(view: 1, pass: pass)
+            #expect(count.visibleMeshes == 6)
+            #expect(count.lodInstances[0] > 0 && count.lodInstances[1] > 0)
+            #expect(count.triangles == expected.triangles && count.lod0Triangles == expected.lod0Triangles)
+            let draws = grouped.items(view: 1, pass: pass).compactMap(\.batchRange)
+            #expect(draws == reference.items(view: 1, pass: pass).compactMap(\.batchRange))
+            let length = try #require(draws.last?.upperBound)
+            #expect(length > 0)
+            let actual = try #require(grouped.buffers(view: 1, pass: pass).instances?.buffer)
+            let original = try #require(reference.buffers(view: 1, pass: pass).instances?.buffer)
+            for index in 0..<Int(length) {
+                let offset = index * MemoryLayout<Flat3DInstanceData>.stride
+                let row = unsafe actual.contents().load(fromByteOffset: offset, as: Flat3DInstanceData.self)
+                let control = unsafe original.contents().load(fromByteOffset: offset, as: Flat3DInstanceData.self)
+                #expect(row == control)
+            }
+        }
     }
 
     /// Prints how long a camera pass takes over many meshes. It asserts nothing about speed.

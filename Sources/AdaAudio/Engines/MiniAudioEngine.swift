@@ -29,16 +29,29 @@ struct MiniAudioEngine: AudioEngine, @unchecked Sendable {
     }
 
     let engine: MiniAudioStorage
+    let mixer: MiniAudioMixer
 
     init(headless: Bool = false) throws {
-        unsafe engine = try MiniAudioStorage(headless: headless)
+        unsafe try self.init(storage: MiniAudioStorage(headless: headless))
+    }
+
+    init(output: Self) throws {
+        unsafe try self.init(storage: MiniAudioStorage(host: output.engine))
+    }
+
+    private init(storage: MiniAudioStorage) throws {
+        engine = storage
+        mixer = unsafe try MiniAudioMixer(owner: storage)
     }
 
     // MARK: - AudioEngine
 
     func start() throws { unsafe try engine.start() }
     func stop() throws { unsafe try engine.stop() }
-    func update(_: AdaUtils.TimeInterval) { unsafe engine.update() }
+    func update(_: AdaUtils.TimeInterval) {
+        unsafe mixer.advance()
+        unsafe engine.update()
+    }
 
     var masterVolume: Float {
         get { unsafe ma_engine_get_volume(engine.enginePtr) }
@@ -192,6 +205,7 @@ final class MiniSound: Sound {
     private let sound: UnsafeMutablePointer<ma_sound>
     let engineOwner: MiniAudioStorage
     private let memorySource: MiniAudioMemorySource?
+    private var bus: MiniAudioBus?
 
     init(from fileURL: URL, engine: MiniAudioStorage) throws {
         let pointer = UnsafeMutablePointer<ma_sound>.allocate(capacity: 1)
@@ -230,6 +244,14 @@ final class MiniSound: Sound {
     }
 
     deinit { ma_sound_uninit(sound); sound.deallocate() }
+
+    func connect(to bus: MiniAudioBus) -> Bool {
+        if self.bus === bus { return true }
+        let result = ma_node_attach_output_bus(UnsafeMutableRawPointer(sound), 0, UnsafeMutableRawPointer(bus.input), 0)
+        guard result == MA_SUCCESS else { return false }
+        self.bus = bus
+        return true
+    }
 
     func copy() throws -> Sound {
         if let memorySource {

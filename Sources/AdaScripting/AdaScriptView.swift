@@ -47,8 +47,8 @@ public struct AdaScriptViewEnvironment: Equatable, Sendable {
 
 /// Finds `@view` declarations without executing their source.
 public enum AdaScriptViewScanner {
-    public static func declarations(in sources: [AdaScriptSource]) throws -> [AdaScriptViewMetadata] {
-        try AdaScriptSchemaParser.parseViews(sources: sources)
+    public static func declarations(in sources: [AdaScriptSource], context: AdaScriptBuildContext = .init()) throws -> [AdaScriptViewMetadata] {
+        try AdaScriptSchemaParser.parseViews(sources: sources, context: context)
             .map {
                 AdaScriptViewMetadata(
                     className: $0.className,
@@ -82,7 +82,8 @@ public struct AdaScriptView: View {
 
     /// Resolves Swift factories and root arguments in the supplied host generation.
     public init(sources: [AdaScriptSource], identifier: String, registry: NativeViewRegistry, inputs: [String: UIValue] = [:]) throws {
-        let session = try NativeViewSession(sources: sources, registry: registry)
+        let selected = try AdaScriptConditionalCompilation(sources: sources)
+        let session = try NativeViewSession(sources: selected.sources, registry: registry)
         if session.scripts[identifier]?.inputs.contains(where: { field in
             field.annotations.contains { $0.name == "State" }
         }) == true {

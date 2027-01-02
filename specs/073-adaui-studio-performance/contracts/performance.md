@@ -1,0 +1,6 @@
+# Interaction and measurement contract
+
+- A resize applies the latest legal position, including the terminal sample, to the existing panels. Verify the clamped endpoint in display pixels. Count only distinct presented positions for visible motion. Record CPU work, presents and visible positions separately.
+- A timeline operation uses one consistent view of the current hierarchy. A summary can represent several channels. An empty named channel represents none. Hidden keys stay selected under additive selection. Cancel restores the original set and undo history. Imported sources remain read-only.
+- Report file read, preparation, first useful image and edit readiness separately when observable. A loading indicator or a start of rendering is insufficient evidence of an editable image. Changing the active revision invalidates stale preparation. A failed open reports the existing error.
+- Measure real inputs or committed changes using a monotonic clock. For sorted samples use nearest rank for p50, p95 and p99 and report the maximum. Keep cold, warm, synthetic and user-driven results distinct. Include sample counts, build settings and any unavailable metrics. Use the numeric budgets in [the specification](../spec.md#success-criteria).

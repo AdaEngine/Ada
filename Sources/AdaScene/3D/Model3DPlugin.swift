@@ -12,8 +12,6 @@ import AdaECS
 @_spi(Internal) import AdaRender
 import AdaTransform
 import AdaUtils
-import Foundation
-import Math
 
 /// Plugin for extracting 3D models from scene to RenderWorld.
 public struct Model3DPlugin: Plugin {
@@ -36,6 +34,7 @@ public struct Model3DPlugin: Plugin {
             names: ["CharacterLocomotion3DComponent"],
             makeDefault: { CharacterLocomotion3DComponent() }
         )
+        app.addSystem(Camera3DFrameSystem.self, on: .postUpdate)
         app.addSystem(ModelAnimationPlayback3DSystem.self, on: .postUpdate)
         app.addSystem(CharacterLocomotion3DFixedSystem.self, on: .fixedPostUpdate)
         app.addSystem(CharacterLocomotion3DPlaybackSystem.self, on: .postUpdate)
@@ -199,15 +198,30 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         active && albedo && emission
     }
 
-    private static let flatNormalTexture = Texture2D(
-        image: Image(width: 1, height: 1, color: Color(red: 0.5, green: 0.5, blue: 1))
-    )
-    private static let neutralTerrainSurfaceTexture = Texture2D(
-        image: Image(width: 1, height: 2, data: Data([255, 255, 255, 0, 0, 0, 0, 0]))
-    )
-    private static let blackTexture = Texture2D(
-        image: Image(width: 1, height: 1, color: .black)
-    )
+    private static var flatNormalTexture: Texture2D { .fallback(.flatNormal) }
+    private static var neutralTerrainSurfaceTexture: Texture2D { .fallback(.neutralTerrain) }
+
+    static func permitsGeometryGrouping(
+        _ material: PBRMaterial,
+        hasNormalMap: Bool,
+        motion: Bool,
+        edges: Bool
+    ) -> Bool {
+        guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
+            return false
+        }
+        if hasNormalMap {
+            // A plain opaque surface only samples its normal map. Metal rebinds
+            // it per draw and still checks attachment aliases and storage usage.
+            return !motion && !edges && material.graphMaterial == nil && material.effectiveAlphaMode == .opaque
+        }
+        guard let graph = material.graphMaterial else {
+            return material.effectiveAlphaMode != .blend
+        }
+        // Graph time is a uniform. Each draw keeps its own bindings and pipeline
+        // (including alpha mask or blend), in the original transparent sort order.
+        return !edges && graph.program.textures.isEmpty
+    }
 
     public init() {}
 
@@ -375,7 +389,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
         if isMotion {
             let previous = item.skinningBuffer == nil ? palette : world.getResource(Skinning3DUniforms.self)?.previousBuffer(for: item.entity) ?? palette
             renderEncoder.setResourceSet(RenderResourceSet(bindings: [
-                .init(binding: 24, shaderStages: .vertex, resource: .uniformBuffer(previous, offset: 0)),
+                .init(binding: 24, shaderStages: .vertex, resource: .storageBuffer(previous)),
             ]), index: 0)
         }
         renderEncoder.setRenderPipelineState(pipeline)
@@ -385,7 +399,7 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                     .init(binding: PBR3DUniforms.binding, shaderStages: .fragment, resource: .uniformBuffer(materialBuffer, offset: 0)),
                     .init(binding: 16, shaderStages: .fragment, resource: .texture(occlusionTexture)),
                     .init(binding: 0, shaderStages: .fragment, resource: .sampler(occlusionTexture.sampler)),
-                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .uniformBuffer(palette, offset: 0)),
+                    .init(binding: Skinning3DUniforms.binding, shaderStages: .vertex, resource: .storageBuffer(palette)),
                     .init(binding: 4, shaderStages: .fragment, resource: .texture(baseColorTexture)),
                     .init(binding: 5, shaderStages: .fragment, resource: .texture(metallicRoughnessTexture)),
                     .init(binding: 6, shaderStages: .fragment, resource: .texture(normalTexture)),
@@ -457,18 +471,14 @@ public final class Model3DDrawPass: MeshletGeometryDrawPass, @unchecked Sendable
                 instanceCount: Int(batchRange.count)
             )
         }
-        let canGroupDraw = decals == nil && !isContact && normalTexture === Self.flatNormalTexture
-            && pbrMaterial.map { material in
-                guard material.heightTexture == nil, material.shaderFeatures.isEmpty else {
-                    return false
-                }
-                guard let graph = material.graphMaterial else {
-                    return material.effectiveAlphaMode != .blend
-                }
-                // Graph time is a uniform. Each draw keeps its own bindings and pipeline
-                // (including alpha mask or blend), in the original transparent sort order.
-                return !edges && graph.program.textures.isEmpty
-            } == true
+        let canGroupDraw = decals == nil && !isContact && pbrMaterial.map { material in
+            Self.permitsGeometryGrouping(
+                material,
+                hasNormalMap: normalTexture !== Self.flatNormalTexture,
+                motion: isMotion,
+                edges: edges
+            )
+        } == true
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(.geometry) }
         drawSurface()
         if canGroupDraw { renderEncoder.allowIndexedDrawGrouping(nil) }

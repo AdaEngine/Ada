@@ -69,15 +69,46 @@ public struct GlassVertexData: Sendable {
 public struct GlassPipeline: RenderPipelineConfigurator {
     private let shader: AssetHandle<ShaderModule>
 
+    private enum OptionalPipelineError: Error {
+        case missingShaderStage
+    }
+
     public init() {
         self.shader = ShaderModule.loadRequiredBuiltin(at: "Shaders/glass", from: .adaModule)
+    }
+
+    package static func prefilteredDescriptor() throws -> RenderPipelineDescriptor {
+        let shader = try ShaderModule.createBuiltinVariant(at: "Shaders/glass.wesl", from: .adaModule, defines: ["ADA_GLASS_PREFILTERED"])
+        guard let vertex = shader.getShader(for: .vertex), let fragment = shader.getShader(for: .fragment) else {
+            throw OptionalPipelineError.missingShaderStage
+        }
+        var descriptor = makeDescriptor(vertex: vertex, fragment: fragment)
+        descriptor.debugName = "Glass Vertical Filter"
+        return descriptor
+    }
+
+    package static func horizontalDescriptor() throws -> RenderPipelineDescriptor {
+        let shader = try ShaderModule.createBuiltinVariant(at: "Shaders/glass_horizontal.wesl", from: .adaModule, defines: [])
+        guard let vertex = shader.getShader(for: .vertex), let fragment = shader.getShader(for: .fragment) else {
+            throw OptionalPipelineError.missingShaderStage
+        }
+        return RenderPipelineDescriptor(
+            vertex: vertex,
+            fragment: fragment,
+            debugName: "Glass Horizontal Filter",
+            backfaceCulling: false,
+            colorAttachments: [.init(format: .rgba_16f, isBlendingEnabled: false)]
+        )
     }
 
     public func configurate(
         with _: RenderPipelineEmptyConfiguration
     ) -> RenderPipelineDescriptor {
-        var pipelineDesc = RenderPipelineDescriptor(vertex: shader.asset.requiredShader(for: .vertex))
-        pipelineDesc.fragment = shader.asset.getShader(for: .fragment)
+        Self.makeDescriptor(vertex: shader.asset.requiredShader(for: .vertex), fragment: shader.asset.getShader(for: .fragment))
+    }
+
+    private static func makeDescriptor(vertex: Shader, fragment: Shader?) -> RenderPipelineDescriptor {
+        var pipelineDesc = RenderPipelineDescriptor(vertex: vertex, fragment: fragment)
         pipelineDesc.debugName = "Glass Pipeline"
         pipelineDesc.backfaceCulling = false
 

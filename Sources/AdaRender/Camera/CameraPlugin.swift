@@ -43,6 +43,7 @@ public struct CameraPlugin: Plugin, DeferredRenderSnapshotPlugin {
 public struct RenderViewTarget: @unchecked Sendable {
     public var mainTexture: RenderTexture?
     public var outputTexture: RenderTexture?
+    private var usesWindowDrawableAsMainTexture = false
     /// Presentation coordinates in the drawable. All earlier passes operate in local coordinates.
     package var presentationViewport: Rect?
     package var postEffectResolved: RenderTexture?
@@ -107,9 +108,38 @@ public struct RenderViewTarget: @unchecked Sendable {
 
     public init() {}
 
+    mutating func clearFrameOutput() {
+        if usesWindowDrawableAsMainTexture {
+            mainTexture = nil
+            usesWindowDrawableAsMainTexture = false
+        }
+        outputTexture = nil
+    }
+
+    mutating func useDrawableAsMainTexture(_ drawable: RenderTexture) {
+        if let mainTexture {
+            retiredFrameTextures.append(contentsOf: retireFrameTextures([mainTexture]))
+        }
+        mainTexture = drawable
+        usesWindowDrawableAsMainTexture = true
+    }
+
+    package func scheduleColorOutputCompletion(for texture: RenderTexture, on commandBuffer: any CommandBuffer) {
+        guard texture === outputTexture else {
+            return
+        }
+        if usesWindowDrawableAsMainTexture {
+            texture.scheduleRenderCompletion(on: commandBuffer)
+        } else {
+            commandBuffer.addCompletedHandler { [texture] in
+                texture.notifyRenderCompleted()
+            }
+        }
+    }
+
     var cacheableCopy: Self {
         var copy = self
-        copy.outputTexture = nil
+        copy.clearFrameOutput()
         copy.presentationViewport = nil
         // The effect node exposes its result as mainTexture to UI, including its clip and glass passes.
         if let scene = copy.postEffectScene {
@@ -158,13 +188,13 @@ public struct ExtractedCameraSource: Sendable {
     dependencies: [.after("AdaRender.CreateWindowSurfacesSystem")]
 )
 func ConfigurateRenderViewTarget(
-    _ query: Query<Entity, Ref<Camera>, Ref<RenderViewTarget>, ExtractedCameraSource>,
+    _ query: Query<Ref<Camera>, Ref<RenderViewTarget>, ExtractedCameraSource, CameraRenderGraph>,
     _ surfaces: Res<WindowSurfaces>,
     _ primaryWindow: Res<PrimaryWindowId?>,
     _ renderDevice: Res<RenderDeviceHandler>,
     _ cachedViewTargets: ResMut<ExtractedCameraRenderViewTargets>
 ) {
-    query.forEach { _, camera, renderViewTarget, source in
+    query.forEach { camera, renderViewTarget, source, graph in
         // Restore the low-resolution scene target cached before the previous temporal resolve.
         if renderViewTarget.temporalUpscalingActive {
             renderViewTarget.mainTexture = renderViewTarget.temporalInputTexture
@@ -175,7 +205,7 @@ func ConfigurateRenderViewTarget(
         renderViewTarget.temporalJitter = .zero
         renderViewTarget.pixelPerfect = nil
         // A drawable belongs to this frame only, including frames we cannot render.
-        renderViewTarget.outputTexture = nil
+        renderViewTarget.wrappedValue.clearFrameOutput()
         ageRetiredFrameTextures(renderViewTarget)
         if camera.postEffect == nil && renderViewTarget.postEffectOutput != nil {
             renderViewTarget.postEffectOutput = nil
@@ -256,16 +286,18 @@ func ConfigurateRenderViewTarget(
             renderViewTarget.outputTexture = RenderTexture(
                 gpuTexture: drawable.texture,
                 sampler: cachedViewTargets.wrappedValue.drawableSampler(for: renderDevice.renderDevice),
-                format: swapchain.drawablePixelFormat
+                format: swapchain.drawablePixelFormat,
+                scaleFactor: scale
             )
         }
 
         if case let .texture(asset) = camera.renderTarget { renderViewTarget.outputTexture = asset.asset }
 
         renderViewTarget.pixelPerfect = pixelPerfect
+        let upscaling = unsafe camera.wrappedValue.resolvedUpscaling(default: RenderEngine.configurations.upscaling)
         let viewportSize = pixelPerfect?.resolution ?? resolveRenderSize(
             outputSize: outputSize,
-            mode: camera.rasterizationRateMap != nil ? .disabled : camera.temporalUpscaling.map { .spatial(renderScale: $0.renderScale) } ?? (unsafe RenderEngine.configurations.upscaling),
+            mode: camera.rasterizationRateMap != nil ? .disabled : camera.temporalUpscaling.map { .spatial(renderScale: $0.renderScale) } ?? upscaling,
             // The portable temporal method needs no vendor SDK, so it can lower the render size on every device.
             supportsSpatialUpscaling: renderDevice.renderDevice.supportsSpatialUpscaling || camera.temporalUpscaling != nil
         )
@@ -283,6 +315,25 @@ func ConfigurateRenderViewTarget(
             )
         // The low-resolution picture has one texel per art pixel; the output's scale factor does not apply to it.
         let mainScale: Float = pixelPerfect != nil ? 1 : scale
+
+        if case .window = camera.renderTarget,
+            graph.subgraphLabel == .camera2D,
+            let drawable = renderViewTarget.outputTexture,
+            drawable.pixelFormat == .bgra8,
+            outputViewport == Rect(origin: .zero, size: drawable.size.toSize()),
+            viewportSize == drawable.size,
+            upscaling == .disabled || !renderDevice.renderDevice.supportsSpatialUpscaling,
+            camera.windowViewport == nil,
+            camera.postEffect == nil,
+            camera.temporalUpscaling == nil,
+            camera.rasterizationRateMap == nil,
+            pixelPerfect == nil,
+            !camera.clearFlags.contains(.loadExistingColor) {
+            // The passes can write to the drawable in place. UpscaleNode skips identical targets.
+            renderViewTarget.wrappedValue.useDrawableAsMainTexture(drawable)
+            cachedViewTargets.targets[source.entityId] = renderViewTarget.wrappedValue.cacheableCopy
+            return
+        }
 
         if renderViewTarget.mainTexture == nil
             || renderViewTarget.mainTexture?.isSceneViewSurface == true
@@ -417,7 +468,8 @@ func resolveWindowSurface(
     in surfaces: WindowSurfaces,
     primaryWindow: PrimaryWindowId?
 ) -> WindowSurface? {
-    if let surface = surfaces.windows[ref] {
+    let windows: SparseSet<WindowRef, WindowSurface> = surfaces.windows
+    if let surface = windows[ref] {
         return surface
     }
 
@@ -428,7 +480,7 @@ func resolveWindowSurface(
         return nil
     }
 
-    return surfaces.windows[.primary]
+    return windows[.primary]
 }
 
 struct CameraRenderNode: RenderNode {
@@ -463,6 +515,7 @@ extension RenderNodeLabel {
 
 extension RenderGraph.Label {
     package static let camera2D: RenderGraph.Label = "Scene 2D Render Graph"
+    package static let camera3D: RenderGraph.Label = "Scene 3D Render Graph"
 }
 
 @Component

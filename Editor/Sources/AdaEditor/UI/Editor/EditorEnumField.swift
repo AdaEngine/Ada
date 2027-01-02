@@ -8,7 +8,10 @@ struct EditorEnumField: View {
     var localizesValues = true
     var compact = false
     var leadingSymbol: String?
+    var minimumHeight: Float?
     @Environment(\.theme) private var theme
+    @Environment(\.userInterfaceIdiom) private var userInterfaceIdiom
+    @Environment(\.editorAgentTextScale) private var textScale
 
     var body: some View {
         DropDown(selection: selection, options: cases.map { .init(label: label($0), value: $0) }, identifier: accessibilityID) {
@@ -17,12 +20,12 @@ struct EditorEnumField: View {
                 if let leadingSymbol {
                     Text(verbatim: leadingSymbol).environment(\.font, AdaEditorMaterialSymbolFont.font(size: 16))
                 }
-                Text(label(value)).font(.system(size: 12)).lineLimit(1)
+                Text(label(value)).font(.system(size: 12 * (minimumHeight == nil ? 1 : textScale))).lineLimit(minimumHeight == nil ? 1 : 2)
                 Spacer(minLength: 0)
                 Text("\u{E5CF}").environment(\.font, AdaEditorMaterialSymbolFont.font(size: 16))
             }
             .padding(.horizontal, compact ? 4 : 8)
-            .frame(height: fieldHeight)
+            .frame(minHeight: minimumHeight ?? fieldHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundColor(theme.editorColors.text)
         }
@@ -38,7 +41,7 @@ struct EditorEnumField: View {
         #if IOS || VISIONOS || ANDROID
         44
         #else
-        AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30
+        userInterfaceIdiom == .desktop ? (AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 30) : 44
         #endif
     }
 }

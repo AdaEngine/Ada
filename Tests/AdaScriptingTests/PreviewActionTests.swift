@@ -1,3 +1,4 @@
+import AdaScriptCompilerCore
 import AdaScripting
 import AdaUI
 import Foundation
@@ -77,6 +78,26 @@ struct PreviewActionTests {
         #expect(throws: (any Error).self) {
             try mount(code.replacingOccurrences(of: "hp = max(0, hp - 40)", with: "writeFile()"))
         }
+        let protected = code.replacingOccurrences(of: "@uiAction", with: "@available(AdaStudio, 0, *) @uiAction")
+        #expect(throws: AdaScriptConditionDiagnostic.self) {
+            let unavailable = try mount(protected)
+            withExtendedLifetime(unavailable) { model.perform("damage") }
+        }
         #expect(model.value("health") == .number(40))
+        let choice = code.replacingOccurrences(of: "func damage() { hp = max(0, hp - 40); }", with: """
+        func damage() {
+        #if NEVER
+        hp = 9;
+        #else
+        if #available(AdaStudio, 0, *) { hp = 1; }
+        else if #available(AdaEngine, 0, *) { hp = 2; }
+        #endif
+        }
+        """)
+        let guarded = try mount(choice)
+        withExtendedLifetime(guarded) {
+            model.perform("damage")
+            #expect(model.value("health") == .number(2))
+        }
     }
 }

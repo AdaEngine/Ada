@@ -26,6 +26,7 @@ describes the intended design even when its implementation is still planned.
 
 | ADR | Status | Implementation | Decision |
 | --- | --- | --- | --- |
+| [ADR-0043](0043-native-runtime-extensions.md) | Accepted | In progress | Load native runtime extensions in the game process |
 | [ADR-0001](0001-ada-script-annotation-modules.md) | Accepted | Implemented | Annotation-driven modules, imports, and discovery without `main()` |
 | [ADR-0002](0002-ada-script-ecs-query-api.md) | Accepted | Implemented | Iterator-based ECS queries, canonical filter syntax, and inferred access |
 | [ADR-0003](0003-ada-script-components-and-resources.md) | Accepted | Implemented | Ada Script-defined components and resources backed by generated Swift types |
@@ -40,6 +41,7 @@ describes the intended design even when its implementation is still planned.
 | [ADR-0016](0016-temporarily-disable-adascript-adaui.md) | Accepted | Partial (disablement shipped; redesign planned) | Temporarily disable AdaUI views in AdaScript and define the compiler/catalog/runtime redesign |
 | [ADR-0023](0023-studio-tools-ui-panels.md) | Accepted | Partial (local foundation; not released) | Project-local Studio tools with .ui panels, detached bindings/actions and document history |
 | [ADR-0024](0024-ada-script-testing.md) | Proposed | Partial (all but timeout and Editor integration; not released) | `@test` functions inline or under `Tests/`, an isolated `TestWorld` per test, and a runner bridged into `swift test` |
+| [ADR-0043](0043-adascript-conditional-compilation.md) | Accepted | Local implementation, validation pending | Shared source selection, runtime OS and product checks, availability and deprecation |
 
 ## Multiplayer decisions
 
@@ -99,3 +101,4 @@ P0, P1 and P2 indicate the suggested order of investigation. Each proposal can b
 | --- | --- | --- | --- |
 | [ADR-0026](0026-scripted-asset-generation-and-autonomous-studio.md) | Accepted | Implemented (not released) | Sandboxed AdaScript generators for voxel models, GLB models, WAV sounds and PNG sprites, measured audio, the `AudioSource` component, and an autonomous design-plan-build-accept workflow for Studio agents |
 | [ADR-0032](0032-ada-ai-desktop-external-tools.md) | Accepted | Planned | Desktop-managed MCP connections and local tool authorization for hosted Ada AI |
+| [ADR-0044](0044-studio-system-plugins.md) | Accepted | Local desktop implementation | AdaScript system plugins, reviewed workers, speech providers and bounded native memory |

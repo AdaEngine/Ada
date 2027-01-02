@@ -33,6 +33,7 @@ struct EditorNotificationBell: View {
 struct EditorNotificationOverlay: View {
     let model: EditorViewModel
     let size: Size
+    var workbenchID: UUID? = nil
     var center = EditorNotificationCenter.shared
     @State
     private var owner = UUID()
@@ -42,8 +43,18 @@ struct EditorNotificationOverlay: View {
     private var width: Float { max(0, min(420, size.width - 24)) }
     private var height: Float { max(0, min(560, size.height - 64)) }
 
+    private var visibleToasts: [EditorNotification] {
+        #if os(macOS) || os(Windows) || os(Linux)
+        return center.toasts.filter {
+            $0.id != EditorCLISetup.notificationID || workbenchID.map(EditorCLISetup.shared.ownsWarning) == true
+        }
+        #else
+        return center.toasts
+        #endif
+    }
+
     private var toastHeight: Float {
-        center.toasts.reduce(40) { height, item in
+        visibleToasts.reduce(40) { height, item in
             height + (center.recoveries[item.id] == nil ? 150 : (width < 395 ? 238 : 196))
         }
     }
@@ -65,7 +76,7 @@ struct EditorNotificationOverlay: View {
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
-                        ForEach(center.toasts) { item in
+                        ForEach(visibleToasts) { item in
                             notificationCard(item)
                         }
                     }
@@ -73,7 +84,7 @@ struct EditorNotificationOverlay: View {
                 }
                 .frame(
                     width: min(width + 40, max(0, size.width - 16)),
-                    height: center.toasts.isEmpty ? 0 : min(height, toastHeight)
+                    height: visibleToasts.isEmpty ? 0 : min(height, toastHeight)
                 )
             }
         }
@@ -188,11 +199,19 @@ struct EditorNotificationCard: View {
     @Environment(\.theme)
     private var theme
 
+    private var isCLISetup: Bool { item.actions.contains { $0.destination == .cliInstall } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(item.importance == .error || item.importance == .warning ? "!" : "●")
-                    .foregroundColor(item.importance.isPersistent ? Color.fromHex(0xEAB856) : theme.editorColors.blue)
+                if isCLISetup {
+                    Text("\u{E002}")
+                        .font(AdaEditorMaterialSymbolFont.font(size: 15))
+                        .foregroundColor(theme.editorColors.controlWarning)
+                } else {
+                    Text(item.importance == .error || item.importance == .warning ? "!" : "●")
+                        .foregroundColor(item.importance.isPersistent ? Color.fromHex(0xEAB856) : theme.editorColors.blue)
+                }
                 Text(item.isRead ? L10n.tr(item.source.rawValue) : L10n.text("\(L10n.tr(item.source.rawValue)) · New")).font(.system(size: 11))
                 Spacer()
                 Text(item.createdAt.formatted(date: .omitted, time: .shortened)).font(.system(size: 11))
@@ -207,10 +226,14 @@ struct EditorNotificationCard: View {
             }
             HStack(spacing: 12) {
                 ForEach(Array(item.actions.enumerated()), id: \.offset) { entry in
-                    Button(entry.element.title) { center.perform(entry.element, notificationID: item.id) }
-                        .accessibilityIdentifier("AdaEditor.Notification.Action.\(item.id).\(entry.offset)")
+                    if isCLISetup {
+                        actionButton(entry.element, index: entry.offset)
+                            .buttonStyle(EditorBuildToolButtonStyle(theme: theme, prominent: entry.element.destination == .cliInstall))
+                    } else {
+                        actionButton(entry.element, index: entry.offset)
+                    }
                 }
-                if !item.isRead {
+                if !item.isRead, !isCLISetup {
                     Button(L10n.text("Mark read")) { center.markRead(item.id) }
                 }
             }
@@ -226,6 +249,11 @@ struct EditorNotificationCard: View {
         .onHover { center.setHovered(item.id, $0) }
         .onDisappear { center.setHovered(item.id, false) }
         .accessibilityIdentifier("AdaEditor.Notification.\(item.id)")
+    }
+
+    private func actionButton(_ action: EditorNotificationAction, index: Int) -> some View {
+        Button(isCLISetup ? L10n.tr(action.title) : action.title) { center.perform(action, notificationID: item.id) }
+            .accessibilityIdentifier("AdaEditor.Notification.Action.\(item.id).\(index)")
     }
 }
 

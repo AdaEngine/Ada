@@ -62,6 +62,8 @@ struct EditorSceneViewportView: View {
     var onPreviewLoading: ((Bool, UUID) -> Void)?
     var isDocumentActive = true
     var sessionViewer: EditorSessionViewerModel?
+    var mobileWorkspace: MobileEditorWorkspaceSession?
+    @State private var showMobileOptions = false
 
     @State private var sequencePlayer = EditorSceneSequencePlayer()
     @State private var performanceSession = EditorGamePerformanceSession()
@@ -73,12 +75,13 @@ struct EditorSceneViewportView: View {
     private let meshCollisionOwners = EntityQuery(where: .has(SceneMeshCollisionStatus.self))
     @State private var isLoadingScene = false
     @State private var hasInstancedCSG = false
-    @State private var loadingProgress = EditorSceneLoadingProgress()
+    @State private var loadingProgress = EditorSceneProgressState()
     @State private var showsBones = false
     @State private var showsEntityMarkers = false
     @State private var displayMode: EditorSceneViewportDisplayMode = .twoD
     @State private var activeTool: EditorSceneViewportTool = .translate
-    @State var viewportModel = EditorSceneViewportModel()
+    @State private var documentViewport = EditorSceneViewportModel()
+    var viewportModel: EditorSceneViewportModel { mobileWorkspace?.viewport ?? documentViewport }
     @State private var displayedSessionCameras: [UUID: EditorSessionCamera] = [:]
     @State private var displayedSessionScene: String?
     @Environment(\.theme) var theme
@@ -118,7 +121,15 @@ struct EditorSceneViewportView: View {
         }
         .accessibilityIdentifier("AdaEditor.SceneViewport.\(document.title)")
         .onAppear {
-            selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
+            viewportModel.resumePresentation()
+            if let mobileWorkspace, mobileWorkspace.presentedDocumentID == document.id {
+                selectViewportMode(viewportModel.displayMode)
+                activeTool = viewportModel.activeTool
+            } else {
+                mobileWorkspace?.presentedDocumentID = document.id
+                selectViewportMode(has3DGeometry ? .threeD : initialDisplayMode)
+                if mobileWorkspace != nil { activeTool = viewportModel.activeTool }
+            }
             if isAssetPreview || sessionViewer != nil { selectTool(.select) }
         }
         .onChange(of: has3DGeometry) { _, hasModels in
@@ -145,8 +156,7 @@ struct EditorSceneViewportView: View {
             if revision != nil { _ = viewportModel.reloadSceneRuntimeIfReady(refreshesResources: true) }
         }
         .onDisappear {
-            try? viewportModel.updateCinematicPreview(nil, assets: nil)
-            viewportModel.disconnect()
+            viewportModel.disconnectAfterFrame()
             inspectorViewModel.clearSceneViewportActions(owner: viewportModel)
         }
         .onChange(of: isPlayingThisDocument) { _, playing in
@@ -203,8 +213,10 @@ struct EditorSceneViewportView: View {
 
     private var editViewport: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: viewportToolbarHeight)
-            GeometryReader { geometry in
+            Color.clear.frame(height: mobileWorkspace == nil ? viewportToolbarHeight : 0)
+            // Keep the viewport, compass and controls mounted as the window
+            // changes size within the same toolbar arrangement.
+            GeometryReader(projecting: { $0.width >= 680 }) { fitsInline in
                 ZStack(anchor: .bottomLeading) {
                     SceneView(
                         isInteractive: isDocumentActive,
@@ -220,6 +232,7 @@ struct EditorSceneViewportView: View {
                                 return
                             }
                             let world = app.main
+                            let presentation = viewportPresentation
                             viewportModel.loadSceneWorld(
                                 world,
                                 application: app,
@@ -228,9 +241,9 @@ struct EditorSceneViewportView: View {
                                     isLoadingScene = loading
                                     onPreviewLoading?(loading, owner)
                                 },
-                                onLoadingProgress: { loadingProgress = $0 },
-                                onPreviewBatch: { [weak viewportPresentation] in
-                                    viewportPresentation?.invalidateAnnotations()
+                                onLoadingProgress: { loadingProgress.value = $0 },
+                                onPreviewBatch: { [weak presentation] in
+                                    presentation?.invalidateAnnotations()
                                     viewProxy.setNeedsDisplay()
                                 },
                                 onLoaded: { result in
@@ -317,7 +330,7 @@ struct EditorSceneViewportView: View {
                     #if os(Windows)
                         .maximumPendingFrames(2)
                     #endif
-                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     .accessibilityIdentifier("AdaEditor.SceneViewport.Surface")
                     .onContainedFocusChange { focused in
                         if !focused { viewportModel.endNavigationGesture() }
@@ -326,8 +339,8 @@ struct EditorSceneViewportView: View {
                     // Retained scenes stay prepared behind asset tabs. Their custom drawing
                     // layers must be removed while inactive; inherited opacity does not hide them.
                     if isDocumentActive {
-                        viewportSceneOverlay(width: geometry.size.width)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        viewportSceneOverlay(fitsInlineTools: fitsInline)
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                         if let sessionViewer {
                             sessionCameraLayer(sessionViewer.participants)
                         } else if let sessionHost {
@@ -335,12 +348,24 @@ struct EditorSceneViewportView: View {
                         }
                     }
 
-                    if !usesInlineSceneControls(width: geometry.size.width) {
-                        sceneControls(size: geometry.size)
+                    if let mobileWorkspace {
+                        MobileSceneControls(
+                            workspace: mobileWorkspace,
+                            tool: activeTool,
+                            displayMode: displayMode,
+                            loading: isLoadingScene,
+                            select: selectTool,
+                            selectDisplayMode: selectViewportMode,
+                            focus: focusMobileSelection,
+                            play: { onPlay?() },
+                            options: { showMobileOptions.toggle() }
+                        )
+                    } else if !usesInlineSceneControls(fits: fitsInline) {
+                        sceneControls()
                     }
                     if isLoadingScene {
-                        EditorSceneLoadingProgressView(progress: loadingProgress)
-                    } else {
+                        EditorSceneLoadingIndicator(state: loadingProgress)
+                    } else if mobileWorkspace == nil {
                         statusBar
                     }
                     if !isLoadingScene && viewportModel.decalEditing.isPlacing {
@@ -356,19 +381,21 @@ struct EditorSceneViewportView: View {
                     if let agent = annotationAgent,
                        (agent.sceneAnnotations.draft?.context.sceneRelativePath == document.relativePath && agent.sceneAnnotations.draft?.editingID == nil)
                         || agent.sceneAnnotations.error != nil {
-                        VStack {
-                            HStack {
+                        GeometryReader(projecting: { min(310, max(0, $0.width - 24)) }) { width in
+                            VStack {
+                                HStack {
+                                    Spacer()
+                                    EditorSceneAnnotationEditor(agent: agent, onAdded: onAnnotationAdded)
+                                        .frame(width: width)
+                                }
                                 Spacer()
-                                EditorSceneAnnotationEditor(agent: agent, onAdded: onAnnotationAdded)
-                                    .frame(width: min(310, max(0, geometry.size.width - 24)))
                             }
-                            Spacer()
+                            .padding(.top, 86)
+                            .padding(.trailing, 12)
                         }
-                        .padding(.top, 86)
-                        .padding(.trailing, 12)
                     }
                 }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .mask(RectangleShape())
             }
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
@@ -387,12 +414,20 @@ struct EditorSceneViewportView: View {
             }
         }
         .overlay(anchor: .top) {
-            EditorViewportToolbar(height: viewportToolbarHeight) { width in
-                GeometryReader { geometry in
-                    EditorViewportActionRow(geometry: geometry) { help in
-                        toolbar(width: width, help: help)
+            let compact = AdaEngineStyleLayoutSpec.usesCompactWorkspace
+            let minimumWidth: Float = showsMeshesTool && displayMode == .threeD ? 374 : 248
+            let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0) + (showsMeshesTool ? 2 : 0)
+            if mobileWorkspace == nil || showMobileOptions {
+                EditorViewportToolbar(
+                    height: viewportToolbarHeight,
+                    minimumWidth: showsMeshesTool || compact ? minimumWidth : 0,
+                    iconSpace: Float((compact ? 28 : 26) * iconCount + 10)
+                ) { layout in
+                    EditorViewportActionRow { help in
+                        toolbar(layout: layout, help: help)
                     }
                 }
+                .padding(.top, mobileWorkspace == nil ? 0 : 56)
             }
         }
     }
@@ -642,13 +677,22 @@ struct EditorSceneViewportView: View {
         let cacheEditShadows = !isPlayingThisDocument && !isAssetPreview
         app.addPlugin(cacheEditShadows ? core3D.cachingStudioEditShadows() : core3D)
         if !isPlayingThisDocument { app.addPlugin(ScenePanelPlugin(interactive: false)) }
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(iOS)
         if cacheEditShadows && sessionViewer == nil {
+            #if os(iOS)
+            let isPhoneWorkspace = mobileWorkspace != nil
+            #endif
             app.main.insertResource(SceneViewQualitySource { [weak model = viewportModel, loading = $isLoadingScene] in
                 guard model?.displayMode == .threeD, !loading.wrappedValue else {
                     return nil
                 }
+                #if os(iOS)
+                // Only camera navigation adapts to completed frame times. Stopping
+                // restores full resolution and the authored player is unaffected.
+                return isPhoneWorkspace ? SceneViewQuality(mode: .auto, target: MobileEditorFramePacingPlugin.target) : nil
+                #else
                 return EditorSettingsWindowViewModel.appliedQuality
+                #endif
             })
         }
         #endif
@@ -694,8 +738,8 @@ struct EditorSceneViewportView: View {
         app.addPlugin(Physics3DPlugin())
     }
 
-    private func viewportSceneOverlay(width: Float) -> some View {
-        let usesFloatingTools = AdaEngineStyleLayoutSpec.usesCompactWorkspace && !isAssetPreview && !usesInlineSceneControls(width: width)
+    private func viewportSceneOverlay(fitsInlineTools: Bool) -> some View {
+        let usesFloatingTools = AdaEngineStyleLayoutSpec.usesCompactWorkspace && !isAssetPreview && !fitsInlineTools
         return ZStack(anchor: .topLeading) {
             if activeCinematicPreview == nil {
             viewportGridLayer
@@ -706,10 +750,24 @@ struct EditorSceneViewportView: View {
                 if !isAssetPreview, sessionViewer == nil {
                     EditorNavigationGauge(viewport: viewportModel, floatingTools: usesFloatingTools)
                 }
-                EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(12)
-                    .padding(.top, usesFloatingTools ? 34 : 0)
+                if mobileWorkspace != nil {
+                    GeometryReader(projecting: { min(72, $0.height - 132) }) { diameter in
+                        // Keep the compass between the two touch toolbars.
+                        if diameter >= 42, !showMobileOptions {
+                            let scale = diameter / EditorSceneViewportOrientationCompass.diameter
+                            EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
+                                .scaleEffect(Vector2(scale, scale), anchor: .topTrailing)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                .padding(.top, 62)
+                                .padding(.trailing, 12)
+                        }
+                    }
+                } else {
+                    EditorSceneViewportOrientationCompass(viewportModel: viewportModel, presentation: viewportPresentation)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(12)
+                        .padding(.top, usesFloatingTools ? 34 : 0)
+                }
             }
             }
         }
@@ -717,29 +775,27 @@ struct EditorSceneViewportView: View {
     }
 
     @ViewBuilder
-    private func toolbar(width: Float, help: EditorViewportHelp) -> some View {
-        let minimumToolbarWidth: Float = showsMeshesTool && displayMode == .threeD ? 374 : 248
-        if (showsMeshesTool || AdaEngineStyleLayoutSpec.usesCompactWorkspace) && width < minimumToolbarWidth {
+    private func toolbar(layout: EditorViewportToolbarLayout, help: EditorViewportHelp) -> some View {
+        if let width = layout.scrollingWidth {
             ScrollView(.horizontal, showsIndicators: true) {
-                toolbarContents(width: minimumToolbarWidth, help: help)
-                    .frame(width: minimumToolbarWidth)
+                toolbarContents(layout: layout, help: help)
+                    .frame(width: width)
             }
-            .frame(width: width, height: viewportToolbarHeight)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .frame(height: viewportToolbarHeight)
         } else {
-            toolbarContents(width: width, help: help)
+            toolbarContents(layout: layout, help: help)
         }
     }
 
-    private func toolbarContents(width: Float, help: EditorViewportHelp) -> some View {
-        let compact = width < 540
-        let inline = usesInlineSceneControls(width: width)
-        let iconCount = (isAssetPreview ? 1 : (annotationAgent == nil ? 4 : 5)) + (showsDecalTool ? 1 : 0) + (showsMeshesTool ? 2 : 0)
-        let iconWidth = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 28 : 26
-        let modeWidth = compact ? min(174, max(92, width - Float(iconWidth * iconCount + 10))) : 174
+    private func toolbarContents(layout: EditorViewportToolbarLayout, help: EditorViewportHelp) -> some View {
+        let compact = layout.compact
+        let inline = usesInlineSceneControls(fits: layout.fitsInlineTools)
+        let modeWidth = layout.modeWidth
         let compactModeLabels = modeWidth < 158 ? [EditorSceneViewportRenderingMode.shadedWireframe.rawValue: "Wireframe overlay"] : [:]
         return HStack(spacing: compact ? 2 : 8) {
             if inline {
-                sceneControls(size: Size(width: width, height: viewportToolbarHeight), inline: true)
+                sceneControls(inline: true)
                     .fixedSize(horizontal: true, vertical: false)
             } else if !compact || displayMode != .threeD {
                 Text(document.title)
@@ -747,7 +803,7 @@ struct EditorSceneViewportView: View {
                     .foregroundColor(theme.editorColors.text)
                     .lineLimit(1)
             }
-            if !inline && width >= 800 {
+            if !inline && layout.fitsPath {
                 #if !os(iOS)
                 Text(document.relativePath)
                     .font(.system(size: 11))
@@ -969,11 +1025,11 @@ struct EditorSceneViewportView: View {
         .background(theme.editorColors.surface)
     }
 
-    private func usesInlineSceneControls(width: Float) -> Bool {
-        AdaEngineStyleLayoutSpec.usesCompactWorkspace && !isAssetPreview && width >= 680
+    private func usesInlineSceneControls(fits: Bool) -> Bool {
+        AdaEngineStyleLayoutSpec.usesCompactWorkspace && !isAssetPreview && fits
     }
 
-    private func sceneControls(size: Size, inline: Bool = false) -> some View {
+    private func sceneControls(size: Size? = nil, inline: Bool = false) -> some View {
         EditorSceneViewportControls(
             activeTool: activeTool,
             displayMode: displayMode,
@@ -1213,6 +1269,18 @@ struct EditorSceneViewportView: View {
             world.remove(Environment3D.self, from: displayCameraEntity.id)
         }
         return true
+    }
+
+    private func focusMobileSelection() {
+        guard let id = viewportModel.selectedEditorID,
+              let point = viewportModel.gizmoWorldMatrix(for: id)?.origin else { return }
+        if displayMode == .twoD {
+            viewportModel.twoDCenter = Vector2(point.x, point.y)
+        } else {
+            viewportModel.threeDPosition = point - viewportModel.front3D * 6
+        }
+        viewportModel.applyCamera()
+        redrawViewport()
     }
 
     private func selectTool(_ tool: EditorSceneViewportTool) {

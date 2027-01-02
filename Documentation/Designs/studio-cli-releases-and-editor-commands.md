@@ -53,6 +53,18 @@ returns a nonzero exit without writing destination files. An interrupted install
 previous release usable. `--format json` reports the resolved release and installation
 path for automation.
 
+### Set up the CLI from Desktop Studio
+
+Standalone Windows, macOS and Linux expose **Settings > General > Ada Studio CLI**.
+A local, user-owned executable path takes precedence over automatic discovery in
+the process and persistent user `PATH` locations. Users commit the path with
+**Apply**, can clear it to restore discovery, and can explicitly run the selected
+file's version check. The first workbench offers current-user installation when
+the CLI is unavailable. The installer uses the bundled launcher when present
+and directs users to the release installation guide otherwise. See the [accepted
+CLI setup specification](../../specs/080-studio-cli-setup/spec.md) for notification
+lifetime, validation and platform behavior.
+
 ## Command the open workspace
 
 `adastudio status --format json` reports available Studio instances and their current
@@ -148,6 +160,18 @@ offline, including after clearing the cache. Add downloaded snapshots when the r
 pipeline publishes a matching versioned catalog.
 
 ## Manage assets, projects, and Studio Tool plugins
+
+- `adastudio store download <uuid> --output <path>` saves a bounded public ZIP to
+  a new path and reports length and SHA-256. It never installs or executes content.
+- `store mine`, `store publish --manifest <file>` and `store update <uuid> --manifest <file>`
+  use the selected Ada Cloud account. Writes require `--confirm-rights`. Use
+  `--dry-run` instead for offline input validation. Omitted update fields are
+  retained. A replacement archive requires a version change. Check the listing
+  after an uncertain result before retrying. Authentication is restricted to the
+  configured environment. Storage tickets never receive account credentials.
+- Linux desktop login uses the existing PKCE exchange, an xdg callback and
+  Secret Service via secret-tool. Missing secure storage cannot cause a plaintext fallback.
+
 
 - `adastudio assets inspect|export|import` works with a versioned Ada asset bundle.
   Inspect shows the manifest and dependency list without modifying the project. Export

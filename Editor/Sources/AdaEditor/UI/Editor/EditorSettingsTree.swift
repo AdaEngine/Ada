@@ -2,18 +2,29 @@
 import Foundation
 
 enum EditorSettingsPage {
+    static let openXR = "OpenXR"
     static let language = "LANGUAGE"
     static let runtimeEntry = "RUNTIME ENTRY"
+    static let nativeExtensions = "Native Extensions"
     static let movieMaker = "MOVIE MAKER"
     static let editorDisplay = "EDITOR DISPLAY"
     static let graphics = "GRAPHICS"
     static let studioTools = "STUDIO TOOLS"
+    static let studioCLI = "STUDIO CLI"
     static let blenderMCP = "BLENDER MCP"
     static let localMCP = "LOCAL MCP SERVERS"
     static let imageGeneration = "IMAGE GENERATION"
 
     @MainActor static func title(_ page: String) -> String {
-        if page == movieMaker { return L10n.tr("Movie Maker") }
+        if page == openXR {
+            return openXR
+        }
+        if page == movieMaker {
+            return L10n.tr("Movie Maker")
+        }
+        if page == studioCLI {
+            return L10n.tr("Ada Studio CLI")
+        }
         if page == blenderMCP {
             return L10n.tr("Blender MCP")
         }
@@ -35,6 +46,9 @@ extension EditorSettingsWindowViewModel {
             #if os(Windows) || os(macOS)
             globalPages.insert(EditorSettingsPage.graphics, at: 3)
             #endif
+            #if os(macOS) || os(Windows) || os(Linux)
+                if EditorDistribution.current == .standalone { globalPages.append(EditorSettingsPage.studioCLI) }
+            #endif
             return editorViewModel == nil ? globalPages : globalPages + ["EDITOR FONT", "SYNTAX APPEARANCE"]
         case .buildExport:
             return EditorBuildPlatform.allCases.map(\.rawValue)
@@ -49,6 +63,9 @@ extension EditorSettingsWindowViewModel {
             if EditorStudioToolsPlatform.current != nil { pages.append(EditorSettingsPage.studioTools) }
             if isAdaScriptProject {
                 pages += [EditorSettingsPage.runtimeEntry, "TYPE CHECKING", "RUNTIME PROFILE", "FEATURE PLUGINS"]
+                #if (os(Windows) && arch(x86_64)) || (os(Linux) && arch(x86_64)) || os(macOS)
+                    if editorViewModel?.projectURL != nil { pages.append(EditorSettingsPage.nativeExtensions) }
+                #endif
                 if isRuntimePluginEnabled(.physics2D) {
                     pages.append("PHYSICS 2D")
                 }
@@ -60,6 +77,9 @@ extension EditorSettingsWindowViewModel {
                 }
                 pages += ["RENDERING", "ASSETS", "DISPLAY", "RESOLVED RUNTIME"]
             }
+            #if os(Windows) || os(macOS)
+            if EditorDistribution.current.supportsSwiftProjects { pages.append(EditorSettingsPage.openXR) }
+            #endif
             pages += ["INPUT BINDINGS", "RESOURCE ROOTS", "BUILD FILE SELECTION", "RUN DESTINATION"]
             if !isAdaScriptProject {
                 pages.append("LAUNCH")

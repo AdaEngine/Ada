@@ -301,6 +301,21 @@ public final class ModelAsset3D: Asset, @unchecked Sendable {
                 let converted = primitive.convertTopology(indices: sourceIndices)
                 descriptor.indicies = converted.indices
                 descriptor.primitiveTopology = converted.topology
+                if primitive.indices == nil, case .triangles = primitive.mode,
+                   descriptor.normals == nil, !sourceIndices.isEmpty {
+                    let points = descriptor.positions.elements
+                    var normals = [Vector3](repeating: .up, count: points.count)
+                    for i in stride(from: 0, to: points.count - 2, by: 3) {
+                        let cross = (points[i + 1] - points[i]).cross(points[i + 2] - points[i])
+                        let magnitude = cross.length
+                        guard magnitude.isFinite, magnitude > 0 else { continue }
+                        let normal = cross / magnitude
+                        normals[i] = normal
+                        normals[i + 1] = normal
+                        normals[i + 2] = normal
+                    }
+                    descriptor.normals = MeshBuffer(normals)
+                }
                 if descriptor.primitiveTopology == .triangleList, let preparedMeshlets {
                     do {
                         descriptor.meshlets = try preparedMeshlets.geometry(

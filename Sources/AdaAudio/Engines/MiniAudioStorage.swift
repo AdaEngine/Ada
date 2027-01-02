@@ -6,12 +6,22 @@ import miniaudio
 @unsafe
 final class MiniAudioStorage {
     let enginePtr: UnsafeMutablePointer<ma_engine>
+    private let host: MiniAudioStorage?
     #if WASM
     private let output: WebAudioOutput?
     private var samples = [Float](repeating: 0, count: 4096 * 2)
     #endif
 
-    init(headless: Bool = false) throws {
+    convenience init(headless: Bool = false) throws {
+        try self.init(headless: headless, host: nil)
+    }
+
+    convenience init(host: MiniAudioStorage) throws {
+        try self.init(headless: true, host: host)
+    }
+
+    private init(headless: Bool, host: MiniAudioStorage?) throws {
+        self.host = host
         let pointer = UnsafeMutablePointer<ma_engine>.allocate(capacity: 1)
         var config = ma_engine_config_init()
         config.channels = 2
@@ -19,7 +29,10 @@ final class MiniAudioStorage {
         config.noDevice = ma_bool32(MA_TRUE)
         config.sampleRate = 48_000
         #else
-        if headless { config.noDevice = ma_bool32(MA_TRUE); config.sampleRate = 48_000 }
+        if headless {
+            config.noDevice = ma_bool32(MA_TRUE)
+            config.sampleRate = host.map { ma_engine_get_sample_rate($0.enginePtr) } ?? 48_000
+        }
         #endif
         let result = ma_engine_init(&config, pointer)
         guard result == MA_SUCCESS else {
@@ -33,8 +46,26 @@ final class MiniAudioStorage {
         #endif
         enginePtr = pointer
     }
-    deinit { ma_engine_uninit(enginePtr); enginePtr.deallocate() }
+    deinit {
+        // A host may still be pulling frames on its device thread. Detaching
+        // joins any read of this graph before the child engine is destroyed.
+        if let host {
+            withExtendedLifetime(host) { _ = ma_node_detach_output_bus(ma_engine_get_node_graph(enginePtr), 0) }
+        }
+        ma_engine_uninit(enginePtr)
+        enginePtr.deallocate()
+    }
+
     func start() throws {
+        if let host {
+            // A miniaudio graph is itself a source node. The game keeps its own
+            // clock, mixer, listeners and gain while the editor owns the device.
+            let result = ma_node_attach_output_bus(ma_engine_get_node_graph(enginePtr), 0, ma_engine_get_endpoint(host.enginePtr), 0)
+            guard result == MA_SUCCESS else {
+                throw MAError.failed("Failed to connect game audio", result)
+            }
+            return
+        }
         #if WASM
         output?.start()
         #else
@@ -44,6 +75,13 @@ final class MiniAudioStorage {
         #endif
     }
     func stop() throws {
+        if host != nil {
+            let result = ma_node_detach_output_bus(ma_engine_get_node_graph(enginePtr), 0)
+            guard result == MA_SUCCESS else {
+                throw MAError.failed("Failed to disconnect game audio", result)
+            }
+            return
+        }
         #if WASM
         output?.stop()
         #else

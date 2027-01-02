@@ -6,7 +6,8 @@ import Gravity
 /// itself synchronizes values shared with render extraction.
 @GSExportable("AdaGraphMaterial") final class AdaScriptShaderGraphBridge: @unchecked Sendable, AdaScriptNonSendableBridge {
     private let handle: ShaderGraphScriptHandle
-    private let virtualMachine: GravityVirtualMachine
+    // Like a GSValue, this bridge is accessed by its owning VM.
+    private unowned let virtualMachine: GravityVirtualMachine
     private let reportDiagnostic: @Sendable (String) -> Void
 
     @GSExportableIgnore static func make(handle: ShaderGraphScriptHandle, virtualMachine: GravityVirtualMachine, reportDiagnostic: @escaping @Sendable (String) -> Void)

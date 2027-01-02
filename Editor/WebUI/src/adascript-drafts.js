@@ -1,18 +1,32 @@
 import { decode, encode } from "./platform.js";
 import { metadata, file } from "./documents.js";
 import { LocalizedError } from "./localization.js";
+import { scriptBuild, scriptTarget } from "./project-schemas.js";
 
 const sessions = new WeakMap();
 const size = (text) => new TextEncoder().encode(text).length;
 
 export function contractPolicy(snapshot) {
-  const { build } = metadata(snapshot);
+  return policy(scriptTarget(metadata(snapshot)).build);
+}
+
+function policy(build) {
   const mode = Object.hasOwn(build, "adaScriptContracts")
     ? build.adaScriptContracts
     : "auto";
   if (!["auto", "project", "off"].includes(mode))
     throw new LocalizedError("Invalid AdaScript contracts setting");
   return mode;
+}
+
+export function verifyContractPolicy(snapshot, content) {
+  const current = metadata(snapshot);
+  const proposed = JSON.parse(content);
+  if (
+    policy(proposed.build ?? {}) !== policy(current.build) ||
+    policy(scriptTarget(proposed).build) !== policy(scriptTarget(current).build)
+  )
+    throw new LocalizedError("Change AdaScript contracts in project settings.");
 }
 
 export function changeContractPolicy(studio, mode) {
@@ -23,8 +37,10 @@ export function changeContractPolicy(studio, mode) {
     const meta = metadata(snapshot);
     if (!["auto", "project", "off"].includes(mode))
       throw new LocalizedError("Invalid AdaScript contracts setting");
-    if (mode === "auto") delete meta.build.adaScriptContracts;
-    else meta.build.adaScriptContracts = mode;
+    for (const build of new Set([meta.build, scriptTarget(meta).build])) {
+      if (mode === "auto") delete build.adaScriptContracts;
+      else build.adaScriptContracts = mode;
+    }
     file(snapshot, ".ada/project.json").data = encode(
       JSON.stringify(meta, null, 2),
     );
@@ -106,9 +122,11 @@ export async function scriptDraft(studio, action, args, signal) {
   const generation = doc.contentGeneration;
   const snapshot = doc.snapshot;
   const meta = metadata(snapshot);
+  const target = scriptTarget(meta);
+  const build = scriptBuild(target);
   if (
-    meta.build.includedFiles?.length ||
-    meta.build.excludedFiles?.length ||
+    build.includedFiles?.length ||
+    build.excludedFiles?.length ||
     (meta.paths?.sources ?? "Sources") !== "Sources"
   )
     throw new LocalizedError("Unsupported AdaScript source selection");
@@ -138,10 +156,11 @@ export async function scriptDraft(studio, action, args, signal) {
     name: "adascript-" + action,
     revision,
     sources,
-    contracts: contractPolicy(snapshot),
-    typeMode: meta.build.adaScriptTypeChecking ?? "dynamic",
-    entry: meta.runtime.entry,
-    plugins: meta.runtime.plugins,
+    scriptBuild: build,
+    contracts: policy(target.build),
+    typeMode: target.build.adaScriptTypeChecking ?? "dynamic",
+    entry: target.runtime.entry,
+    plugins: target.runtime.plugins,
     ...(checking ? { edits: staged(sources, args.files) } : args),
   };
   if (size(JSON.stringify(request)) > 1048576)

@@ -11,13 +11,38 @@ No window, recent-project update or agent connection is required. The iOS entry
 point, embedded runtime and mobile agent tools retain their existing behavior;
 CLI implementation and SDK staging are available on macOS, Linux and Windows.
 
+## Install Ada Studio with Windows Setup
+
+Download and run `AdaStudio-Setup-<version>-windows-x86_64.exe` from the
+[Ada Studio releases](https://github.com/AdaEngine/Ada/releases). The executable
+contains the full distribution and works offline for your Windows account.
+Choose an installation folder, then select **Install** and **Open Studio**.
+You can also open Ada Studio from the Start menu afterward.
+
+To update an existing copy, run the new Setup and choose **Update**. If Studio
+is still running from that folder, save your work, close every instance, and
+select **Check again**. Setup checks again immediately before replacing your
+installation. If Setup retains a folder containing previous files, the
+completion screen shows its location.
+
+For portable use, extract the Windows ZIP and open `AdaEditor.exe` from the
+extracted folder. To install from the terminal, see
+[Install a Studio release](#Install-a-Studio-release).
+
 ## Install the command and open projects
 
-In the standalone desktop app, choose **Install adastudio Command in PATH…**
-from the application menu (Ada Studio on macOS, Studio on Linux/Windows).
-Restart your terminal after installation, then open a project from its folder:
+When a project opens in standalone Studio and Studio cannot find `adastudio`,
+the editor shows a setup notification. Choose **Install…** to add the bundled
+command for your user account. If the launcher is missing from Studio, this
+action opens [the release installation instructions](#Install-a-Studio-release).
+You can also choose **Install adastudio Command in PATH…** from the application
+menu (Ada Studio on macOS, Studio on Linux and Windows).
+
+Open a new terminal after installation. Check the command's version, then open
+a project from its folder:
 
 ```sh
+adastudio --version --format json
 adastudio .
 adastudio "../My Game"
 adastudio -- ./build
@@ -35,6 +60,19 @@ user's persistent PATH. Repeating installation does not duplicate PATH entries;
 an unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed
 Studio folder in place; repeat installation after moving it. This menu action is
 unavailable in App Store and mobile editions.
+
+## Use a CLI you already have
+
+Choose **Set path…** in the notification, or open **Settings > General > Ada Studio CLI**.
+Enter the full path to `adastudio` (`adastudio.exe` on Windows), then choose **Apply**.
+Use **Browse…** on Windows or macOS to pick the executable. For example, on Windows
+enter `D:\Tools\Ada Studio\adastudio.exe`. Choose **Check CLI** to see the version
+reported by the saved executable.
+
+The path applies to all of your projects on this computer. If you move or remove
+the executable, update the path in Settings. To use the command that Studio
+discovers on its own, clear the field and choose **Apply**. The Settings path is
+used inside Studio. To run the command by name in a terminal, install it in `PATH`.
 
 Linux supports help/version, `project inspect`, `validate`, `doctor` and
 `agent-resources`. CLI app export is unavailable on Linux; use the Studio
@@ -409,6 +447,106 @@ reporting currently has no service endpoint.
 
 To add a terminal command, create a user-managed symlink to the bundled
 `adastudio` executable. Studio does not change PATH or install files automatically.
+
+## Use Ada Asset Store from the terminal
+
+Use a Studio desktop build that lists `store` in `adastudio --help`. All commands
+below work outside a project. A public download needs no account. For example,
+download the [TinyASR speech models](https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a)
+to a new file in the current directory.
+
+```sh
+adastudio store download cfed3106-ce90-4723-8b35-c767d35c0d9a --output ./voice.zip --format json
+```
+
+Check `details.path`, `details.bytes` and `details.sha256`. Compare the digest to
+the publisher's release before using the package. Studio leaves an existing
+destination untouched and never runs or extracts the ZIP. A download does
+not install a plugin or enable speech input.
+
+### Sign in and find your listings
+
+```sh
+adastudio auth login
+adastudio auth status --format json
+adastudio store mine --format json
+```
+
+Complete the first sign-in in your browser. Later agent commands use the selected
+Studio account. Keep passwords, browser cookies and tokens out of commands and
+manifests. Windows uses Credential Manager and macOS uses Keychain. Linux
+requires a desktop browser, xdg-utils, an unlocked Secret Service and
+`secret-tool` from libsecret. Allow the browser to open the Ada Studio callback.
+If another app handles `adaeditor` links, check your desktop URL associations.
+A headless agent can use an existing unlocked session. Public downloads and
+local validation also work without signing in.
+
+Read the listing ID, title, version and public URL from each item in `entries`.
+Use `auth accounts` and `auth switch <account-id>` to change the active account.
+The CLI pairs the production and test Cloud servers with their respective stores.
+
+### Publish a free ZIP
+
+Put `cover.png`, `bridge.zip` and the following `asset.json` in one directory.
+Choose a license that applies to all content you distribute and include any
+required notices in the archive.
+
+```json
+{
+  "title": "Bridge kit",
+  "authorName": "Example Studio",
+  "description": "Wooden bridge pieces for a riverside level.",
+  "category": "3d",
+  "assetType": "asset-pack",
+  "license": "MIT",
+  "version": "1.0.0",
+  "tags": ["bridge", "wood"],
+  "cover": "cover.png",
+  "gallery": [],
+  "archive": "bridge.zip"
+}
+```
+
+Paths resolve relative to the manifest. Use up to eight tags of 30 bytes each,
+one cover, up to eight distinct gallery images and a ZIP of at most 300 MB.
+Each still PNG, JPEG or WebP may be up to 5 MB. Optional `sourceURL` and
+`documentationURL` fields accept HTTP or HTTPS links. Asset types are
+`asset-pack`, `addon` and `project-template`. Select a supported license from
+`MIT`, `Apache-2.0`, `CC0-1.0` and `CC-BY-4.0`.
+
+```sh
+adastudio store publish --manifest asset.json --dry-run --format json
+```
+
+A dry run checks local fields, paths, sizes and file signatures offline. The
+server verifies image decoding, ZIP contents and account permissions during
+upload. Only run the next command with the creator's permission and confirmed
+distribution rights. It publishes immediately.
+
+```sh
+adastudio store publish --manifest asset.json --confirm-rights --format json
+```
+
+Save `details.id` and `details.url` from the receipt.
+
+### Update the same listing
+
+To edit the description alone, put `{"description":"Now includes build instructions."}`
+in `changes.json`. To replace the ZIP, use a different version and a new archive
+path, for example `{"version":"1.0.1","archive":"bridge-1.0.1.zip"}`.
+Replace `<uuid>` with your listing ID.
+
+```sh
+adastudio store update <uuid> --manifest changes.json --dry-run --format json
+adastudio store update <uuid> --manifest changes.json --confirm-rights --format json
+```
+
+An update retains omitted fields, images and ZIP. An empty gallery explicitly
+removes gallery images. The online step checks ownership and compares the
+version with the current listing. Avoid simultaneous edits to the same asset.
+On a nonzero exit, read `diagnostics`. After a lost connection or an uncertain
+write, run `store mine` and inspect the listing before retrying to avoid
+publishing a duplicate.
 
 ## Android
 

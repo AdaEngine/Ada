@@ -41,7 +41,7 @@ struct EditorCodeFileView: View {
     var sessionDrafts: [String] = []
     var sessionDismissDrafts: (() -> Void)?
 
-    @State private var referencePlacements: [TextEditorLineAnnotationPlacement] = []
+    @State private var referencePlacements = EditorReferencePositions()
     @State private var caret = EditorCodeCaretState()
     @State private var highlighting = EditorCodeHighlightState()
     @Environment(\.theme) private var theme
@@ -79,7 +79,7 @@ struct EditorCodeFileView: View {
                     .padding(.horizontal, 10)
             }
             if let errorMessage = document.errorMessage {
-                fileError(message: errorMessage)
+                fileError(message: L10n.tr(errorMessage))
             } else {
                 codeEditor
                     .overlay(anchor: .topLeading) {
@@ -108,12 +108,12 @@ extension EditorCodeFileView {
             Text(document.title)
                 .font(.system(size: 12))
                 .foregroundColor(theme.editorColors.text)
-            Text(document.relativePath)
+            Text(EditorProjectDependenciesTree.displayPath(for: document.relativePath))
                 .font(.system(size: 11))
                 .foregroundColor(theme.editorColors.muted)
             Spacer()
             if let statusMessage = document.statusMessage {
-                Text(statusMessage)
+                Text(L10n.tr(statusMessage))
                     .font(.system(size: 10))
                     .foregroundColor(document.isDirty ? theme.editorColors.purple : theme.editorColors.muted)
             }
@@ -332,24 +332,15 @@ extension EditorCodeFileView {
         }
     }
 
+    @ViewBuilder
     private var referenceAnnotations: some View {
-        GeometryReader { geometry in
-            let visible = referencePlacements.filter {
-                document.referenceGroups.indices.contains($0.id) && $0.bounds.minY >= 0 && $0.bounds.maxY <= geometry.size.height - 20
-            }
-            EditorReferenceAnnotationLayout(placements: visible) {
-                ForEach(visible, id: \.id) { placement in
-                    if let onOpenSourceReference {
-                        let group = document.referenceGroups[placement.id]
-                        EditorReferenceAnnotation(
-                            group: group,
-                            showsName: document.referenceGroups.filter { $0.declaration.start.line == group.declaration.start.line }.count > 1,
-                            font: AdaEditorCodeFont.font(family: fontFamily, weight: fontWeight, size: max(10, fontSize * 0.8)),
-                            open: onOpenSourceReference
-                        )
-                    }
-                }
-            }
+        if let onOpenSourceReference {
+            EditorReferenceAnnotations(
+                groups: document.referenceGroups,
+                positions: referencePlacements,
+                font: AdaEditorCodeFont.font(family: fontFamily, weight: fontWeight, size: max(10, fontSize * 0.8)),
+                open: onOpenSourceReference
+            )
         }
     }
 
@@ -442,7 +433,7 @@ extension EditorCodeFileView {
                 TextEditorLineAnnotation(id: $0.offset, line: $0.element.declaration.start.line)
             }
             interaction.onLineAnnotationLayout = { placements in
-                if referencePlacements != placements { referencePlacements = placements }
+                referencePlacements.update(placements)
             }
         }
         interaction.onEditorFocus = onEditorFocus
@@ -1247,16 +1238,15 @@ enum EditorSyntaxHighlighter {
         }
     }
 
-    #if DEBUG
-        static func hasCachedSpans(
-            for source: String,
-            language: EditorSourceLanguage,
-            palette: EditorCodeColorPalette
-        ) -> Bool {
-            let key = CacheKey(source: source, language: language.rawValue, palette: palette, keywordFont: nil)
-            return cache.withLock { $0.entries[key] != nil }
-        }
-    #endif
+    // Release benchmarks run alongside the syntax cache regression test.
+    static func hasCachedSpans(
+        for source: String,
+        language: EditorSourceLanguage,
+        palette: EditorCodeColorPalette
+    ) -> Bool {
+        let key = CacheKey(source: source, language: language.rawValue, palette: palette, keywordFont: nil)
+        return cache.withLock { $0.entries[key] != nil }
+    }
 
     private static func treeSitterSwiftSpans(
         for source: String,

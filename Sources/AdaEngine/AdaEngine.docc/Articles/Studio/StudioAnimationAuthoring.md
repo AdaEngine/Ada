@@ -134,6 +134,30 @@ Use the viewport's **Preview Settings** button for projection, background, light
 grid and axes. **Save Preview Workspace** retains panel/graph/selection and preview
 state under the project's `.ada/workspace`.
 
+### Checking the preview while editing
+
+Open a skinned model and choose a clip with visible limb movement. Select the
+limb in **Model**, click **Frame Selection**, then drag the ruler back and forth.
+The clip pauses at the requested time. Check the playhead, the **Seconds** field
+and the pose in the viewport at the same point. Drag a side divider and repeat
+without reframing the camera.
+
+To check a key edit, use **Extract Editable Copy** and choose a new library path.
+Expand a bone with several keyed channels, filter the tracks and scroll down.
+Drag a rectangle across just one channel. An empty channel selects no keys
+from its siblings. The collapsed bone row summarizes its channels, so a box
+on that row can select keys from several channels at once.
+
+Move the selected keys and press Escape to cancel. Move them again to free
+times and release. Undo and redo the move before saving the library. Reopen
+the saved clip and scrub the changed interval. The imported model remains
+unchanged.
+
+When reporting a pause, include the clip duration, approximate key count,
+selection, active filters and whether the viewport was already showing the
+model. Record delays during the drag separately from the time to open a
+model, switch clips or commit a move.
+
 ## Node Graph
 
 **Animation Graph** opens a canvas of clip, blend and additive cards connected by

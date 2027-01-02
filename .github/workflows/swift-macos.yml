@@ -32,4 +32,5 @@ jobs:
         - name: Test Mesh Terrain authoring kernel
           env:
             ADAENGINE_HEADLESS: "1"
-          run: swift test --traits MeshTerrainAuthoring --parallel --filter "MeshTerrain|TriangleBoolean|TriangleIndexEdges"
+          # Terrain integration suites share the process-wide renderer.
+          run: swift test --traits MeshTerrainAuthoring --no-parallel --filter "MeshTerrain|TriangleBoolean|TriangleIndexEdges"

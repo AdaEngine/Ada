@@ -11,8 +11,14 @@ final class EditorCommunityHTTP: NSObject, URLSessionDataDelegate, @unchecked Se
     private var session: URLSession?
     private let maximumBytes = 16 * 1024 * 1024
 
-    static func fetch(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private var received: (@Sendable (Int) -> Void)?
+
+    static func fetch(
+        _ request: URLRequest,
+        received: (@Sendable (Int) -> Void)? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
         let delegate = EditorCommunityHTTP()
+        delegate.received = received
         let task = MutexTask()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -39,6 +45,9 @@ final class EditorCommunityHTTP: NSObject, URLSessionDataDelegate, @unchecked Se
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard data.count <= maximumBytes - self.data.count else { dataTask.cancel(); return }
         self.data.append(data)
+        if response?.statusCode == 200 {
+            received?(self.data.count)
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

@@ -7,8 +7,6 @@
 
 import AdaUtils
 import Atomics
-import Collections
-import Foundation
 import Tracing
 
 /// World syncronization actor.
@@ -52,7 +50,9 @@ public final class World: @unchecked Sendable, Codable {
 
     @usableFromInline
     func checkQueryWriter(_ target: any WorldQueryTarget.Type) {
-        if target.access.hasComponentWrites, !(target is any JournaledQueryWriter.Type) {
+        // A mutable pair binds two Ref targets on every chunk. Journaled
+        // writers report their changes without building a fresh access set.
+        if !(target is any JournaledQueryWriter.Type), target.access.hasComponentWrites {
             componentChanges.disableSparseReads()
         }
     }
@@ -497,8 +497,7 @@ extension World {
         return unsafe Ref(
             pointer: resource?.pointer,
             changeTick: .init(
-                added: resource?.addedTick,
-                change: resource?.changedTick,
+                context: resource?.ticks,
                 lastTick: lastTick,
                 currentTick: currentTick
             )
@@ -517,8 +516,7 @@ extension World {
         return unsafe Ref(
             pointer: resource?.pointer,
             changeTick: .init(
-                added: resource?.addedTick,
-                change: resource?.changedTick,
+                context: resource?.ticks,
                 lastTick: lastTick,
                 currentTick: currentTick
             )
@@ -1125,25 +1123,95 @@ extension World {
     }
 }
 
-public struct ChangeDetectionTick: Sendable {
-    public var added: UnsafeBox<Tick>?
-    public var change: UnsafeBox<Tick>?
-    public let lastTick: Tick
-    public let currentTick: Tick
-    @usableFromInline
-    var observedWrite: ObservedComponentWrite?
+/// Shared once per resource allocation or observed column. Ordinary component
+/// references need only borrowed tick addresses and have no context to retain.
+@usableFromInline
+final class TickContext: Sendable {
+    struct Column: Sendable {
+        let journal: ComponentChangeJournal
+        let component: ComponentId
+    }
 
-    public init(added: UnsafeBox<Tick>?, change: UnsafeBox<Tick>?, lastTick: Tick, currentTick: Tick) {
+    let added: UnsafeBox<Tick>?
+    let change: UnsafeBox<Tick>?
+    let column: Column?
+
+    init(added: UnsafeBox<Tick>?, change: UnsafeBox<Tick>?, column: Column? = nil) {
         self.added = added
         self.change = change
-        self.lastTick = lastTick
-        self.currentTick = currentTick
+        self.column = column
+    }
+
+    convenience init?(observing component: ComponentId, in world: World) {
+        guard world.componentChanges.observes(component) else {
+            return nil
+        }
+        self.init(added: nil, change: nil, column: Column(journal: world.componentChanges, component: component))
     }
 
     @usableFromInline
-    init(added: UnsafeBox<Tick>?, change: UnsafeBox<Tick>?, lastTick: Tick, currentTick: Tick, observedWrite: ObservedComponentWrite?) {
-        self.init(added: added, change: change, lastTick: lastTick, currentTick: currentTick)
-        self.observedWrite = observedWrite
+    func record(_ entity: Entity.ID) {
+        if let column {
+            column.journal.record(entity: entity, component: column.component)
+        }
+    }
+}
+
+@safe
+public struct ChangeDetectionTick: Sendable {
+    @usableFromInline nonisolated(unsafe) var rawAdded: UnsafeMutablePointer<Tick>?
+    @usableFromInline nonisolated(unsafe) var rawChange: UnsafeMutablePointer<Tick>?
+    public let lastTick: Tick
+    public let currentTick: Tick
+    @usableFromInline var context: TickContext?
+    @usableFromInline var entity: Entity.ID
+
+    public var added: UnsafeBox<Tick>? {
+        get { unsafe context?.added ?? rawAdded?.unsafeBox() }
+        set {
+            unsafe rawAdded = newValue?.getPointer()
+            context = TickContext(added: newValue, change: change, column: context?.column)
+        }
+    }
+
+    public var change: UnsafeBox<Tick>? {
+        get { unsafe context?.change ?? rawChange?.unsafeBox() }
+        set {
+            unsafe rawChange = newValue?.getPointer()
+            context = TickContext(added: added, change: newValue, column: context?.column)
+        }
+    }
+
+    public init(added: UnsafeBox<Tick>?, change: UnsafeBox<Tick>?, lastTick: Tick, currentTick: Tick) {
+        let context = added == nil && change == nil ? nil : TickContext(added: added, change: change)
+        self.init(context: context, lastTick: lastTick, currentTick: currentTick)
+    }
+
+    init(context: TickContext?, lastTick: Tick, currentTick: Tick) {
+        unsafe self.init(
+            borrowing: context?.added?.getPointer(),
+            change: context?.change?.getPointer(),
+            last: lastTick,
+            current: currentTick,
+            context: context
+        )
+    }
+
+    @inlinable
+    init(
+        borrowing added: UnsafeMutablePointer<Tick>?,
+        change: UnsafeMutablePointer<Tick>?,
+        last: Tick,
+        current: Tick,
+        context: TickContext? = nil,
+        entity: Entity.ID = 0
+    ) {
+        unsafe rawAdded = added
+        unsafe rawChange = change
+        self.lastTick = last
+        self.currentTick = current
+        self.context = context
+        self.entity = entity
     }
 }
 
@@ -1158,6 +1226,7 @@ public struct Tick: Sendable, Comparable {
         lhs.value < rhs.value
     }
 
+    @inlinable
     public func isNewerThan(lastTick: Self, currentTick: Self) -> Bool {
         let changeTickSince = currentTick.value &- self.value
         let lastTickSince = currentTick.value &- lastTick.value

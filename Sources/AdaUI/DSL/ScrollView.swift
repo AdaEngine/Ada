@@ -189,7 +189,11 @@ final class ScrollViewNode: LayoutViewContainerNode {
             width: axis.contains(.horizontal) ? nil : proposedWidth,
             height: axis.contains(.vertical) ? nil : proposedHeight
         )
-        let measuredContentSize = super.sizeThatFits(contentProposal)
+        // A scrolling axis has zero ideal extent. Only an unspecified cross axis
+        // needs content measurement here. Layout still computes the full scroll range.
+        let needsWidth = !axis.contains(.horizontal) && proposedWidth == nil && proposal.width != .infinity
+        let needsHeight = !axis.contains(.vertical) && proposedHeight == nil && proposal.height != .infinity
+        let measuredContentSize = needsWidth || needsHeight ? super.sizeThatFits(contentProposal) : .zero
 
         let width = resolvedDimension(
             proposed: proposal.width,

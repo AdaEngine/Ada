@@ -70,11 +70,27 @@ def synchronize_package(source, destination):
             file.unlink()
 
 
+def stage_mobile_dependencies(source, destination):
+    """Keep local SwiftPM package paths valid for both current and older Sloppy checkouts."""
+    for package in ("SloppyA2UI", "SloppyMessageContent", "AnyLanguageModel", "EventSource"):
+        vendor = package in ("AnyLanguageModel", "EventSource")
+        dependency = (source.parent.parent / "Vendor" if vendor else source.parent) / package
+        target = (destination.parent / "Vendor" if vendor else destination) / package
+        if not (dependency / "Package.swift").is_file() or target.resolve() == dependency.resolve():
+            continue
+        if target.is_symlink() or not target.resolve().is_relative_to(destination.parent):
+            raise ValueError(f"Unexpected staging path: {target}")
+        synchronize_package(dependency, target)
+
+
 def prepare_runtime(source, scratch):
     source = Path(source).expanduser().resolve()
-    destination = Path(scratch).expanduser().resolve() / "studio-runtime"
+    destination = Path(scratch).expanduser().resolve() / "studio-runtime" / "Packages"
     if source == destination or destination in source.parents or source in destination.parents:
         raise ValueError("Sloppy source and Android staging directories must be separate.")
+    if destination.parent.is_symlink() or destination.is_symlink():
+        raise ValueError(f"Unexpected staging path: {destination}")
+    stage_mobile_dependencies(source, destination)
     for package in ("SloppyRuntime", "SloppyComputerControl", "SwiftTiktoken"):
         package_source = source if package == "SloppyRuntime" else source.parent / package
         if not (package_source / "Package.swift").is_file() or not (package_source / "Sources").is_dir():

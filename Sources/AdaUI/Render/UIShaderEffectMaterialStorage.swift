@@ -5,34 +5,10 @@
 
 import AdaCorePipelines
 import AdaRender
-import AdaUtils
-import Foundation
 
 struct UIShaderEffectMaterialKey: Hashable {
     let defines: [ShaderDefine]
     let vertexDescriptor: VertexDescriptor
-}
-
-/// Process-wide shader-effect pipeline cache guarded by `lock`.
-private final class UIShaderEffectPipelineStorage: @unchecked Sendable {
-    static let shared = UIShaderEffectPipelineStorage()
-
-    private let lock = NSLock()
-    private var pipelines: [RID: [UIShaderEffectMaterialKey: RenderPipeline]] = [:]
-
-    private init() {}
-
-    func pipeline(for material: Material, key: UIShaderEffectMaterialKey) -> RenderPipeline? {
-        lock.lock()
-        defer { lock.unlock() }
-        return pipelines[material.rid]?[key]
-    }
-
-    func setPipeline(_ pipeline: RenderPipeline, for material: Material, key: UIShaderEffectMaterialKey) {
-        lock.lock()
-        defer { lock.unlock() }
-        pipelines[material.rid, default: [:]][key] = pipeline
-    }
 }
 
 extension Material {
@@ -43,25 +19,9 @@ extension Material {
             vertexDescriptor: vertexDescriptor
         )
 
-        if let pipeline = UIShaderEffectPipelineStorage.shared.pipeline(for: self, key: materialKey) {
-            return pipeline
+        return materialPipeline(for: materialKey) {
+            self.createUIShaderEffectPipeline(for: materialKey, device: device)
         }
-
-        guard
-            let (pipeline, shaderModule) = self.createUIShaderEffectPipeline(
-                for: materialKey,
-                device: device
-            )
-        else {
-            return nil
-        }
-
-        let data = unsafe MaterialStorage.shared.getMaterialData(for: self) ?? MaterialStorageData()
-        data.updateUniformBuffers(from: shaderModule)
-        unsafe MaterialStorage.shared.setMaterialData(data, for: self)
-        UIShaderEffectPipelineStorage.shared.setPipeline(pipeline, for: self, key: materialKey)
-        self.update()
-        return pipeline
     }
 
     private func createUIShaderEffectPipeline(

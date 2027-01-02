@@ -1,3 +1,4 @@
+#if canImport(SwiftTerm)
 import Foundation
 import Observation
 
@@ -48,3 +49,9 @@ final class EditorTerminalWorkspace {
         directory = nil
     }
 }
+#else
+@MainActor
+final class EditorTerminalWorkspace {
+    func stop() {}
+}
+#endif

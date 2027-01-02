@@ -14,33 +14,59 @@ final class LayoutMeasurementCache {
         let proposal: ProposedViewSize
     }
 
-    private var sizes: [Key: Size] = [:]
+    private var sizes: [Key: Probe] = [:]
+    private var previous: [Key: Probe] = [:]
+    private let limit: Int
+
+    private struct Probe {
+        let size: Size
+        let exact: Bool
+    }
+
+    init(retainingFor subviewCount: Int = 0) {
+        limit = 8 * subviewCount
+    }
+
+    // Only the preceding pass can contribute exact measurements. The two
+    // small tables trade places so dragging never accumulates old widths.
+    func finishPlacement() {
+        swap(&previous, &sizes)
+        sizes.removeAll(keepingCapacity: true)
+    }
 
     func size(for node: ViewNode, proposal: ProposedViewSize) -> Size {
         let key = Key(nodeID: node.id, proposal: proposal)
-        if let size = sizes[key] {
+        if let probe = sizes[key] {
+            return probe.size
+        }
+
+        // A parent may probe many widths without ever placing the subtree.
+        if limit > 0, sizes.count >= limit { sizes.removeAll(keepingCapacity: true) }
+        if let size = compatibleCachedSize(for: key) {
+            sizes[key] = Probe(size: size, exact: false)
             return size
         }
 
-        if let size = compatibleCachedSize(for: node, proposal: proposal) {
-            sizes[key] = size
-            return size
+        if let probe = previous[key], probe.exact {
+            sizes[key] = probe
+            return probe.size
         }
-
         let size = node.sizeThatFits(proposal)
-        sizes[key] = size
+        sizes[key] = Probe(size: size, exact: true)
         return size
     }
 
-    private func compatibleCachedSize(for node: ViewNode, proposal: ProposedViewSize) -> Size? {
-        if let width = proposal.width, let height = proposal.height {
-            let widthOnlyKey = Key(nodeID: node.id, proposal: ProposedViewSize(width: width))
-            if let size = sizes[widthOnlyKey], size.height == height {
+    // A compatible single-axis proposal can only stand in for the fully
+    // specified size in the pass that asked for that single-axis probe.
+    private func compatibleCachedSize(for key: Key) -> Size? {
+        if let width = key.proposal.width, let height = key.proposal.height {
+            let widthOnly = Key(nodeID: key.nodeID, proposal: ProposedViewSize(width: width))
+            if let size = sizes[widthOnly]?.size, size.height == height {
                 return size
             }
 
-            let heightOnlyKey = Key(nodeID: node.id, proposal: ProposedViewSize(height: height))
-            if let size = sizes[heightOnlyKey], size.width == width {
+            let heightOnly = Key(nodeID: key.nodeID, proposal: ProposedViewSize(height: height))
+            if let size = sizes[heightOnly]?.size, size.width == width {
                 return size
             }
         }
@@ -147,6 +173,8 @@ public struct LayoutSubviews: Sequence, Collection {
         self.data = data
         self.layoutDirection = layoutDirection
     }
+
+    public var count: Int { data.count }
 
     public var startIndex: Int {
         data.startIndex

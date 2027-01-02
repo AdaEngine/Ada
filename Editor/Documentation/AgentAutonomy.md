@@ -74,7 +74,15 @@ Keep the expected behavior outside model context. Compare baseline and candidate
 on the same provider and device. Keep cold starts separate. Record the first
 playable revision, repair attempts, rounds, elapsed time, outcomes, retry,
 both HUD sizes and real-time audio/video. A replay of tool calls only checks
-orchestration. The automatic W input check establishes movement only.
+orchestration. A movement check alone establishes movement only. With
+scenario support a fresh adventure also checks a pickup, jump or capture
+and restart on the current revision. Inspect the remaining rules separately.
+
+For the English mechanics comparison, use the [local worksheet](../../specs/077-ada-ai-game-quality/quickstart.md).
+Keep controls out of fresh trials and score the two hosts independently.
+Compare a plausible miss with the intended route and exercise round two.
+Holding a key counts as a shortcut only if it bypasses a required action.
+Keep the existing bilingual presentation and audio acceptance runs separate.
 
 Use an authenticated local development Cloud and select Local Codex in Settings.
 Create a separate QA project from the ordinary composer; preserve existing user

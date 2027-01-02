@@ -25,7 +25,7 @@ struct EditorWorkspaceView<
 
     private var keepsShaderMounted: Bool {
         #if os(macOS) || os(Windows) || os(Linux)
-        viewModel.shaderSession.document != nil && viewModel.activeOutputTab == "Shader Editor"
+        viewModel.shaderSession.document != nil && viewModel.isShaderToolSelected
         #else
         false
         #endif
@@ -91,6 +91,7 @@ struct EditorWorkspaceView<
             axis: panel == .bottom ? .vertical : .horizontal,
             onResize: { resizeState.resize(panel, translation: $0, in: size, viewModel: viewModel) },
             onResizeEnded: { resizeState.endDrag() },
+            usesReleasePosition: true,
             showsDivider: AdaEngineStyleLayoutSpec.usesCompactWorkspace && panel == .bottom
         )
         .accessibilityIdentifier("AdaEditor.Workspace.Resize\(panel.rawValue)")

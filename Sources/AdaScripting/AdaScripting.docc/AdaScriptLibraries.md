@@ -42,7 +42,7 @@ can differ. The manifest's version describes the release; the resolved commit pi
 
 ## Install and use
 
-Open **Settings → Project → AdaScript Libraries**, enter `owner/repository` or its
+On desktop, open **Project > Project Dependencies**. Under **AdaScript Libraries**, enter `owner/repository` or its
 `https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.
 Rebuild or restart Play to activate the installed code.
 
@@ -53,6 +53,18 @@ import { remainingHealth } from "@example.gameplay/Sources/Health";
 ```
 
 Calling `remainingHealth(100, 25)` returns `75`.
+
+## Browse installed sources
+
+Switch the desktop Project Navigator to **Files** and expand **Dependencies**.
+Open `example.gameplay > Sources > Health.ada` to read the function in the code editor.
+The branch shows the libraries your project uses, including libraries installed for another library.
+Their sources open read-only because the project uses a pinned version.
+
+If a library shows **Restore needed**, open **Project Dependencies** from the row's context menu
+and choose **Restore Locked Libraries**. The tree refreshes when Studio installs, updates, restores,
+or removes a library. If you brought in a lock file or sources from another checkout, choose
+**Project > Refresh Files** to update the view.
 
 Imports inside a library can use relative paths such as `./Shared/Math`, or the same `@id/path`
 form for another library. Extensions are optional in imports. Library paths are exposed as
@@ -102,6 +114,17 @@ For SwiftPM games, apply `AdaScriptBuildPlugin` to the game target and install l
 package's root. The generator embeds the locked sources alongside the target's `.ada` files, so the
 built executable does not need the installation directories. Each target using the plugin consumes
 the package's library set; avoid registering that set again from another target in the same game.
+
+## Support two SDK releases with one lock
+
+Use `#if available(AdaEngine, 2.1, *)` around an import and its uses when
+an older SDK lacks that module. Supply the older implementation under `#else`.
+Restoring the same revision on each target will select the matching adapter.
+The library sees the consuming game's `build.adaScriptDefines`. A library used
+by a Studio tool can check `AdaStudio` independently.
+
+See <doc:AdaScriptConditionalCompilation> for an adapter you can run against
+both releases and <doc:AdaScriptAnnotations> for marking a public replacement.
 
 ## Providers
 

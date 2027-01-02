@@ -146,19 +146,26 @@ extension AnimationLibrary {
                 case .cubicSpline: interpolation = .cubicSpline
                 }
                 let curves = try CompiledAnimationCurves.make(track, width: track.keys[0].value.count)
-                let rows = track.keys.flatMap { key -> [[Float]] in
-                    if track.interpolation == .cubicSpline {
-                        return [key.incoming ?? [], key.value, key.outgoing ?? []]
-                    }
-                    return [key.value]
-                }
+                let cubic = track.interpolation == .cubicSpline
+                let rows = track.keys.count * (cubic ? 3 : 1)
+                var times: [Double] = []
+                times.reserveCapacity(track.keys.count)
                 if track.channel == .weights {
+                    let targets = binding.nodes[node].morphRestWeights?.count ?? 0
+                    var values: [Float] = []
+                    values.reserveCapacity(rows * targets)
+                    for key in track.keys {
+                        times.append(key.time)
+                        if cubic, let incoming = key.incoming { values.append(contentsOf: incoming) }
+                        values.append(contentsOf: key.value)
+                        if cubic, let outgoing = key.outgoing { values.append(contentsOf: outgoing) }
+                    }
                     var runtime = try MorphWeightsTrack(
                         nodeIndex: node,
                         interpolation: interpolation,
-                        times: track.keys.map(\.time),
-                        targetCount: binding.nodes[node].morphRestWeights?.count ?? 0,
-                        values: rows.flatMap { $0 }
+                        times: times,
+                        targetCount: targets,
+                        values: values
                     )
                     runtime.authoredCurves = curves
                     morphTracks.append(runtime)
@@ -166,12 +173,24 @@ extension AnimationLibrary {
                     guard let path = SkeletalAnimationTrack.Path(rawValue: track.channel.rawValue) else {
                         throw AnimationAuthoringError(.invalidTrack, itemID: track.id, message: "Track channel cannot be compiled.")
                     }
-                    let values = rows.map { Vector4($0[0], $0[1], $0[2], $0.count == 4 ? $0[3] : 0) }
+                    // validate() established all dimensions. Write each channel directly
+                    // into its final contiguous buffer, including cubic derivatives.
+                    func vector(_ row: [Float]) -> Vector4 {
+                        Vector4(row[0], row[1], row[2], row.count == 4 ? row[3] : 0)
+                    }
+                    var values: [Vector4] = []
+                    values.reserveCapacity(rows)
+                    for key in track.keys {
+                        times.append(key.time)
+                        if cubic, let incoming = key.incoming { values.append(vector(incoming)) }
+                        values.append(vector(key.value))
+                        if cubic, let outgoing = key.outgoing { values.append(vector(outgoing)) }
+                    }
                     var runtime = try SkeletalAnimationTrack(
                         nodeIndex: node,
                         path: path,
                         interpolation: interpolation,
-                        times: track.keys.map(\.time),
+                        times: times,
                         values: values
                     )
                     runtime.authoredCurves = curves

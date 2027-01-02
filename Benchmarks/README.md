@@ -1,5 +1,6 @@
 # Playable benchmarks
 
+- [Firefly Current and Orbital Foundry](../Sources/AdaEngine/AdaEngine.docc/Articles/Guides/WASMFramePerformance.md) measure completed browser frames with 10,000–50,000 sprites or 1,024–4,096 shadow-casting tiles. Both use Swift and SAGA WebGPU.
 - [Horde Survival](HordeSurvival/README.md) runs a top-down 2D fight with 100,000 or 200,000 live enemies. See [how to compare profiles](../Documentation/HordeSurvival.md).
 
 # AdaECS benchmarks

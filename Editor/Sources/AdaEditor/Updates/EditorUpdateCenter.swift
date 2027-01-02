@@ -28,10 +28,14 @@ final class EditorUpdateCenter: NSObject {
         workbenches.append(WeakWorkbench(value: workbench))
     }
 
-    func saveBeforeRestart() -> Bool {
+    var registeredWorkbenches: [EditorWorkbenchViewModel] {
         workbenches.removeAll { $0.value == nil }
+        return workbenches.compactMap(\.value)
+    }
+
+    func saveBeforeRestart() -> Bool {
         var succeeded = true
-        for entry in workbenches where entry.value?.saveAllDocuments() == false {
+        for workbench in registeredWorkbenches where !workbench.saveAllDocuments() {
             succeeded = false
         }
         if !succeeded {

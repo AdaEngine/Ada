@@ -1,4 +1,5 @@
 import AdaAssets
+import AdaScriptCompilerCore
 import Foundation
 import Gravity
 
@@ -16,9 +17,16 @@ public struct AdaScriptVoxelResult: Sendable {
 /// `.vox` file stay with the host (see ``VOXWriter``).
 @MainActor
 public enum AdaScriptVoxelGenerator {
-    public static func generate(source: String) throws -> AdaScriptVoxelResult {
+    public static func generate(source: String, studioVersion: AdaScriptVersion? = nil) throws -> AdaScriptVoxelResult {
         let bridge = AdaScriptVoxelBridge()
-        try AdaScriptGeneratorRunner.run(source: source, kind: "voxel", bridge: bridge, prelude: builderPrelude, factory: "__ada_make_voxel_builder")
+        try AdaScriptGeneratorRunner.run(
+            source: source,
+            kind: "voxel",
+            bridge: bridge,
+            prelude: builderPrelude,
+            factory: "__ada_make_voxel_builder",
+            studioVersion: studioVersion
+        )
         if let failure = bridge.failure { throw AdaScriptError.invalidManifest(failure) }
         return try bridge.result()
     }

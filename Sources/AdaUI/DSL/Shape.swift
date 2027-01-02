@@ -54,6 +54,13 @@ enum ShapeRenderMode: Sendable, Equatable {
     case legacy
     case fill(Color)
     case stroke(Color, StrokeStyle)
+
+    var isTransparent: Bool {
+        switch self {
+        case .legacy: false
+        case let .fill(color), let .stroke(color, _): color.alpha == 0
+        }
+    }
 }
 
 struct _ShapeView<S: Shape>: View, ViewNodeBuilder {
@@ -196,6 +203,9 @@ class ShapeViewNode<S: Shape>: ViewNode {
     ///
     /// - Parameter context: The context.
     override func draw(with context: UIGraphicsContext) {
+        guard !renderMode.isTransparent else {
+            return
+        }
         var context = context
         context.environment = self.environment
         context.translateBy(x: self.frame.origin.x, y: -self.frame.origin.y)
@@ -277,7 +287,9 @@ class ShapeViewNode<S: Shape>: ViewNode {
     }
 
     private func updatePath() {
-        self.path = self.shape.path(in: Rect(origin: .zero, size: self.frame.size))
+        // Transparent backgrounds still take part in layout and hit testing.
+        // Changes to the paint mode rebuild the path at the current size.
+        path = renderMode.isTransparent ? Path() : shape.path(in: Rect(origin: .zero, size: frame.size))
     }
 }
 

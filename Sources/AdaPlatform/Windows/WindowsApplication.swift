@@ -16,6 +16,117 @@
     import Foundation
     import WinSDK
 
+    @MainActor
+    package func pumpWindowsMessages() -> Bool {
+        var msg = unsafe MSG()
+        while unsafe PeekMessageW(&msg, nil, 0, 0, UInt32(1)) {
+            if unsafe msg.message == UInt32(WM_QUIT) {
+                return false
+            }
+            unsafe TranslateMessage(&msg)
+            unsafe DispatchMessageW(&msg)
+        }
+        return true
+    }
+
+    // Only the stream continuation crosses onto the native callback thread.
+    private final class FrameWake: Sendable {
+        let signal: AsyncStream<Void>.Continuation
+        init(_ signal: AsyncStream<Void>.Continuation) { self.signal = signal }
+    }
+
+    @safe
+    private final class PreciseFrameWait {
+        private let timer: HANDLE
+        private let wait: PTP_WAIT
+        private let wake: FrameWake
+
+        init?(_ continuation: AsyncStream<Void>.Continuation) {
+            guard let timer = unsafe CreateWaitableTimerExW(
+                nil, nil, DWORD(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION), DWORD(TIMER_MODIFY_STATE | SYNCHRONIZE)
+            ) else { return nil }
+            let wake = FrameWake(continuation)
+            guard let wait = unsafe CreateThreadpoolWait(
+                { _, context, _, _ in
+                    guard let context = unsafe context else {
+                        return
+                    }
+                    unsafe Unmanaged<FrameWake>.fromOpaque(context).takeUnretainedValue().signal.yield(())
+                },
+                Unmanaged.passUnretained(wake).toOpaque(),
+                nil
+            ) else {
+                unsafe CloseHandle(timer)
+                return nil
+            }
+            unsafe self.timer = timer
+            unsafe self.wait = wait
+            self.wake = wake
+        }
+
+        func arm(seconds: Double) -> Bool {
+            // Negative values are relative deadlines in 100 ns units.
+            var due = LARGE_INTEGER()
+            unsafe due.QuadPart = -max(1, Int64((seconds * 10_000_000).rounded(.up)))
+            guard unsafe SetWaitableTimer(timer, &due, 0, nil, nil, false) else {
+                return false
+            }
+            unsafe SetThreadpoolWait(wait, timer, nil)
+            return true
+        }
+
+        func disarm() {
+            unsafe SetThreadpoolWait(wait, nil, nil)
+            unsafe CancelWaitableTimer(timer)
+        }
+
+        deinit {
+            disarm()
+            // Drain callbacks before releasing their unretained context or the handle.
+            withExtendedLifetime(wake) {
+                unsafe WaitForThreadpoolWaitCallbacks(wait, true)
+                unsafe CloseThreadpoolWait(wait)
+                unsafe CloseHandle(timer)
+            }
+        }
+    }
+
+    @MainActor
+    final class WindowsFrameTimer {
+        private let timer: DispatchSourceTimer
+        private var precise: PreciseFrameWait?
+        private var usingPrecise = false
+
+        init(wake: AsyncStream<Void>.Continuation) {
+            precise = PreciseFrameWait(wake)
+            timer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
+            timer.setEventHandler { @Sendable in wake.yield(()) }
+            timer.activate()
+        }
+
+        func arm(until deadline: ContinuousClock.Instant) {
+            let remaining = max(.zero, ContinuousClock.now.duration(to: deadline)).components
+            let delay = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
+            // Leave long idle waits on the ordinary timer. Only sub-tick delays
+            // require a high-resolution wake, scoped to this window loop.
+            if delay < 0.016, precise?.arm(seconds: delay) == true {
+                usingPrecise = true
+            } else {
+                usingPrecise = false
+                timer.schedule(deadline: .now() + delay)
+            }
+        }
+
+        func disarm() {
+            if usingPrecise { precise?.disarm() } else { timer.schedule(deadline: .distantFuture) }
+        }
+
+        func close() {
+            precise = nil
+            timer.cancel()
+        }
+    }
+
     final class WindowsApplication: Application {
         private let screenManager: WindowsScreenManager
         private var backgroundFrameDeadline: LongTimeInterval?
@@ -44,12 +155,7 @@
             var wakeIterator = wake.stream.makeAsyncIterator()
             // Win32 modal dialogs and resize can keep the native event thread
             // inside a message handler. Frame deadlines run independently.
-            let frameTimer = DispatchSource.makeTimerSource(flags: .strict, queue: .global(qos: .userInteractive))
-            // The global timer queue must not inherit run's MainActor isolation.
-            frameTimer.setEventHandler { @Sendable [continuation = wake.continuation] in
-                continuation.yield(())
-            }
-            frameTimer.activate()
+            let frameTimer = WindowsFrameTimer(wake: wake.continuation)
             var receivedWindowEvent = false
             let events = Task { @MainActor in
                 for await event in windows.eventLoop.events {
@@ -65,7 +171,7 @@
             defer {
                 windows.requestExit()
                 events.cancel()
-                frameTimer.cancel()
+                frameTimer.close()
             }
             while desktopActive {
                 try Task.checkCancellation()
@@ -76,15 +182,15 @@
                     windows.retrySkippedPresentations(using: engine)
                 }
                 if let deadline = await nextFrameDeadline(startedAt: frameStartedAt, appWorlds: appWorlds) {
-                    let remaining = max(.zero, ContinuousClock.now.duration(to: deadline)).components
-                    let delay = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
-                    frameTimer.schedule(deadline: .now() + delay)
                     // Only a native event can end the wait early. A timer signal from a
                     // previous wait may still be buffered when a new deadline is scheduled.
                     while desktopActive && !receivedWindowEvent && deadline > .now {
-                        guard await wakeIterator.next(isolation: MainActor.shared) != nil else { break }
+                        // A stale or early signal can consume a one-shot timer.
+                        frameTimer.arm(until: deadline)
+                        let signal: Void? = await wakeIterator.next(isolation: MainActor.shared)
+                        frameTimer.disarm()
+                        guard signal != nil else { break }
                     }
-                    frameTimer.schedule(deadline: .distantFuture)
                 } else {
                     await Task.yield()
                 }

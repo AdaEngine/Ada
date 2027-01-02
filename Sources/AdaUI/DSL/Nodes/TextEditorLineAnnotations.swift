@@ -15,6 +15,10 @@ public struct TextEditorLineAnnotation: Equatable, Sendable {
 public struct TextEditorLineAnnotationPlacement: Equatable, Sendable {
     public let id: Int
     public let bounds: Rect
+
+    /// A partially clipped row must not expose a Studio reference action.
+    @_spi(AdaEngine)
+    public let isFullyVisible: Bool
 }
 
 struct TextEditorAnnotationLayout {
@@ -40,7 +44,9 @@ struct TextEditorAnnotationLayout {
     }
 
     func sourceRow(at visualRow: Int, includeAnnotationRows: Bool) -> Int? {
-        guard rows.indices.contains(visualRow) else { return nil }
+        guard rows.indices.contains(visualRow) else {
+            return nil
+        }
         switch rows[visualRow] {
         case let .source(row): return row
         case let .annotation(_, row): return includeAnnotationRows ? row : nil
@@ -57,7 +63,9 @@ extension TextEditorViewNode {
     }
 
     func annotationViewportAnchor() -> AnnotationViewportAnchor? {
-        guard let scroll = nearestScrollView(), scroll.contentOffset.y > 0 else { return nil }
+        guard let scroll = nearestScrollView(), scroll.contentOffset.y > 0 else {
+            return nil
+        }
         let rowHeight = max(1, lineHeight(for: resolvedFontPointSize()))
         let row = max(0, Int(((scroll.contentOffset.y - textRect().minY) / rowHeight).rounded(.down)))
         let layout: TextEditorAnnotationLayout?
@@ -69,13 +77,17 @@ extension TextEditorViewNode {
             count = displayedLines().count
             layout = annotationLayout()
         }
-        guard let source = sourceRow(atVisualRow: row, count: count, layout: layout, includeAnnotationRows: true) else { return nil }
+        guard let source = sourceRow(atVisualRow: row, count: count, layout: layout, includeAnnotationRows: true) else {
+            return nil
+        }
         return .init(sourceRow: source, visualRow: visualRow(forSourceRow: source, layout: layout), offset: scroll.contentOffset, text: text)
     }
 
     func restoreAnnotationViewport(_ anchor: AnnotationViewportAnchor) {
         owner?.enqueueLifecycleAction { [weak self] in
-            guard let self, text == anchor.text, let scroll = nearestScrollView() else { return }
+            guard let self, text == anchor.text, let scroll = nearestScrollView() else {
+                return
+            }
             if wrapsLines { _ = wrappedRows() }
             let layout = wrapsLines ? wrappedRowsCache?.annotations : annotationLayout()
             let delta = visualRow(forSourceRow: anchor.sourceRow, layout: layout) - anchor.visualRow
@@ -86,20 +98,28 @@ extension TextEditorViewNode {
     }
 
     func annotationLayout() -> TextEditorAnnotationLayout? {
-        guard let annotations = sourceInteraction?.lineAnnotations, !annotations.isEmpty else { return nil }
-        if let annotationsLayoutCache { return annotationsLayoutCache }
+        guard let annotations = sourceInteraction?.lineAnnotations, !annotations.isEmpty else {
+            return nil
+        }
+        if let annotationsLayoutCache {
+            return annotationsLayoutCache
+        }
         let layout = TextEditorAnnotationLayout(sourceLines: displayedLines(), annotations: annotations)
         annotationsLayoutCache = layout
         return layout
     }
 
     func sourceRow(atVisualRow row: Int, count: Int, layout: TextEditorAnnotationLayout?, includeAnnotationRows: Bool = false) -> Int? {
-        if let layout { return layout.sourceRow(at: row, includeAnnotationRows: includeAnnotationRows) }
+        if let layout {
+            return layout.sourceRow(at: row, includeAnnotationRows: includeAnnotationRows)
+        }
         return (0..<count).contains(row) ? row : nil
     }
 
     func visualRow(forSourceRow row: Int, layout: TextEditorAnnotationLayout?) -> Int {
-        guard let layout, layout.sourceRows.indices.contains(row) else { return row }
+        guard let layout, layout.sourceRows.indices.contains(row) else {
+            return row
+        }
         return layout.sourceRows[row]
     }
 
@@ -135,7 +155,9 @@ extension TextEditorViewNode {
         let wrapped = wrapsLines ? wrappedRows() : nil
         let count = wrapped?.count ?? displayed.count
         let last = (layout?.rows.count ?? count) - 1
-        guard last >= 0, viewport.height > 0 else { return nil }
+        guard last >= 0, viewport.height > 0 else {
+            return nil
+        }
         let firstRow = min(last, max(0, Int(((viewport.minY - content.minY) / height).rounded(.down))))
         let lastRow = min(last, max(firstRow, Int(((viewport.maxY - content.minY) / height).rounded(.down))))
         guard let first = sourceRow(atVisualRow: firstRow, count: count, layout: layout, includeAnnotationRows: true),
@@ -153,16 +175,21 @@ extension TextEditorViewNode {
         let lines = lines()
         let font = resolvedFontForRendering()
         return (first..<end).compactMap { row in
-            guard case let .annotation(annotation, _) = layout.rows[row], lines.indices.contains(annotation.line) else { return nil }
+            guard case let .annotation(annotation, _) = layout.rows[row], lines.indices.contains(annotation.line) else {
+                return nil
+            }
             let line = lines[annotation.line].text
             let indentation = line.prefix(while: \.isWhitespace).count
             let sourceX = content.minX + caretXOffset(forColumn: indentation, in: line, font: font, pointSize: pointSize)
             let x = max(sourceX, showsLineNumbers ? gutterViewportRect().maxX : viewport.minX)
-            guard x < viewport.maxX else { return nil }
+            guard x < viewport.maxX else {
+                return nil
+            }
             let y = content.minY + Float(row) * height - viewport.minY
             return TextEditorLineAnnotationPlacement(
                 id: annotation.id,
-                bounds: Rect(x: x - viewport.minX, y: y, width: viewport.maxX - x, height: height)
+                bounds: Rect(x: x - viewport.minX, y: y, width: viewport.maxX - x, height: height),
+                isFullyVisible: y >= 0 && y + height <= viewport.height
             )
         }
     }

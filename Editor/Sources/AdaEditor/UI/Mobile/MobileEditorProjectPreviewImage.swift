@@ -1,8 +1,9 @@
-#if os(iOS) || os(Android)
-import AdaEngine
+import AdaRender
+import AdaUI
+import Foundation
 
 struct MobileEditorProjectPreviewImage: View {
-    let project: MobileEditorProject
+    let directory: URL?
     let height: Float
     @State private var image: Image?
 
@@ -19,12 +20,11 @@ struct MobileEditorProjectPreviewImage: View {
                 MobileEditorProjectPlaceholderImage(height: height)
             }
         }
-        .onAppear {
-            guard let directory = try? MobileAdaScriptProjectService.projectURL(for: project.id) else {
-                return
-            }
-            image = EditorProjectPreviewStore(projectURL: directory).load()
-        }
+        .onAppear { reload() }
+        .onChange(of: directory) { _, _ in reload() }
+    }
+
+    private func reload() {
+        image = directory.flatMap { EditorProjectPreviewStore(projectURL: $0).load() }
     }
 }
-#endif

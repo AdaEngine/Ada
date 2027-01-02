@@ -95,12 +95,18 @@
             layer.contentsScale = CGFloat(view.scaleFactor)
             layer.isOpaque = view.isOpaque
             let id = try metal.addSurface(MetalPresentationSurface(layer: layer, onPresented: onPresented))
-            #if os(macOS)
-                // The ordered Metal queue copies the backbuffer before the next write.
-                // Bound outstanding presents without stalling on every drawable.
-                let limitsQueuedPresentations = (unsafe RenderEngine.presentationMode) == .synchronizedLatest
-                let waitsForPresentation = !limitsQueuedPresentations
+            #if os(macOS) || os(iOS)
+                let presentationMode = unsafe RenderEngine.presentationMode
+                let usesBufferedPresentation = presentationMode == .synchronized
+                let limitsQueuedPresentations = presentationMode == .synchronizedLatest
+                let waitsForPresentation = !usesBufferedPresentation && !limitsQueuedPresentations
+                if usesBufferedPresentation {
+                    // Allow two queued frames while the compositor still holds a drawable.
+                    // SAGA captured the host limit on attachment and restores it at detach.
+                    layer.maximumDrawableCount = 3
+                }
             #else
+                let usesBufferedPresentation = false
                 let limitsQueuedPresentations = false
                 let waitsForPresentation = false
             #endif
@@ -112,7 +118,8 @@
                 pixelFormat: surface.prefferedPixelFormat,
                 surfaceID: id,
                 waitsForPresentation: waitsForPresentation,
-                limitsQueuedPresentations: limitsQueuedPresentations
+                limitsQueuedPresentations: limitsQueuedPresentations,
+                usesBufferedPresentation: usesBufferedPresentation
             )
             windows.withLock {
                 $0[windowId] = WindowBinding(window: window, scaleFactor: { [weak view] in view?.scaleFactor ?? 1 })

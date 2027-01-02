@@ -1,27 +1,24 @@
-#if os(iOS) || os(Android)
 @_spi(AdaEngine) import AdaEngine
 import Foundation
 
 enum MobileEditorFont {
-    private static let monoResource: FontResource? = {
-        guard let url = Bundle.editor.url(
-            forResource: "JetBrainsMono-Regular",
-            withExtension: "ttf",
-            subdirectory: "Assets/Fonts"
-        ) else {
-            return nil
-        }
-        return FontResource.custom(fontPath: url)
-    }()
-
     static func font(size: Double) -> Font {
-        guard let monoResource else { return .system(size: size) }
-        return Font(fontResource: monoResource, pointSize: size)
+        EditorMonospaceFont.font(size: size)
     }
 
+    #if os(Android)
+    @MainActor static func navigationFont(size: Double) -> Font {
+        // Android renders missing Cal Sans Cyrillic glyphs as question marks.
+        if EditorLocalization.shared.language == .russian {
+            return .system(size: size, weight: .semibold)
+        }
+        return AdaEditorTitleFont.font(size: size)
+    }
+    #else
     static func navigationFont(size: Double) -> Font {
         AdaEditorTitleFont.font(size: size)
     }
+    #endif
 }
 
 struct MobileEditorCard<Content: View>: View {
@@ -105,4 +102,3 @@ struct MobileEditorProjectPlaceholderImage: View {
         }
     }
 }
-#endif

@@ -1,4 +1,4 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 import Foundation
 import Testing
 
@@ -45,7 +45,7 @@ struct WindowPlayChannelTests {
 
     #if os(macOS)
         @Test func nativePlayerOwnsPipesAndReportsExit() async throws {
-            let child = try MacPlayProcess(
+            let child = try DesktopPlayProcess(
                 executable: URL(fileURLWithPath: "/bin/cat"), arguments: [], environment: [:]
             )
             defer { child.terminate() }
@@ -62,7 +62,7 @@ struct WindowPlayChannelTests {
         }
 
         @Test func childExitBeforeStopIsRecoverable() async throws {
-            let child = try MacPlayProcess(
+            let child = try DesktopPlayProcess(
                 executable: URL(fileURLWithPath: "/usr/bin/false"), arguments: [], environment: [:]
             )
             var exits = child.exit.makeAsyncIterator()
@@ -74,7 +74,7 @@ struct WindowPlayChannelTests {
         @Test func missingExecutableFailsLaunch() {
             let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             #expect(throws: (any Error).self) {
-                try MacPlayProcess(executable: missing, arguments: [], environment: [:])
+                try DesktopPlayProcess(executable: missing, arguments: [], environment: [:])
             }
         }
     #endif

@@ -4,6 +4,8 @@ AdaEngine can build a native Swift shared library, package it in a debug-signed
 APK, install it, and launch it on an authorized device or emulator. The host uses
 Android NativeActivity, SAGA Vulkan, Choreographer, and Swift Concurrency.
 
+For immersive Quest and PICO builds with headset-driven timing, optional hand tracking and automatic controller switching, see <doc:OpenXRVR>.
+
 ## Prerequisites
 
 - Open-source Swift **6.4.0** and the exactly matching Swift SDK for Android.
@@ -124,8 +126,9 @@ and caches also stay inside the app's private files directory.
   Surface loss detaches the GPU swapchain. Recreation obtains a fresh native window lease.
 - SAGA compiles WESL/WGSL shaders to SPIR-V. Intermediate BGRA targets are composited
   into Android's RGBA output.
+- Connect or pair an Android-compatible hardware gamepad to use the standard AdaInput controls. See <doc:GamepadCompatibility> for supported controls and bindings.
 - Android URL opening, native alert dialogs, soft keyboard/text composition,
-  hardware keyboard/gamepad input, native filesystem watching, and multiple native windows need additional
+  hardware keyboard input, native filesystem watching, and multiple native windows need additional
   host implementations. The current touch/AdaUI demo does not exercise those APIs.
 
 For diagnostics:

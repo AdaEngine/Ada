@@ -102,6 +102,7 @@ extension Vector3: ExpressibleByFloatLiteral {
 }
 
 extension Vector3: ExpressibleByArrayLiteral {
+    @inlinable
     public init(arrayLiteral elements: Float...) {
         assert(elements.count == 3)
         self.x = elements[0]

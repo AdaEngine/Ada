@@ -7,8 +7,10 @@ public enum AdaScriptUIActionDeclarations {
     }
 
     /// Returns synchronous, void @uiAction methods with zero parameters or one payload parameter.
-    public static func parse(sources: [AdaScriptCompilerSource]) throws -> [String: [String: Int]] {
-        let result = analyze(sources: sources)
+    public static func parse(
+        sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()
+    ) throws -> [String: [String: Int]] {
+        let result = analyze(sources: sources, context: context)
         if let diagnostic = result.diagnostics.first {
             throw Failure.invalidHandler(diagnostic)
         }
@@ -16,10 +18,18 @@ public enum AdaScriptUIActionDeclarations {
     }
 
     /// Collects valid handlers while retaining positioned diagnostics for interactive tooling.
-    public static func analyze(sources: [AdaScriptCompilerSource]) -> (actions: [String: [String: Int]], diagnostics: [AdaScriptModuleDiagnostic]) {
+    public static func analyze(
+        sources: [AdaScriptCompilerSource], context: AdaScriptBuildContext = .init()
+    ) -> (actions: [String: [String: Int]], diagnostics: [AdaScriptModuleDiagnostic]) {
+        let selection: AdaScriptConditionalCompilation
+        do {
+            selection = try AdaScriptConditionalCompilation(sources: sources, context: context)
+        } catch {
+            return ([:], [.init(message: error.message, path: error.path, range: error.range)])
+        }
         var result: [String: [String: Int]] = [:]
         var diagnostics: [AdaScriptModuleDiagnostic] = []
-        for source in sources {
+        for source in selection.sources {
             let syntax = AdaScriptSyntaxParser(source: source.source, path: source.path).parse().syntax
             for type in syntax.types {
                 for function in type.functions {

@@ -30,6 +30,12 @@ public final class DebugDraw3D: Resource, Sendable {
     private struct State {
         var entries: [Entry] = []
         var dropped = 0
+        var preserveForNextView = false
+    }
+
+    /// Age transient lines only after the final view of a simulation tick.
+    package func preserveForNextView(_ preserve: Bool) {
+        state.withLock { $0.preserveForNextView = preserve }
     }
 
     private let state = Mutex(State())
@@ -146,6 +152,7 @@ public final class DebugDraw3D: Resource, Sendable {
     func drainFrame() -> [Line] {
         state.withLock { state in
             let lines = state.entries.map(\.line)
+            if state.preserveForNextView { return lines }
             var kept: [Entry] = []
             kept.reserveCapacity(state.entries.count)
             for var entry in state.entries {

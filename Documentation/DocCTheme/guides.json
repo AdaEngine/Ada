@@ -18,6 +18,10 @@
     "topic": "StudioWeb",
     "offline": "StudioWeb"
   },
+  "Editor/Documentation/MobileWorkspace.md": {
+    "topic": "StudioMobileWorkspace",
+    "offline": "MobileWorkspace"
+  },
   "Editor/Documentation/MobileAgentTools.md": {
     "topic": "StudioMobileAgentTools",
     "offline": "MobileAgentTools"
@@ -78,6 +82,10 @@
     "topic": "StudioBuildExport",
     "offline": "BuildExport"
   },
+  "Editor/Documentation/NativeRuntimeExtensions.md": {
+    "topic": "StudioNativeRuntimeExtensions",
+    "offline": "NativeRuntimeExtensions"
+  },
   "Editor/Documentation/Playtesting.md": {
     "topic": "StudioPlaytesting",
     "offline": "Playtesting"
@@ -97,6 +105,10 @@
   "Editor/Documentation/StudioInteractionFlows.md": {
     "topic": "StudioInteractionFlows",
     "offline": "StudioInteractionFlows"
+  },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioSystemPlugins.md": {
+    "topic": "StudioSystemPlugins",
+    "offline": "StudioSystemPlugins"
   },
   "Editor/Documentation/StudioTools.md": {
     "topic": "StudioTools",
@@ -173,6 +185,10 @@
   "Editor/Documentation/MovieMaker.md": {
     "topic": "StudioMovieMaker",
     "offline": "StudioMovieMaker"
+  },
+  "Editor/Documentation/AudioMixer.md": {
+    "topic": "StudioAudioMixer",
+    "offline": "StudioAudioMixer"
   },
   "Editor/Documentation/ProceduralRigging.md": {
     "topic": "StudioProceduralRigging"
@@ -270,8 +286,20 @@
   "Documentation/HordeSurvival.md": {
     "topic": "EngineHordeSurvival"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Guides/WASMFramePerformance.md": {
+    "topic": "WASMFramePerformance"
+  },
   "Tools/Android/README.md": {
     "topic": "AndroidApps"
+  },
+  "Tools/OpenXR/README.md": {
+    "topic": "OpenXRVR"
+  },
+  "Tools/WebXR/README.md": {
+    "topic": "WebXRRoom"
+  },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Guides/GamepadCompatibility.md": {
+    "topic": "GamepadCompatibility"
   },
   "Tools/Meshlets/README.md": {
     "topic": "MeshletPreparation"

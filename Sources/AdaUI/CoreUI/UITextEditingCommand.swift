@@ -28,7 +28,7 @@ extension UIContainerView: UITextEditingCommandHandling {
             return true
         }
 
-        return false
+        return (focusManager.focusedNode as? TextViewNode)?.performSelectionCommand(command) ?? false
     }
 }
 

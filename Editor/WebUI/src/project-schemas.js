@@ -1,5 +1,52 @@
+import { metadata } from "./documents.js";
 import { decode } from "./platform.js";
 import { LocalizedError } from "./localization.js";
+
+const reservedFlags = new Set(["DEBUG", "RELEASE", "os", "available"]);
+
+function validateBuild(build) {
+  const flags = build?.adaScriptDefines ?? [];
+  if (
+    !build ||
+    typeof build !== "object" ||
+    Array.isArray(build) ||
+    !Array.isArray(flags) ||
+    flags.some(
+      (flag) =>
+        typeof flag !== "string" ||
+        !/^[A-Za-z_][A-Za-z_0-9]*$/.test(flag) ||
+        reservedFlags.has(flag),
+    )
+  )
+    throw new LocalizedError("Invalid project");
+}
+
+// Match AdaScriptProjectSettings.selectedTarget, including inactive configurations.
+export function scriptTarget(meta) {
+  const targets = meta.buildTargets ?? [];
+  if (!Array.isArray(targets)) throw new LocalizedError("Invalid project");
+  validateBuild(meta.build);
+  if (!targets.length && meta.activeBuildTargetID == null) return meta;
+  const ids = new Set();
+  for (const target of targets) {
+    if (typeof target?.id !== "string" || !target.id || ids.has(target.id))
+      throw new LocalizedError("Invalid project");
+    ids.add(target.id);
+    validateBuild(target.build);
+  }
+  const active = targets.find((item) => item.id === meta.activeBuildTargetID);
+  if (!active) throw new LocalizedError("Invalid project");
+  return { build: active.build, runtime: active.runtime ?? meta.runtime };
+}
+
+// The player only needs compiler inputs. A target's run environment stays in Studio.
+export function scriptBuild({ build }) {
+  return Object.fromEntries(
+    ["configuration", "adaScriptDefines", "includedFiles", "excludedFiles"]
+      .filter((name) => Object.hasOwn(build, name))
+      .map((name) => [name, build[name]]),
+  );
+}
 
 const cached = new WeakMap();
 const sourceFiles = (snapshot) =>
@@ -10,6 +57,12 @@ const sourceFiles = (snapshot) =>
     .sort((a, b) => a.path.localeCompare(b.path))
     .map((file) => ({ path: file.path, source: decode(file.data) }));
 
+const schemaRequest = (snapshot) => ({
+  name: "inspect-sources",
+  sources: sourceFiles(snapshot),
+  scriptBuild: scriptBuild(scriptTarget(metadata(snapshot))),
+});
+
 /** This uses the native parser, never scene-instance values or a JS imitation. */
 export async function projectSchemas(
   studio,
@@ -18,15 +71,14 @@ export async function projectSchemas(
   const document = studio.document;
   if (!document || !studio.preview?.message)
     return { available: false, schemas: [] };
-  const currentKey = JSON.stringify(sourceFiles(document.snapshot));
-  const sources = sourceFiles(snapshot);
-  const key = JSON.stringify(sources);
+  const request = schemaRequest(snapshot);
+  const key = JSON.stringify(request);
+  const currentKey =
+    snapshot === document.snapshot
+      ? key
+      : JSON.stringify(schemaRequest(document.snapshot));
   if (cached.get(document)?.key === key) return cached.get(document).value;
-  if (
-    new TextEncoder().encode(
-      JSON.stringify({ name: "inspect-sources", sources }),
-    ).length > 1_048_576
-  )
+  if (new TextEncoder().encode(key).length > 1_048_576)
     throw new LocalizedError(
       "Project sources exceed the schema inspection limit.",
     );
@@ -38,13 +90,10 @@ export async function projectSchemas(
       /* Scene diagnostics remain in the viewport. */
     }
   }
-  const result = await studio.preview.message("agent-tool", {
-    name: "inspect-sources",
-    sources,
-  });
+  const result = await studio.preview.message("agent-tool", request);
   if (
     studio.document !== document ||
-    JSON.stringify(sourceFiles(document.snapshot)) !== currentKey
+    JSON.stringify(schemaRequest(document.snapshot)) !== currentKey
   )
     throw new LocalizedError("Project changed");
   if (!Array.isArray(result.schemas))

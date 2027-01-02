@@ -58,6 +58,34 @@ struct ImageSkinTests {
         #expect(textures.allSatisfy { $0.atlas === first.atlas })
     }
 
+    @Test func unchangedImageSurvivesNavigationReconciliation() {
+        var image = Image(width: 32, height: 32, color: .white)
+        func node(_ image: Image, caps: ImageCapInsets? = nil, tint: Color? = nil) -> ImageViewNode {
+            ImageViewNode(image: image, isResizable: true, renderMode: .template, tintColor: tint, capInsets: caps, content: image)
+        }
+        let logo = node(image)
+        let uploaded = logo.texture
+        logo.update(from: node(image, tint: .green))
+        #expect(logo.texture === uploaded)
+        #expect(logo.tintColor == .green)
+        image.samplerDescription.magFilter = .linear
+        logo.update(from: node(image))
+        let filtered = logo.texture
+        #expect(filtered !== uploaded)
+        image.setPixel(in: Point(15, 15), color: .blue)
+        logo.update(from: node(image))
+        let recolored = logo.texture
+        #expect(recolored !== filtered)
+        logo.update(from: node(image, caps: .init(4)))
+        let atlas = logo.texture
+        #expect(atlas is TextureAtlas)
+        #expect(atlas !== recolored)
+        logo.update(from: node(image, caps: .init(4)))
+        #expect(logo.texture === atlas)
+        logo.update(from: node(image))
+        #expect(!(logo.texture is TextureAtlas))
+    }
+
     @Test func imageNodeReplacesTextureDuringViewUpdates() {
         let firstImage = Image(width: 16, height: 16, color: .red)
         let secondImage = Image(width: 16, height: 16, color: .blue)

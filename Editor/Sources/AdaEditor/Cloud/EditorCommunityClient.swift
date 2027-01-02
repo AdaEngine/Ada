@@ -31,8 +31,23 @@ struct EditorCommunityGame: Identifiable, Hashable, Sendable {
 struct EditorCommunityClient: Sendable {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
     let server: URL
-    var transport: Transport = { request in
-        try await EditorCommunityHTTP.fetch(request)
+    private let customTransport: Transport?
+
+    init(server: URL, transport: Transport? = nil) {
+        self.server = server
+        self.customTransport = transport
+    }
+
+    func transport(
+        _ request: URLRequest,
+        received: (@Sendable (Int) -> Void)? = nil
+    ) async throws -> (Data, HTTPURLResponse) {
+        if let customTransport {
+            let result = try await customTransport(request)
+            received?(result.0.count)
+            return result
+        }
+        return try await EditorCommunityHTTP.fetch(request, received: received)
     }
 
     func games(now: Date = Date()) async throws -> [EditorCommunityGame] {

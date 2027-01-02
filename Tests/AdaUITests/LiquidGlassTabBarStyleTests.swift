@@ -49,10 +49,110 @@ private final class SideTabActions {
     var composerTaps = 0
 }
 
+private struct LandscapeActions: View {
+    @Environment(\.navigationBarControlsAxis) private var axis
+    let actions: SideTabActions
+
+    var body: some View {
+        let layout = axis == .vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach(0..<3, id: \.self) { index in
+                Button("\(index)") { actions.composerTaps += 1 }
+                    .frame(width: 44, height: 44)
+                    .accessibilityIdentifier("action-\(index)")
+            }
+        }
+    }
+}
+
 @MainActor
 struct LiquidGlassTabBarStyleTests {
     init() async throws {
         try Application.prepareForTest()
+    }
+
+    @Test
+    func inspectionSeesTheActiveTabAndItsControlsAcrossSelection() throws {
+        let actions = SideTabActions()
+        let tester = ViewTester {
+            TabView(selection: Binding(get: { actions.selection }, set: { actions.selection = $0 })) {
+                Tab("Studio", value: 0) { Color.clear.accessibilityIdentifier("library") }
+                Tab("Community", value: 1) { Color.clear.accessibilityIdentifier("community") }
+            }
+            .tabViewPosition(.automatic)
+            .tabViewStyle(LiquidGlassTabBarStyle())
+            .ignoresSafeArea([.horizontal, .bottom])
+        }.setSize(Size(width: 466, height: 678))
+        let container = tester.containerView
+        container.userInterfaceIdiom = .phone
+        container.safeAreaInsets = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)
+        tester.performLayout()
+        func matches(_ id: String) -> [UINodeSnapshot] {
+            container.uiFindNodes(matching: .accessibilityIdentifier(id))
+        }
+        #expect(matches("library").count == 1)
+        #expect(matches("community").isEmpty)
+        let tab = try #require(matches("AdaUI.TabView.Tab.1").first)
+        let point = Point(tab.absoluteFrame.midX, tab.absoluteFrame.midY)
+        tester.sendMouseEvent(at: point, phase: .began)
+        tester.sendMouseEvent(at: point, phase: .ended)
+        tester.performLayout()
+        #expect(actions.selection == 1)
+        #expect(matches("community").count == 1)
+        #expect(matches("library").isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func compactHeightKeepsActionsAndTabsSeparate(leading: Bool) throws {
+        let actions = SideTabActions()
+        let tester = ViewTester {
+            TabView(selection: Binding(get: { actions.selection }, set: { actions.selection = $0 })) {
+                Tab("Studio", value: 0) {
+                    NavigationStack {
+                        Color.clear
+                            .navigationTitle("Studio")
+                            .navigationBarTrailingItems { LandscapeActions(actions: actions) }
+                    }
+                }
+                Tab("Community", value: 1, placement: .floating) { Color.clear }
+            }
+            .tabViewPosition(.automatic)
+            .tabViewStyle(LiquidGlassTabBarStyle(reservesSideSpaceForContent: false, sideControlsClearance: 172))
+        }.setSize(Size(width: 874, height: 402))
+        let container = tester.containerView
+        container.userInterfaceIdiom = .phone
+        container.verticalSizeClass = .compact
+        container.navigationBarControlsTopInset = 124
+        container.safeAreaInsets = EdgeInsets(top: 0, leading: leading ? 62 : 60, bottom: 21, trailing: leading ? 60 : 62)
+        tester.performLayout()
+
+        func frame(_ id: String) throws -> Rect {
+            try #require(tester.findNodeByAccessibilityIdentifier(id)).visualAbsoluteFrame()
+        }
+        func tap(_ rect: Rect) {
+            let point = Point(rect.midX, rect.midY)
+            tester.sendMouseEvent(at: point, phase: .began)
+            tester.sendMouseEvent(at: point, phase: .ended)
+        }
+        let first = try frame("action-0")
+        for index in 0..<3 {
+            let action = try frame("action-\(index)")
+            #expect(action.width >= 44 && action.height >= 44)
+            #expect(action.minX >= container.safeAreaInsets.leading)
+            #expect(action.maxX <= 874 - container.safeAreaInsets.trailing)
+            #expect(action.midY == first.midY)
+            tap(action)
+        }
+        #expect(actions.composerTaps == 3)
+        let tabs = try ["GlassSelector", "Floating.1"].map { try frame("AdaUI.TabView." + $0) }
+        for tab in tabs {
+            #expect(tab.minY > container.bounds.height / 2)
+            #expect(tab.minY > first.maxY)
+        }
+        tap(tabs[1])
+        #expect(actions.selection == 1)
+        tap(tabs[0])
+        #expect(actions.selection == 0)
     }
 
     @Test

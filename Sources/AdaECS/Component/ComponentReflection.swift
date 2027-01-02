@@ -20,7 +20,7 @@ public enum ReflectedFieldKind: Equatable, Sendable {
     case color
     case assetReference
     /// A nullable field with the same value representation as its wrapped kind.
-    indirect case optional(ReflectedFieldKind)
+    indirect case optional(Self)
     case readOnly
 }
 
@@ -101,8 +101,8 @@ public struct ReflectedComponentField: @unchecked Sendable {
     }
 
     private static func groups(_ group: String?) -> [String] {
-        (group?.split(separator: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? [])
-            .filter { !$0.isEmpty }.prefix(4).map { $0 }
+        let names = group?.split(separator: "/").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? []
+        return Array(names.filter { !$0.isEmpty }.prefix(4))
     }
 }
 
@@ -127,12 +127,12 @@ public struct ReflectedComponentDescriptor: @unchecked Sendable {
 
     public init<T: Component>(
         type _: T.Type,
-        displayName: String = String(describing: T.self),
+        displayName: String = _typeName(T.self, qualified: false),
         requiredComponentTypeNames: [String],
         fields: [ReflectedComponentField]
     ) {
         self.init(
-            typeName: String(reflecting: T.self),
+            typeName: T.swiftName,
             displayName: displayName,
             requiredComponentTypeNames: requiredComponentTypeNames,
             fields: fields

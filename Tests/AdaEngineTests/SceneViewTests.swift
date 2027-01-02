@@ -356,8 +356,8 @@ struct SceneViewTests {
         }
     }
 
-    @Test
-    func completedRenderTargets_keepStableDisplayTextureIdentity() async throws {
+    @Test(arguments: [false, true])
+    func completedRenderTargets_keepStableDisplayTextureIdentity(queued: Bool) async throws {
         unsafe RenderEngine.configurations.preferredBackend = .headless
 
         var completedFrames: [ObjectIdentifier] = []
@@ -375,7 +375,9 @@ struct SceneViewTests {
                 preparedFrame += 1
                 let snapshot = preparedFrame
                 return { presentedFrame = snapshot }
-            }
+            },
+            maximumPendingFrames: queued ? 2 : nil,
+            queuesCompletedFrames: queued
         )
         var displayTextureChangeCount = 0
         coordinator.renderTextureDidChange = {
@@ -437,10 +439,11 @@ struct SceneViewTests {
         #expect(completedFrames == [ObjectIdentifier(firstTarget), ObjectIdentifier(secondTarget)])
         #expect(presentedFrames == [1, 2])
 
-        // Completion can be out of order. Publish only the newest contiguous
-        // completed frame and its matching snapshot, at a UI tick boundary.
+        // A later completion must wait for the earlier one. At a tick boundary
+        // publish one frame in FIFO mode or the newest contiguous frame otherwise.
         let thirdCamera = try #require(sceneViewCamera(in: appWorlds.main))
         guard case let .texture(thirdHandle) = thirdCamera.renderTarget else {
+            Issue.record("Expected a render target for the third frame.")
             return
         }
         let thirdTarget = try #require(thirdHandle.asset)
@@ -448,6 +451,7 @@ struct SceneViewTests {
         for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
         let fourthCamera = try #require(sceneViewCamera(in: appWorlds.main))
         guard case let .texture(fourthHandle) = fourthCamera.renderTarget else {
+            Issue.record("Expected a render target for the fourth frame.")
             return
         }
         let fourthTarget = try #require(fourthHandle.asset)
@@ -462,12 +466,92 @@ struct SceneViewTests {
         #expect(presentedFrames == [1, 2])
         coordinator.tick(0.016)
         for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
-        #expect(presentedFrames == [1, 2, 4])
+        if queued {
+            #expect(presentedFrames == [1, 2, 3])
+            #expect(completedFrames.last == ObjectIdentifier(thirdTarget))
+            coordinator.tick(0.016)
+            for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+        }
+        #expect(presentedFrames == (queued ? [1, 2, 3, 4] : [1, 2, 4]))
         #expect(completedFrames.last == ObjectIdentifier(fourthTarget))
         coordinator.shutdown()
         secondTarget.notifyRenderCompleted()
         for _ in 0..<50 { await Task.yield() }
-        #expect(completedFrames.count == 3)
+        #expect(completedFrames.count == (queued ? 4 : 3))
+    }
+
+    @Test
+    func perspectivePlaybackFollowsLiveCamerasAndPreservesPoints() async throws {
+        unsafe RenderEngine.configurations.preferredBackend = .headless
+        let coordinator = SceneViewCoordinator(
+            useSceneCameras: true,
+            make: { app in
+                app.main.insertResource(SceneViewPerspectivePlayback(maximumScale: 1.5, queueDepth: 2))
+                var camera = Camera()
+                camera.projection = .perspective(PerspectiveProjection())
+                app.main.spawn("Flight") { camera }
+            },
+            updateContent: { _, _ in }
+        )
+        defer { coordinator.shutdown() }
+        // Layout requests pixels immediately, before the async bootstrap has
+        // installed the game cameras or their playback budget.
+        var targetChanges = 0
+        coordinator.renderTextureDidChange = { targetChanges += 1 }
+        coordinator.bootstrapIfNeeded()
+        coordinator.updateSize(SizeInt(width: 1206, height: 2256), scaleFactor: 3)
+        #expect(targetChanges == 0)
+        for _ in 0..<5000 where coordinator.appWorlds == nil { await Task.yield() }
+        let world = try #require(coordinator.appWorlds?.main)
+        let flight = try #require(world.getEntities().first { $0.name == "Flight" })
+        let initialCamera = try #require(flight.components[Camera.self])
+        guard case let .texture(initial) = initialCamera.renderTarget else {
+            Issue.record("The first camera should already have its render target.")
+            return
+        }
+        #expect(initial.asset?.size == SizeInt(width: 603, height: 1128))
+
+        func checkFrame(scale: Float) async throws {
+            coordinator.tick(0.016)
+            for _ in 0..<5000 where coordinator.standaloneTickInFlight { await Task.yield() }
+            let camera = try #require(flight.components[Camera.self])
+            guard case let .texture(handle) = camera.renderTarget else {
+                Issue.record("Expected an active scene camera to target the viewport.")
+                return
+            }
+            let texture = try #require(handle.asset)
+            #expect(texture.scaleFactor == scale)
+            #expect(texture.size == SizeInt(width: Int(402 * scale), height: Int(752 * scale)))
+            #expect(camera.logicalViewport.rect.size == Size(width: 402, height: 752))
+            texture.notifyRenderCompleted()
+            for _ in 0..<50 { await Task.yield() }
+        }
+        try await checkFrame(scale: 1.5)
+        let nested = world.spawn("Nested 2D") { Camera() }
+        world.flush()
+        try await checkFrame(scale: 3)
+        #expect(coordinator.completedFrameCount == 1)
+        #expect(coordinator.completedFrameTexture === initial.asset)
+        // A camera toggled by gameplay must not discard the only completed
+        // image every frame or force repeated reallocations of the pool.
+        for index in 0..<6 {
+            nested.components[Camera.self]?.isActive = index % 2 == 1
+            try await checkFrame(scale: 3)
+            #expect(coordinator.completedFrameCount == index + 2)
+        }
+        nested.components[Camera.self]?.isActive = false
+        try await checkFrame(scale: 3)
+        try await checkFrame(scale: 1.5)
+        flight.components[Camera.self]?.pixelPerfect = PixelPerfectSettings(resolution: [320, 180])
+        try await checkFrame(scale: 3)
+        flight.components[Camera.self]?.pixelPerfect = nil
+        flight.components[Camera.self]?.projection = .orthographic(OrthographicProjection())
+        try await checkFrame(scale: 3)
+        flight.components[Camera.self]?.projection = .perspective(PerspectiveProjection())
+        try await checkFrame(scale: 3)
+        try await checkFrame(scale: 1.5)
+        #expect(coordinator.completedFrameCount == 13)
+        #expect(coordinator.completedFrameTexture?.scaleFactor == 3)
     }
 
     @Test

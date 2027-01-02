@@ -36,7 +36,7 @@ extension EditorWorkbenchViewModel {
     nonisolated private static func decodeSceneDocument(_ content: String) async throws -> EditorSceneModel {
         try Task.checkCancellation()
         let stall = PerformanceStallProbe.begin()
-        let model = try EditorSceneModel.decode(from: content)
+        let model = try await EditorSceneYAMLPayloadDecoder.decodeDocument(content)
         PerformanceStallProbe.end("Studio.SceneDecode", since: stall, bytes: content.utf8.count, count: model.entities.count)
         try Task.checkCancellation()
         return model
@@ -234,6 +234,9 @@ extension EditorWorkbenchViewModel {
 
     @discardableResult
     func saveTextDocument(id documentID: String) -> Bool {
+        guard !EditorProjectDependenciesTree.ownsDocument(documentID) else {
+            return false
+        }
         let previousContent = textDocument(id: documentID)?.lastSavedContent
         var didSave = false
         updateTextDocument(id: documentID) { document in

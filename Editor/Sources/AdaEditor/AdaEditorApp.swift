@@ -22,13 +22,29 @@ import Logging
 #endif
 enum AdaApplicationEntry {
     @MainActor static func main() async throws {
-        #if os(macOS) || os(Windows)
+        #if os(tvOS)
+        MirrorTVApplication.run()
+        #else
+        #if os(Windows) || os(Linux)
+        let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        let distribution = executable.deletingLastPathComponent()
+        if try EditorDesktopGameExport.manifest(in: distribution) != nil {
+            try await ExportedDesktopGameApp.run(distribution: distribution)
+            return
+        }
+        #endif
+        #if (os(Windows) || os(Linux)) && arch(x86_64)
+        if CommandLine.arguments.count == 2, CommandLine.arguments[1] == EditorNativeProtocol.marker {
+            Foundation.exit(await EditorNativeHelper.run())
+        }
+        #endif
+        #if os(macOS) || os(Windows) || os(Linux)
         if CommandLine.arguments.dropFirst().first == "--ada-window-player" {
             do {
                 try await WindowPlayApp.run(arguments: CommandLine.arguments)
             } catch {
                 let reason = WindowPlayApp.failureMessage(error)
-                if CommandLine.arguments.count == 4, let id = UUID(uuidString: CommandLine.arguments[2]),
+                if CommandLine.arguments.indices.contains(2), let id = UUID(uuidString: CommandLine.arguments[2]),
                    let bytes = try? WindowPlayFramer(session: id).encode(.init(kind: .failure, detail: reason)) {
                     try? WindowPlayChannel.replies.write(contentsOf: bytes)
                 }
@@ -38,7 +54,11 @@ enum AdaApplicationEntry {
             return
         }
         #endif
-        #if os(Windows)
+        #if os(Linux)
+        if try EditorLinuxCloudAuthentication.receiveLaunchCallback(CommandLine.arguments) {
+            return
+        }
+        #elseif os(Windows)
         if try EditorWindowsCloudAuthentication.receiveLaunchCallback(CommandLine.arguments) {
             return
         }
@@ -83,6 +103,7 @@ enum AdaApplicationEntry {
             unsafe RenderEngine.presentationMode = .synchronizedLatest
         #endif
         try await AppRuntime.run(AdaEditorApp())
+        #endif
     }
 }
 

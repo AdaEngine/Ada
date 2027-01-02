@@ -3,18 +3,32 @@ import Foundation
 
 private enum GeneratorError: Error, CustomStringConvertible {
     case invalidArguments
+    case missingDestination
 
     var description: String {
         switch self {
+        case .missingDestination:
+            "Target-dependent AdaScript requires --platform or a project with an active destination."
         case .invalidArguments:
-            "Usage: AdaScriptGeneratorTool --output <path> --root <target-directory> --module-name <name> [--libraries-root <path>] [--strict] [script.ada ...]"
+            "Usage: AdaScriptGeneratorTool --output <path> --root <target-directory> --module-name <name>"
+                + " [--libraries-root <path>] [--strict] [--configuration debug|release] [--platform <os>]"
+                + " [--minimum-version <version>] [script.ada ...]"
         }
     }
 }
 
 @main
 struct AdaScriptGeneratorTool {
-    static func main() throws {
+    static func main() {
+        do {
+            try generate()
+        } catch {
+            FileHandle.standardError.write(Data("\(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    private static func generate() throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard arguments.count >= 6,
               arguments[0] == "--output",
@@ -28,22 +42,52 @@ struct AdaScriptGeneratorTool {
         let moduleName = arguments[5]
         var remaining = Array(arguments.dropFirst(6))
         var librariesRoot: URL?
-        var typeChecking: AdaScriptTypeCheckingMode = .dynamic
-        if remaining.first == "--libraries-root", remaining.count >= 2 {
-            librariesRoot = URL(fileURLWithPath: remaining[1], isDirectory: true)
-            remaining.removeFirst(2)
-        }
-        if remaining.first == "--strict" {
-            typeChecking = .strict
+        var typeChecking: AdaScriptTypeCheckingMode?
+        var configuration: AdaScriptBuildContext.Configuration?
+        var platform: AdaScriptPlatform?
+        var minimum: AdaScriptVersion?
+        while let option = remaining.first, option.hasPrefix("--") {
             remaining.removeFirst()
+            if option == "--strict" {
+                typeChecking = .strict
+                continue
+            }
+            guard !remaining.isEmpty else { throw GeneratorError.invalidArguments }
+            let argument = remaining.removeFirst()
+            switch option {
+            case "--libraries-root": librariesRoot = URL(fileURLWithPath: argument, isDirectory: true)
+            case "--configuration":
+                guard let value = AdaScriptBuildContext.Configuration(rawValue: argument) else { throw GeneratorError.invalidArguments }
+                configuration = value
+            case "--platform":
+                guard let value = AdaScriptPlatform(rawValue: argument) else { throw GeneratorError.invalidArguments }
+                platform = value
+            case "--minimum-version":
+                guard let value = AdaScriptVersion(argument) else { throw GeneratorError.invalidArguments }
+                minimum = value
+            default: throw GeneratorError.invalidArguments
+            }
         }
+        let project = try librariesRoot.flatMap(AdaScriptProjectSettings.load(at:))
+        // A deployment floor belongs to its destination. Never carry the project's
+        // floor into an explicit cross-platform invocation.
+        let destination = platform ?? project?.platform ?? .current
+        let inheritedMinimum = project?.platform == destination ? AdaScriptEnvironment.studioDestination(destination).osVersion : nil
+        let context = AdaScriptBuildContext(
+            configuration: configuration ?? project?.build.configuration ?? .current,
+            defines: project?.build.adaScriptDefines ?? [],
+            target: .init(platform: destination, osVersion: minimum ?? inheritedMinimum)
+        )
         let scriptURLs = remaining.map { URL(fileURLWithPath: $0, isDirectory: false) }
         let generatedSource = try makeGeneratedSource(
             moduleName: moduleName,
             scriptURLs: scriptURLs,
             rootURL: rootURL,
             librariesRoot: librariesRoot,
-            typeChecking: typeChecking
+            typeChecking: typeChecking ?? project?.build.adaScriptTypeChecking ?? .dynamic,
+            project: project,
+            hasDestination: platform != nil || project != nil,
+            context: context
         )
 
         try FileManager.default.createDirectory(
@@ -56,40 +100,63 @@ struct AdaScriptGeneratorTool {
         }
     }
 
+    /// SwiftPM may expose the tools host's compilation conditions to a build plugin.
+    /// The Swift consumer is compiled for the real destination and can check the match.
+    private static func destinationCheck(_ platform: AdaScriptPlatform) -> String {
+        let condition = platform == .web ? "os(WASI) || arch(wasm32)" : "os(\(platform.rawValue))"
+        return """
+        #if !(\(condition))
+        #error("AdaScript selected \(platform.rawValue) for a different Swift destination. Set ADAENGINE_ADASCRIPT_PLATFORM to the target OS and rebuild.")
+        #endif
+        """
+    }
+
     private static func makeGeneratedSource(
         moduleName: String,
         scriptURLs: [URL],
         rootURL: URL,
         librariesRoot: URL?,
-        typeChecking: AdaScriptTypeCheckingMode
+        typeChecking: AdaScriptTypeCheckingMode,
+        project: AdaScriptProjectSettings?,
+        hasDestination: Bool,
+        context: AdaScriptBuildContext
     ) throws -> String {
-        var scripts = try scriptURLs.map { scriptURL in
+        var inputs = try scriptURLs.compactMap { scriptURL -> AdaScriptCompilerSource? in
+            if let librariesRoot, let project {
+                let relative = relativePath(for: scriptURL, rootURL: librariesRoot)
+                guard project.build.includes(relative) else {
+                    return nil
+                }
+            }
             let source = try String(contentsOf: scriptURL, encoding: .utf8)
-            return (path: relativePath(for: scriptURL, rootURL: rootURL), source: source)
+            return .init(path: relativePath(for: scriptURL, rootURL: rootURL), source: source)
         }
         if let librariesRoot {
-            scripts += try AdaScriptLibraryLock.load(at: librariesRoot).loadSources(at: librariesRoot).map {
-                (path: $0.path, source: $0.source)
-            }
+            inputs += try AdaScriptLibraryLock.load(at: librariesRoot).loadSources(at: librariesRoot)
         }
-        let compilerSources = scripts.map {
-            AdaScriptCompilerSource(path: $0.path, source: $0.source)
-        }
+        let selection = try AdaScriptConditionalCompilation(sources: inputs, context: context)
+        let requiresPlatform = selection.requiresTargetPlatform
+        guard hasDestination || !requiresPlatform else { throw GeneratorError.missingDestination }
+        try AdaScriptModuleGraph(selection: selection).validateImports()
+        let compilerSources = selection.sources
         let contracts = try librariesRoot.map { try AdaScriptSwiftProtocol.contracts(at: $0) } ?? [.noise2D]
         let interfaces = AdaScriptSwiftProtocolAnalyzer.analyze(sources: compilerSources, contracts: contracts)
         guard interfaces.diagnostics.isEmpty else { throw AdaScriptSwiftProtocolValidationError(diagnostics: interfaces.diagnostics) }
         let schemas = try AdaScriptSchemaParser.parse(sources: compilerSources)
         var analysisEnvironment = AdaScriptTypeEnvironment.standard
         analysisEnvironment.register(schemas: schemas)
-        let analysis = AdaScriptAnalyzer.analyze(sources: compilerSources, environment: analysisEnvironment)
+        let analysis = AdaScriptAnalyzer.analyze(sources: compilerSources, environment: analysisEnvironment, context: context)
         try analysis.requireValidTypes(mode: typeChecking)
+        for issue in selection.warnings + analysis.conditionDiagnostics {
+            FileHandle.standardError.write(Data((issue.description + "\n").utf8))
+        }
         _ = try AdaScriptSchemaParser.parseNetworkCommands(sources: compilerSources)
         _ = try AdaScriptUIActionDeclarations.parse(sources: compilerSources)
         let scriptables = try AdaScriptSchemaParser.parseScriptables(sources: compilerSources)
         let views = try AdaScriptSchemaParser.parseViews(sources: compilerSources)
         let hasSystems = try !AdaScriptSchemaParser.parseSystemCapabilities(sources: compilerSources).isEmpty
 
-        let scriptsDeclaration = embeddedSourcesDeclaration(scripts)
+        let scriptsDeclaration = embeddedSourcesDeclaration(compilerSources)
         let dataDeclarations = (enumDeclarations(schemas, moduleName: moduleName) + schemas.map { schemaDeclaration($0, moduleName: moduleName) })
             .joined(separator: "\n\n")
         let registrations = schemas
@@ -103,6 +170,7 @@ struct AdaScriptGeneratorTool {
         let multiplayerImport = schemas.contains(where: { $0.replication != nil }) ? "import AdaMultiplayer" : ""
         return """
         // This file is generated by AdaScriptBuildPlugin. Do not edit.
+        \(requiresPlatform ? destinationCheck(context.target.platform) : "")
         import AdaEngine
         \(multiplayerImport)
 
@@ -131,7 +199,7 @@ struct AdaScriptGeneratorTool {
         """
     }
 
-    private static func embeddedSourcesDeclaration(_ scripts: [(path: String, source: String)]) -> String {
+    private static func embeddedSourcesDeclaration(_ scripts: [AdaScriptCompilerSource]) -> String {
         let entries = scripts
             .map { script in
                 "        AdaScriptSource(path: \(swiftStringLiteral(script.path)), source: \(swiftStringLiteral(script.source)))"
@@ -153,7 +221,8 @@ struct AdaScriptGeneratorTool {
         \(declarations)
                     ],
                     sources: Self.sources,
-                    moduleName: Self.moduleName
+                    moduleName: Self.moduleName,
+                    context: .init(target: .running())
                 )
         """
     }
@@ -166,7 +235,8 @@ struct AdaScriptGeneratorTool {
                 app.addPlugin(
                     try AdaScriptPlugin(
                         sources: Self.sources,
-                        name: \(swiftStringLiteral(moduleName))
+                        name: \(swiftStringLiteral(moduleName)),
+                        context: .init(target: .running())
                     )
                 )
         """

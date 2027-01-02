@@ -342,6 +342,12 @@ struct AdaWebExportPlugin: CommandPlugin {
             at: options.outputDirectory.appending(component: "startup.mjs"),
             with: Self.assetsDirectory.appending(components: "Runtime", "startup.mjs")
         )
+        if options.product == "WebXRRoom" {
+            try replaceItem(
+                at: options.outputDirectory.appending(component: "webxr-room.mjs"),
+                with: Self.assetsDirectory.appending(components: "Runtime", "webxr-room.mjs")
+            )
+        }
         if options.product == "AdaWebPlayer" {
             try replaceItem(
                 at: options.outputDirectory.appending(component: "player-audio.js"),
@@ -362,7 +368,7 @@ struct AdaWebExportPlugin: CommandPlugin {
             outputDirectory: options.outputDirectory,
             packageDirectory: packageDirectory,
             shaderTranspiler: shaderTranspiler,
-            requiresAllShaders: ["AdaWebPlayer", "AdaNativeGame"].contains(options.product)
+            requiresAllShaders: ["AdaWebPlayer", "AdaNativeGame", "WebXRRoom"].contains(options.product)
         )
         var graphBaker: URL?
         for bundle in resourceBundles {
@@ -438,12 +444,36 @@ struct AdaWebExportPlugin: CommandPlugin {
             encoding: .utf8
         )
         if options.product == "AdaWebPlayer" {
-            try "{\"runtimeAPI\":4,\"profile\":\"universal\",\"shaderPipeline\":\"wesl\",\"windowingHost\":\"mado\"}".write(
-                to: options.outputDirectory.appending(component: "ada-web-player.json"),
-                atomically: true,
-                encoding: .utf8
+            var descriptor: [String: Any] = [
+                "runtimeAPI": 4, "profile": "universal", "shaderPipeline": "wesl", "windowingHost": "mado"
+            ]
+            descriptor["engineVersion"] = Self.playerEngineRelease()
+            try JSONSerialization.data(withJSONObject: descriptor, options: [.sortedKeys]).write(
+                to: options.outputDirectory.appending(component: "ada-web-player.json"), options: .atomic
             )
         }
+    }
+
+    /// A template can outlive the Studio that exported it. Record the version of the compiled player.
+    private static func playerEngineRelease() -> String? {
+        let engine = assetsDirectory.deletingLastPathComponent().deletingLastPathComponent()
+        let file = engine.appendingPathComponent("Sources/AdaScriptCompilerCore/AdaScriptConditions.swift")
+        guard let source = try? String(contentsOf: file, encoding: .utf8) else {
+            return nil
+        }
+        let prefix = "public static let engineRelease = Self("
+        let matches = source.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { $0.hasPrefix(prefix) && $0.hasSuffix(")") }
+        guard matches.count == 1, let declaration = matches.first else {
+            return nil
+        }
+        let fields = declaration.dropFirst(prefix.count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
+        let parts = fields.compactMap { UInt32($0.trimmingCharacters(in: .whitespaces)) }
+        guard fields.count == 3, parts.count == 3 else {
+            return nil
+        }
+        return parts.map { String($0) }.joined(separator: ".")
     }
 
     private func copyLoaderAssets(to outputDirectory: URL) throws {
@@ -606,7 +636,12 @@ struct AdaWebExportPlugin: CommandPlugin {
             if resourceBundle.source.lastPathComponent == Self.flat3DBundle {
                 variants = switch shaderPath {
                 case "Shaders/flat3d.wesl": Self.flat3DVariants
+                // Particles3DRenderNode writes indirect light when the view has
+                // a second attachment, and reflection response with a third.
+                case "Shaders/particles_3d.wesl":
+                    [["PARTICLE_INDIRECT"], ["PARTICLE_INDIRECT", "PARTICLE_REFLECTION_RESPONSE"]]
                 case "Shaders/screen_space_reflection.wesl": [["ADA_PROCEDURAL_COMPOSITE"]]
+                case "Shaders/path_tracing_3d.wesl": [["ADA_PATH_TRACING_WAVELET"]]
                 case "Shaders/directional_shadow_3d.wesl", "Shaders/motion_3d.wesl": [["ADA_MORPH"]]
                 case "Shaders/meshlet_map_3d.wesl": [["MAP_RESPONSE"], ["MAP_SURFACE"], ["MAP_RESPONSE", "MAP_SURFACE"]]
                 default: []
@@ -1255,6 +1290,10 @@ private func mainJS(product: String) -> String {
     async function run() {
       updateLoader(2, "Loading WebAssembly…", { indeterminate: true });
       const wasmURL = new URL("./\(product).wasm", import.meta.url);
+      \(product == "WebXRRoom" ? """
+      if (!isSecureContext) throw new Error("Use trusted HTTPS on your headset or localhost for the preview.");
+      if (!navigator.gpu) throw new Error("Open WebXRRoom in a browser with hardware WebGPU enabled.");
+      """ : "")
       if (!navigator.gpu) {
         throw new Error("WebGPU is not supported in this browser.");
       }
@@ -1318,7 +1357,10 @@ private func mainJS(product: String) -> String {
       // The browser renders through SAGA. Presentation attaches to the engine canvas when its window is created.
       updateLoader(66, "Opening SAGA WebGPU host…");
       const { openWebGPU } = await import("./saga-webgpu.mjs");
-      globalThis.__adaSAGAHost = await openWebGPU(null, { deferCanvas: true });
+      \(product == "WebXRRoom" ? """
+      const { openRoom } = await import("./webxr-room.mjs");
+      globalThis.__adaSAGAHost = await openRoom(openWebGPU);
+      """ : "globalThis.__adaSAGAHost = await openWebGPU(null, { deferCanvas: true });")
       globalThis.__adaSAGADebug = new URLSearchParams(location.search).has("sagadebug");
 
       async function makeResourcePreopenDirectories() {

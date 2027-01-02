@@ -38,6 +38,13 @@ final class EditorSceneLiveEdits {
         var warning: String?
     }
 
+    private struct FailedMeshReplacement {
+        var requested: Record
+        var retained: Record
+        let previousWarnings: [String]?
+        let previousAssetPaths: Set<String>?
+    }
+
     private static let resourceTypes: Set<String> = [
         EditorBuiltInComponentType.model3DSource, EditorBuiltInComponentType.spineSource, EditorBuiltInComponentType.sceneInstance
     ]
@@ -49,6 +56,7 @@ final class EditorSceneLiveEdits {
 
     private var desired: Revision?
     private var installed: [String: Record] = [:]
+    private var failedMeshReplacements: [String: FailedMeshReplacement] = [:]
     private var result: EditorSceneRuntimeLoadResult = .empty
     private var jobs: [String: ResourceJob] = [:]
     private var task: Task<Void, Never>?
@@ -67,6 +75,7 @@ final class EditorSceneLiveEdits {
         needsReconcile = false
         desired = nil
         installed.removeAll()
+        failedMeshReplacements.removeAll()
         result = .empty
     }
 
@@ -167,19 +176,31 @@ final class EditorSceneLiveEdits {
             changed = true
         }
         for id in desired.model.entities.map(\.id) {
-            guard let next = desired.records[id], installed[id] != next else { continue }
+            guard let next = desired.records[id] else { continue }
+            let current = installed[id]
+            let failure = failedMeshReplacements[id]
+            if let failure, failure.requested == next, failure.retained == current {
+                cancelJob(for: id)
+                continue
+            }
+            guard current != next || failure != nil else { continue }
             if viewport.hasHostedSceneApplication, changed, sliceStart.duration(to: .now) >= .milliseconds(6) {
                 needsReconcile = true
                 break
             }
             let entity = next.entity
-            let current = installed[id]
             let runtime = result.entitiesByEditorID[id].flatMap { world.getEntityByID($0) }
             let affectsCamera = entity.components[EditorBuiltInComponentType.camera] != nil
                 || current?.entity.components[EditorBuiltInComponentType.camera] != nil
             if let current, let runtime, patch(current, to: next, on: runtime, in: world, loadsPhysics: viewport.liveSceneLoadsPhysics) {
                 if current.entity.parent != entity.parent { relationships.insert(id) }
                 installed[id] = next
+                if let failure {
+                    failedMeshReplacements[id] = nil
+                    result.warningsByEditorID[id] = failure.previousWarnings
+                    result.assetPathsByEditorID[id] = failure.previousAssetPaths
+                    needsAssetPrune = true
+                }
                 changed = true
                 cancelJob(for: id)
                 refreshCamera = refreshCamera || affectsCamera
@@ -213,11 +234,10 @@ final class EditorSceneLiveEdits {
                 )
             }
             if let current, let runtime,
-               keepPreviousSceneMesh(after: local, for: next, on: runtime, in: world) {
-                _ = applyPendingMetadata(current, next: next, to: runtime, in: world, relink: &relationships)
-                installed[id] = next
+               keepPreviousSceneMesh(after: local, for: next, replacing: current, on: runtime, in: world, relink: &relationships) {
                 cancelJob(for: id)
                 changed = true
+                refreshCamera = refreshCamera || affectsCamera
                 continue
             }
             removeRepresentation(id, in: world, relink: &relationships)
@@ -251,7 +271,14 @@ final class EditorSceneLiveEdits {
         viewport.publishLiveSceneEdit(result, in: world, refreshCamera: refreshCamera)
     }
 
-    private func keepPreviousSceneMesh(after local: EditorSceneRuntimeLoadResult, for record: Record, on entity: Entity, in world: World) -> Bool {
+    private func keepPreviousSceneMesh(
+        after local: EditorSceneRuntimeLoadResult,
+        for record: Record,
+        replacing current: Record,
+        on entity: Entity,
+        in world: World,
+        relink: inout Set<String>
+    ) -> Bool {
         let id = record.entity.id
         guard let payload = record.entity.components[EditorBuiltInComponentType.model3DSource],
               payload["source"]?.stringValue.isEmpty == false,
@@ -270,6 +297,28 @@ final class EditorSceneLiveEdits {
             return false
         }
 
+        _ = applyPendingMetadata(current, next: record, to: entity, in: world, relink: &relink)
+        let transformKey = EditorBuiltInComponentType.transform
+        // Authored keyframe clips bake their base transform when the scene loads.
+        if current.clips.isEmpty,
+           let payload = record.entity.components[transformKey],
+           current.entity.components[transformKey] != payload,
+           let transform = try? EditorComponentRegistry.decode(typeName: transformKey, payload: payload) as? Transform {
+            world.insert(transform, for: entity.id)
+            installed[id]?.entity.components[transformKey] = payload
+        }
+
+        // A later gesture or pending edit can change the retained representation.
+        let retained = installed[id] ?? current
+        var failure = failedMeshReplacements[id] ?? FailedMeshReplacement(
+            requested: record,
+            retained: retained,
+            previousWarnings: result.warningsByEditorID[id],
+            previousAssetPaths: result.assetPathsByEditorID[id]
+        )
+        failure.requested = record
+        failure.retained = retained
+        failedMeshReplacements[id] = failure
         world.removeEntity(candidate, recursively: true)
         result.warningsByEditorID[id] = [warning] + local.warnings
         result.assetPathsByEditorID[id, default: []].formUnion(local.assetPathsByEditorID[id, default: []])
@@ -328,6 +377,7 @@ final class EditorSceneLiveEdits {
             previous.removeFromParent()
             world.removeEntity(previous, recursively: true)
         }
+        failedMeshReplacements[id] = nil
         result.removePreviewEntity(id, runtimeIDs: removedIDs)
     }
 

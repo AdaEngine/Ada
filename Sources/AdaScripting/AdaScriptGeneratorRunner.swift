@@ -13,16 +13,27 @@ enum AdaScriptGeneratorRunner {
     /// - Parameters:
     ///   - kind: Names the generator in error messages, such as "voxel" or "model".
     ///   - prelude: Gravity source defining the builder class and a `factory` function that wraps the host bridge.
-    static func run<Bridge: GSExportable>(source: String, kind: String, bridge: Bridge, prelude builderPrelude: String, factory: String) throws {
+    static func run<Bridge: GSExportable>(
+        source: String,
+        kind: String,
+        bridge: Bridge,
+        prelude builderPrelude: String,
+        factory: String,
+        studioVersion: AdaScriptVersion?
+    ) throws {
         guard source.utf8.count <= 64 * 1024 else {
             throw AdaScriptError.invalidManifest("The \(kind) script exceeds 64 KiB.")
         }
-        let source = source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let normalized = source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let context = AdaScriptBuildContext.studio(version: studioVersion)
+        let input = AdaScriptSource(path: "\(kind).ada", source: normalized)
+        let selection = try AdaScriptConditionalCompilation(sources: [input], context: context)
+        let source = selection.sources[0].source
         try AdaScriptCommunityLowerer.validate(source: source)
         guard source.contains("func build(") else {
             throw AdaScriptError.invalidManifest("Define `func build(model) { ... }`; the host calls it with the \(kind) builder.")
         }
-        let module = try GravityScriptModuleResolver.resolve([AdaScriptSource(path: "\(kind).ada", source: source)])
+        let module = try GravityScriptModuleResolver.resolve(selection.sources, context: context)
         let guarded = try module.sourcesByPath.mapValues {
             ResolvedGravityScriptModule.Source(fileID: $0.fileID, source: try AdaScriptCommunityLowerer.instrument(source: $0.source))
         }

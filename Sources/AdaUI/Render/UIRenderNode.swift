@@ -29,6 +29,16 @@ public struct UIViewUniform: Resource {
     }
 }
 
+private extension UITransparentRenderItem {
+    func draw(with encoder: RenderCommandEncoder, world: World, view: Entity) throws {
+        if let pass = drawPass as? UIDrawPass {
+            try pass.render(with: encoder, world: world, view: view, item: self)
+        } else {
+            try AnyDrawPass(drawPass).render(with: encoder, world: world, view: view, item: self)
+        }
+    }
+}
+
 public struct UIRenderNode: RenderNode {
     /// Input slots of render node.
     public enum InputNode {
@@ -125,7 +135,7 @@ public struct UIRenderNode: RenderNode {
                     pass.setViewport(bounds)
                     for item in renderItems.items where item.windowId == target.key {
                         leases.append(contentsOf: item.drawData.geometryLeases)
-                        try AnyDrawPass(item.drawPass).render(with: pass, world: context.world, view: entity, item: item)
+                        try item.draw(with: pass, world: context.world, view: entity)
                     }
                     pass.endRenderPass()
                 }
@@ -253,6 +263,7 @@ public struct UIRenderNode: RenderNode {
                 width: Float(texture.width),
                 height: Float(texture.height)
             )
+            defer { glassBackground.filteredBackground = nil }
 
             func blitMainTargetToGlassBackground(drawData: UIDrawData) {
                 // Only glass batches need a snapshot. An ordinary window must not evict another view's capture.
@@ -280,6 +291,21 @@ public struct UIRenderNode: RenderNode {
                     destinationSlice: 0
                 )
                 blitEncoder.endBlitPass()
+                // The draw pass can reject or heavily scissor a clipped quad.
+                glassBackground.filteredBackground = nil
+                guard drawData.clipRect == nil else {
+                    return
+                }
+                let filteredBackground = glassBackground.horizontalPrefilter.encode(
+                    background: glassTex,
+                    vertices: drawData.glassVertexBuffer.elements,
+                    capture: region,
+                    viewport: uiViewport,
+                    scaleFactor: effectiveScaleFactor,
+                    device: renderDevice.renderDevice,
+                    commands: commandBuffer
+                )
+                glassBackground.filteredBackground = filteredBackground
             }
 
             var renderPass: RenderCommandEncoder?
@@ -315,13 +341,7 @@ public struct UIRenderNode: RenderNode {
                     // Reset scissor for each item so clip state from previous draws
                     // never leaks into non-clipped UI primitives.
                     activePass.setScissorRect(renderTargetScissor)
-                    try AnyDrawPass(item.drawPass)
-                        .render(
-                            with: activePass,
-                            world: context.world,
-                            view: entity,
-                            item: item
-                        )
+                    try item.draw(with: activePass, world: context.world, view: entity)
                 }
             }
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "52761a8c088d6144258a144a21d0cb8139c5eb4ebda34ed583ff811d29a05311",
+  "originHash" : "43123303a60a63e64aabb593326e9d6effd4bf4af64be6ce4015a84aa0337d4f",
   "pins" : [
     {
       "identity" : "javascriptkit",
@@ -23,7 +23,16 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/AdaEngine/SAGA.git",
       "state" : {
-        "revision" : "fce0d53d500106a8ab7f58b37d43cc33bba3fa31"
+        "revision" : "257de7af3bed4b70f6101a56368c19835acf7e18"
+      }
+    },
+    {
+      "identity" : "swift-asn1",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-asn1.git",
+      "state" : {
+        "revision" : "3b6410f7dee09eb33cdd26260c5fd47fda19b0e2",
+        "version" : "1.7.3"
       }
     },
     {
@@ -51,6 +60,15 @@
       "state" : {
         "revision" : "6675bc0ff86e61436e615df6fc5174e043e57924",
         "version" : "1.4.1"
+      }
+    },
+    {
+      "identity" : "swift-crypto",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-crypto.git",
+      "state" : {
+        "revision" : "da9d28d69ebe3894b18376c8f2395c2f37b8448f",
+        "version" : "4.5.2"
       }
     },
     {

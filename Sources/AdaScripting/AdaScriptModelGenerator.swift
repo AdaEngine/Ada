@@ -1,4 +1,5 @@
 import AdaAssets
+import AdaScriptCompilerCore
 import Foundation
 import Gravity
 
@@ -9,9 +10,16 @@ import Gravity
 /// ``AdaScriptGeneratorRunner``. Encoding and writing the `.glb` stay with the host (see ``GLBWriter``).
 @MainActor
 public enum AdaScriptModelGenerator {
-    public static func generate(source: String) throws -> ProceduralModel {
+    public static func generate(source: String, studioVersion: AdaScriptVersion? = nil) throws -> ProceduralModel {
         let bridge = AdaScriptModelBridge()
-        try AdaScriptGeneratorRunner.run(source: source, kind: "model", bridge: bridge, prelude: builderPrelude, factory: "__ada_make_model_builder")
+        try AdaScriptGeneratorRunner.run(
+            source: source,
+            kind: "model",
+            bridge: bridge,
+            prelude: builderPrelude,
+            factory: "__ada_make_model_builder",
+            studioVersion: studioVersion
+        )
         if let failure = bridge.failure { throw AdaScriptError.invalidManifest(failure) }
         return try bridge.result()
     }

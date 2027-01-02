@@ -204,6 +204,48 @@ extension TerrainSourceRuntimeTests {
         #expect(lists.cachedLODSelectionCount == 0)
     }
 
+    @Test("Moving placements reuse aligned history, preserving current tint and last-write ID semantics")
+    func alignedInstanceHistory() async throws {
+        let app = try await makeApp()
+        let mesh = Mesh.generateCube(renderDevice: unsafe RenderEngine.shared.renderDevice)
+        let first = Mesh3DInstance(id: 0, transform: Transform3D(translation: [1, 0, 0]))
+        let second = Mesh3DInstance(id: 7, transform: Transform3D(translation: [2, 0, 0]))
+        let owner = app.main.spawn {
+            Transform()
+            Mesh3DInstancesComponent(mesh: mesh, materials: [PBRMaterial()], instances: [first, second])
+        }
+        await app.main.runScheduler(.postUpdate)
+        let render = try #require(app.getSubworldBuilder(by: .renderWorld)?.main)
+        render.insertResource(MainWorld(world: app.main))
+        func extract() async throws -> Mesh3DRenderSource {
+            await render.runScheduler(.extract)
+            return try #require(render.getResource(ExtractedMesh3DSources.self)?.meshes.first)
+        }
+        let initial = try await extract()
+        let original = try #require(initial.instances)
+        var moved = second
+        moved.transform = Transform3D(translation: [5, 6, 7])
+        owner.components[Mesh3DInstancesComponent.self]?.instances = [first, moved]
+        let current = try await extract()
+        let previous = try #require(current.previousInstances)
+        #expect(previous == original)
+        let reused = original.withUnsafeBufferPointer { old in
+            previous.withUnsafeBufferPointer { history in old.baseAddress == history.baseAddress }
+        }
+        #expect(reused, "Aligned history should share the previous instance array")
+
+        var tinted = moved
+        tinted.color = [0.25, 0.5, 1, 1]
+        owner.components[Mesh3DInstancesComponent.self]?.instances = [first, tinted]
+        let recolored = try await extract()
+        #expect(recolored.previousInstances == [first, tinted])
+        owner.components[Mesh3DInstancesComponent.self]?.instances = [moved, second]
+        _ = try await extract()
+        owner.components[Mesh3DInstancesComponent.self]?.instances = [second, moved]
+        let repeated = try await extract()
+        #expect(repeated.previousInstances == [second, second])
+    }
+
     @Test("Placement reorder preserves previous transforms by stable ID and removing the component clears extraction")
     func instanceReorderAndRemoval() async throws {
         let app = try await makeApp()

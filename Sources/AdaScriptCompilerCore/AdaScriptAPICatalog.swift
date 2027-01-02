@@ -4,7 +4,7 @@ public extension AdaScriptTypeEnvironment {
     static var standard: Self {
         Self(
             functions: globalFunctions,
-            members: standardMembers,
+            members: standardMembers.merging(AdaScriptSystemOperation.members(panel: standardMembers["$AdaEditorToolContext"]?["addPanel"])) { existing, _ in existing },
             values: [
                 "Assets": .named("Assets"),
                 "Identifiers": .named("Identifiers"),

@@ -25,10 +25,12 @@ struct DirectionalLight3DUniform {
     u_ShadowViewProjection2: mat4x4f,
     u_CascadeSplits: vec4f,
     u_ShadowAtlas: vec4f,
+    u_ShadowViewProjection3: mat4x4f,
+    u_CascadeStarts: vec4f,
 }
 
 struct Skinning3DUniform {
-    u_JointMatrices: array<mat4x4f, 256>,
+    u_JointMatrices: array<mat4x4f>,
 }
 
 struct PBR3DUniform {
@@ -98,7 +100,7 @@ struct SurfaceLighting3DUniform {
 }
 
 @group(0) @binding(1) var<uniform> directional: DirectionalLight3DUniform;
-@group(0) @binding(14) var<uniform> skinning: Skinning3DUniform;
+@group(0) @binding(14) var<storage, read> skinning: Skinning3DUniform;
 @group(0) @binding(15) var<uniform> pbr: PBR3DUniform;
 @group(0) @binding(22) var<uniform> ibl: IBL3DUniform;
 @group(0) @binding(25) var<uniform> localLighting: LocalLighting3DUniform;
@@ -242,11 +244,13 @@ fn flat3d_vertex(
     let basis = upperLeft(model);
     let basisDeterminant = determinant(basis);
     let orientation = select(1.0, -1.0, basisDeterminant < 0.0);
-    var normalMatrix = mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0));
-    if abs(basisDeterminant) > 0.000001 {
-        normalMatrix = inverseTranspose3(basis);
-    }
-    let normal = normalize(normalMatrix * localNormal);
+    // A centimeter-scale model has determinant 1e-6 even for a pure rotation.
+    // Normalize the signed cofactor instead of dividing by that determinant. The
+    // missing positive factor cancels when normalizing; mirrored bases keep their sign.
+    let cofactors = mat3x3f(cross(basis[1], basis[2]), cross(basis[2], basis[0]), cross(basis[0], basis[1]));
+    let rotated = (cofactors * localNormal) * orientation;
+    let validBasis = basisDeterminant != 0.0 && dot(rotated, rotated) > 0.0;
+    let normal = normalize(select(localNormal, rotated, validBasis));
     let worldPosition = model * vec4f(localPosition, 1.0);
     let worldTangent = normalize(basis * localTangent);
     let viewBasis = upperLeft(view.viewMatrix);
@@ -807,12 +811,22 @@ var<private> g_CascadeInside: bool = false;
 // blend band, 0 beyond it and for a light without shadow maps (research.md R9).
 var<private> g_CascadeCoverage: f32 = 0.0;
 
+// Shared by shaded and debug receivers. An exact boundary belongs to the nearer tile.
+fn directionalCascadeIndex(depth: f32) -> i32 {
+    let starts = directional.u_CascadeStarts;
+    let distant = select(3, 2, depth <= starts.w);
+    let candidate = select(select(distant, 1, depth <= starts.z), 0, depth <= starts.y);
+    return min(candidate, i32(directional.u_CascadeSplits.w) - 1);
+}
+
 fn cascadeVisibility(cascade: i32, normal: vec3f, lightDirection: vec3f) -> f32 {
     var shadowMatrix = directional.u_ShadowViewProjection;
     if cascade == 1 {
         shadowMatrix = directional.u_ShadowViewProjection1;
-    } else if cascade > 1 {
+    } else if cascade == 2 {
         shadowMatrix = directional.u_ShadowViewProjection2;
+    } else if cascade == 3 {
+        shadowMatrix = directional.u_ShadowViewProjection3;
     }
     let position = shadowMatrix * vec4f(Input.worldPosition, 1.0);
     let projected = position.xyz / position.w;
@@ -856,13 +870,12 @@ fn directionalShadow(normal: vec3f, lightDirection: vec3f) -> f32 {
         return 1.0;
     }
     let count = i32(splits.w);
-    var cascade = select(select(2, 1, depth <= splits.y), 0, depth <= splits.x);
-    cascade = min(cascade, count - 1);
+    let cascade = directionalCascadeIndex(depth);
+    let start = directional.u_CascadeStarts[cascade];
     var visibility = cascadeVisibility(cascade, normal, lightDirection);
     var coverage = select(0.0, 1.0, g_CascadeInside);
     if cascade < count - 1 {
-        let edge = select(splits.y, splits.x, cascade == 0);
-        let start = select(splits.x, 0.0, cascade == 0);
+        let edge = directional.u_CascadeStarts[cascade + 1];
         let width = (edge - start) * directional.u_ShadowAtlas.z;
         if width > 0.0 && depth > edge - width {
             let next = cascadeVisibility(cascade + 1, normal, lightDirection);
@@ -872,7 +885,6 @@ fn directionalShadow(normal: vec3f, lightDirection: vec3f) -> f32 {
         }
     } else {
         // Across the last cascade's blend band the field takes over (research.md R9), so no seam shows at the split.
-        let start = select(select(splits.y, splits.x, cascade == 1), 0.0, cascade == 0);
         let width = (splits.z - start) * directional.u_ShadowAtlas.z;
         if width > 0.0 && depth > splits.z - width {
             coverage *= 1.0 - smoothstep(splits.z - width, splits.z, depth);
@@ -1041,15 +1053,17 @@ fn additionalLighting(normal: vec3f, viewDirection: vec3f, baseColor: vec3f, met
         mask &= mask - 1u;
         let light = localLighting.u_LocalLights[i];
         let delta = light.positionRange.xyz - Input.viewPosition;
-        let lightDistance = length(delta);
+        let distanceSquared = dot(delta, delta);
         let range = light.positionRange.w;
-        if lightDistance >= range || range <= 0.0 {
+        // A coat can face a light that the underlying surface cannot see.
+        if range <= 0.0 || distanceSquared >= range * range || (!hasClearcoat() && dot(normal, delta) <= 0.0) {
             continue;
         }
+        let lightDistance = sqrt(distanceSquared);
         let direction = delta / max(lightDistance, 0.00001);
-        let ratio = lightDistance / range;
-        let cutoff = max(0.0, 1.0 - ratio * ratio * ratio * ratio);
-        var attenuation = cutoff * cutoff / max(lightDistance * lightDistance, 0.01);
+        let ratioSquared = distanceSquared / (range * range);
+        let cutoff = max(0.0, 1.0 - ratioSquared * ratioSquared);
+        var attenuation = cutoff * cutoff / max(distanceSquared, 0.01);
         if light.directionOuter.w >= 0.0 {
             let cone = dot(normalize(light.directionOuter.xyz), -direction);
             attenuation *= smoothstep(light.directionOuter.w, light.innerShadow.x, cone);
@@ -1101,10 +1115,11 @@ fn cascadeTint(normalLight: f32) -> vec3f {
     if depth > splits.z {
         return vec3f(0.18) * shade;
     }
-    let count = i32(splits.w);
-    let cascade = min(select(select(2, 1, depth <= splits.y), 0, depth <= splits.x), count - 1);
-    let tint = select(select(vec3f(0.25, 0.4, 0.95), vec3f(0.2, 0.8, 0.3), cascade == 1), vec3f(0.9, 0.2, 0.2), cascade == 0);
-    return tint * shade;
+    let cascade = directionalCascadeIndex(depth);
+    if cascade == 0 { return vec3f(0.9, 0.2, 0.2) * shade; }
+    if cascade == 1 { return vec3f(0.2, 0.8, 0.3) * shade; }
+    if cascade == 2 { return vec3f(0.25, 0.4, 0.95) * shade; }
+    return vec3f(0.1, 0.85, 0.85) * shade;
 }
 
 fn reachingLightCount() -> f32 {

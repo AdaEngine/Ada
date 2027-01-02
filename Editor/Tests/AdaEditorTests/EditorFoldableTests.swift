@@ -103,8 +103,10 @@ struct EditorFoldableTests {
         var creations = 0
         var updates = 0
         var worldID: World.ID?
+        weak var application: AppWorlds?
         let make: @MainActor (inout AppWorlds) -> Void = { app in
             creations += 1
+            application = app
             worldID = app.main.id
             app.addPlugin(TransformPlugin())
             app.addPlugin(RenderWorldPlugin())
@@ -139,17 +141,24 @@ struct EditorFoldableTests {
         }
         #expect(creations == 1)
         #expect(updates > 0)
+        let runtime = try #require(application)
         for expanded in [true, false, true, false] {
             let layout = DisplayLayout.foldable(expanded: expanded)
             #expect(session.configure(layout: layout, useSceneCameras: useSceneCameras, make: make, updateContent: update) === surface)
             surface.frame = Rect(origin: .zero, size: layout.size)
             try await Task.sleep(for: .milliseconds(10))
             surface.layoutSubviews()
-            let before = updates
+            // The content callback runs before the frame finishes. Measure a
+            // new request only once the previous update has released the world.
+            let before = try await runtime.withWorldAccess { updates }
             surface.update(0.016)
             for _ in 0..<1000 where updates == before { await Task.yield() }
             #expect(updates == before + 1)
             #expect(creations == 1)
+            try await runtime.withWorldAccess {
+                #expect(runtime.main.getResource(DisplayLayout.self) == layout)
+                #expect(updates == before + 1)
+            }
         }
     }
 

@@ -9,6 +9,11 @@ import AdaInput
 import AdaUtils
 import Math
 
+/// A tool presentation that fills its entire bounds opaquely once its transition settles.
+/// The underlying view tree remains mounted while covered.
+@_spi(Internal)
+public protocol OpaqueFullScreenCoverContent: View {}
+
 /// The animation used to insert and dismiss a full-screen modal.
 public enum FullScreenCoverTransition: Sendable {
     /// Moves the modal up from the bottom edge.
@@ -39,7 +44,27 @@ extension View {
         transition: FullScreenCoverTransition = .slide,
         @ViewBuilder content: @escaping () -> Overlay
     ) -> some View {
-        modifier(FullScreenCoverModifier(content: self, isPresented: isPresented, overlay: content, style: transition == .opacity ? .fade : .cover))
+        cover(
+            isPresented,
+            transition: transition,
+            opaque: Overlay.self is any OpaqueFullScreenCoverContent.Type,
+            content: content
+        )
+    }
+
+    private func cover<Overlay: View>(
+        _ isPresented: Binding<Bool>,
+        transition: FullScreenCoverTransition,
+        opaque: Bool,
+        @ViewBuilder content: @escaping () -> Overlay
+    ) -> some View {
+        modifier(FullScreenCoverModifier(
+            content: self,
+            isPresented: isPresented,
+            overlay: content,
+            style: transition == .opacity ? .fade : .cover,
+            opaque: opaque
+        ))
     }
 
     /// Presents a modal view when a bound optional item contains a value.
@@ -63,7 +88,8 @@ extension View {
             }
         )
 
-        return fullScreenCover(isPresented: isPresented, transition: transition) {
+        // Check the concrete content before the optional and identity wrappers erase the marker.
+        return cover(isPresented, transition: transition, opaque: Content.self is any OpaqueFullScreenCoverContent.Type) {
             if let item = item.wrappedValue {
                 content(item).id(item)
             }
@@ -96,6 +122,7 @@ struct FullScreenCoverModifier<WrappedContent: View, Overlay: View>: ViewModifie
     let isPresented: Binding<Bool>
     let overlay: () -> Overlay
     let style: ViewPresentationTransition.Style
+    var opaque = false
 
     func buildViewNode(in context: BuildContext) -> ViewNode {
         FullScreenCoverNode(
@@ -107,7 +134,8 @@ struct FullScreenCoverModifier<WrappedContent: View, Overlay: View>: ViewModifie
                 return Overlay._makeView(_ViewGraphNode(value: view), inputs: inputs).node
             },
             inputs: context,
-            style: style
+            style: style,
+            opaque: opaque
         )
     }
 }
@@ -122,6 +150,7 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
     private var overlayNode: ViewNode?
     private var viewInputs: _ViewInputs
     private var style: ViewPresentationTransition.Style
+    private var opaque: Bool
     private(set) lazy var presentation = ViewPresentationTransition(host: self)
     private var overlayBounds: Rect = .zero
     private lazy var dismissAction = DismissAction { [weak self] in
@@ -131,12 +160,19 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
 
     var inspectionChildNodes: [ViewNode] { [contentNode] + presentation.nodes }
     var inputContentNodes: [ViewNode] {
-        if !presentation.nodes.isEmpty {
+        if !presentation.entries.isEmpty {
             return overlayNode.map { [$0] } ?? []
         }
         return [contentNode]
     }
     override var transientEnvironmentChildren: [ViewNode] { inspectionChildNodes }
+
+    var occludesContent: Bool {
+        guard opaque, let overlayNode, presentation.selected === overlayNode,
+              !presentation.isAnimating, presentation.entries.count == 1 else { return false }
+        let rect = overlayNode.frame
+        return rect.minX <= 0 && rect.minY <= 0 && rect.maxX >= frame.width && rect.maxY >= frame.height
+    }
 
     init<Content: View>(
         contentNode: ViewNode,
@@ -144,12 +180,14 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
         isPresented: Binding<Bool>,
         overlayBuilder: @escaping (_ViewInputs) -> ViewNode,
         inputs: _ViewInputs,
-        style: ViewPresentationTransition.Style = .cover
+        style: ViewPresentationTransition.Style = .cover,
+        opaque: Bool = false
     ) {
         self.isPresented = isPresented
         self.overlayBuilder = overlayBuilder
         self.viewInputs = inputs
         self.style = style
+        self.opaque = opaque
         super.init(contentNode: contentNode, content: content)
         rebuildOverlay()
     }
@@ -213,11 +251,13 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
         var context = context
         context.environment = environment
         context.translateBy(x: frame.origin.x, y: -frame.origin.y)
-        contentNode.draw(with: context)
-        guard !presentation.nodes.isEmpty else {
+        if !occludesContent {
+            contentNode.draw(with: context)
+        }
+        guard !presentation.entries.isEmpty else {
             return
         }
-        if style == .sheet, !presentation.entries.isEmpty {
+        if style == .sheet {
             var backdrop = context
             backdrop.opacity *= 0.35 * (presentation.entries.map { $0.pose.opacity }.max() ?? 0)
             backdrop.drawRect(Rect(origin: .zero, size: frame.size), color: .black)
@@ -235,7 +275,7 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
         guard self.point(inside: point, with: event) else {
             return nil
         }
-        if !presentation.nodes.isEmpty {
+        if !presentation.entries.isEmpty {
             // Keep the underlying screen blocked until dismissal has finished.
             return presentation.hitTest(point, event: event, in: Rect(origin: .zero, size: frame.size)) ?? self
         }
@@ -243,15 +283,15 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
     }
 
     override func onMouseEvent(_ event: MouseEvent) {
-        if presentation.nodes.isEmpty { super.onMouseEvent(event) }
+        if presentation.entries.isEmpty { super.onMouseEvent(event) }
     }
 
     override func onTouchesEvent(_ touches: Set<TouchEvent>) {
-        if presentation.nodes.isEmpty { super.onTouchesEvent(touches) }
+        if presentation.entries.isEmpty { super.onTouchesEvent(touches) }
     }
 
     override func onReceiveEvent(_ event: any InputEvent) {
-        if presentation.nodes.isEmpty { super.onReceiveEvent(event) }
+        if presentation.entries.isEmpty { super.onReceiveEvent(event) }
     }
 
     /// The presented overlay is rebuilt and placed from this node's layout on every update.
@@ -267,6 +307,7 @@ final class FullScreenCoverNode: ViewModifierNode, PresentationInputProviding {
         isPresented = other.isPresented
         overlayBuilder = other.overlayBuilder
         style = other.style
+        opaque = other.opaque
         rebuildOverlay(refresh: true)
     }
 

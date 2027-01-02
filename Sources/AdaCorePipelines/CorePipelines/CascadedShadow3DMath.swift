@@ -9,6 +9,10 @@ struct ShadowCascade3D: Sendable {
 }
 
 extension DirectionalShadow3DMath {
+    static func clippedNear(_ value: Float) -> Float {
+        finiteRenderValue(value, fallback: 0.1, range: 0.01...100)
+    }
+
     /// Fits orientation-independent bounding spheres to frustum slices, then snaps XY to texel centers.
     static func cascades(
         view: Transform3D,
@@ -21,8 +25,8 @@ extension DirectionalShadow3DMath {
         blendFraction: Float = 0.1,
         resolution: Int = DirectionalShadow3D.resolution
     ) -> [ShadowCascade3D] {
-        let count = min(max(count, 1), 3)
-        let near = finiteRenderValue(near, fallback: 0.1, range: 0.01...100)
+        let count = ShadowSettings3D.clampedCascadeCount(count)
+        let near = clippedNear(near)
         let far = max(near + 0.1, finiteRenderValue(far, fallback: 30, range: 0.1...1000))
         let lambda = finiteRenderValue(lambda, fallback: 0.65, range: 0...1)
         let inverseProjection = projection.inverse

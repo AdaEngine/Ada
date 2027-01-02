@@ -134,18 +134,22 @@ class DrawingGroupViewNode: ViewModifierNode {
 private extension ViewNode {
     /// Scroll offsets are part of visual frames. Layout and hit testing keep the full view tree.
     func isOutsideScrollViewport(outset: Float) -> Bool {
+        // Compare in the nearest scroll view's content space. Outer transforms
+        // and scroll offsets are identical for the group and the viewport.
+        var origin = frame.origin
         var ancestor = parent
         while let node = ancestor {
             if let scrollView = node as? ScrollViewNode {
-                let frame = visualAbsoluteFrame()
                 let drawBounds = Rect(
-                    x: frame.minX - outset,
-                    y: frame.minY - outset,
+                    x: origin.x - outset,
+                    y: origin.y - outset,
                     width: frame.width + 2 * outset,
                     height: frame.height + 2 * outset
                 )
-                return !drawBounds.intersects(scrollView.visualAbsoluteFrame())
+                let viewport = Rect(origin: scrollView.contentOffset, size: scrollView.frame.size)
+                return !drawBounds.intersects(viewport)
             }
+            origin += node.frame.origin
             ancestor = node.parent
         }
         return false

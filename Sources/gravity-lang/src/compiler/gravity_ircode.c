@@ -311,7 +311,7 @@ uint8_t opcode_numop (opcode_t op) {
         case CLOSURE: return 2;
         case CLOSE: return 1;
         case CHECK: return 1;
-        case RESERVED3:
+        case TRYQUERY: return 2;
         case RESERVED4:
         case RESERVED5:
         case RESERVED6: return 0;
@@ -343,12 +343,12 @@ void ircode_dump (void *_code) {
 
         uint8_t n = opcode_numop(op);
         if ((op == SETLIST) && (p2 == 0)) n = 2;
-        
+
         // set to 1 to debug line number for each instruction
         #if 0
         printf("(%d)\t\t", inst->lineno);
         #endif
-        
+
         switch (n) {
             case 0: {
                 printf("%05d\t%s\n", line, opcode_name(op));
@@ -494,7 +494,7 @@ void ircode_add_check (ircode_t *code) {
     if ((inst) && (inst->op == MOVE)) {
         inst_t *newinst = inst_new(CHECK, inst->p1, 0, 0, NO_TAG, 0, 0, inst->lineno);
         marray_push(inst_t*, *code->list, newinst);
-    }    
+    }
 }
 
 // MARK: - Context based functions -

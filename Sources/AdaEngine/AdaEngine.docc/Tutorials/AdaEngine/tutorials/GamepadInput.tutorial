@@ -1,9 +1,7 @@
 @Tutorial(time: 20) {
     @Intro(title: "Gamepad Input") {
-        Build a small scene that spawns a player entity and moves it with a gamepad.
+        Build a small scene that spawns a player entity and moves it with a gamepad. Connect your controller before launching or during the game. See <doc:GamepadCompatibility> for platform and controller requirements.
     }
-
-    @XcodeRequirement(title: "Xcode 26.3 or later", destination: "https://developer.apple.com/download/")
 
     @Section(title: "Set up the world") {
         @ContentAndMedia {
@@ -24,7 +22,7 @@
             }
 
             @Step {
-                Register a system that will process gamepad input.
+                Register the movement system from a plugin so it is installed after the app's schedulers are created.
 
                 @Code(name: "GamepadInputApp.swift", file: GP-1-3-app.swift)
             }
@@ -67,7 +65,7 @@
 
     @Section(title: "Move and rumble") {
         @ContentAndMedia {
-            Read analog axes to move the player and trigger rumble for feedback.
+            Read analog axes to move the player. Stick values are positive to the right and up. Add rumble as optional feedback for platforms and controllers that support it.
         }
 
         @Steps {
@@ -78,7 +76,7 @@
             }
 
             @Step {
-                Trigger rumble when a button is pressed.
+                On supported Apple devices, hold the west face button to trigger rumble. Movement also works on devices without vibration support.
 
                 @Code(name: "GamepadInputSystem.swift", file: GP-2-5-system.swift)
             }

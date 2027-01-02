@@ -10,6 +10,8 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
     public var moduleName: String?
     public var startupSystem: String?
     public var adaScriptContracts: AdaScriptContractMode?
+    public var adaScriptDefines: [String]?
+    public var configuration: AdaScriptBuildContext.Configuration?
     public var sources: [String]
     /// Scene and runtime metadata files loaded from the Web Player's virtual filesystem.
     public var files: [String]?
@@ -46,6 +48,7 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
             throw AdaWebPlayerProjectError.invalid("Unsupported Web Player schema or runtime API; expected API 1, 2, 3 or 4.")
         }
         try validateResources()
+        try buildContext().validate()
         guard
             !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
@@ -119,7 +122,12 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
             AdaProjectMetadata.self,
             from: Data(contentsOf: directory.appendingPathComponent(".ada/project.json"))
         )
-        guard metadata.build.system == "adascript" else {
+        let target = try AdaScriptProjectSettings.selectedTarget(
+            id: metadata.activeBuildTargetID, in: metadata.buildTargets ?? [], base: metadata.build
+        )
+        let build = target?.build ?? metadata.build
+        let runtime = target?.runtime ?? metadata.runtime
+        guard build.system == "adascript" else {
             throw AdaWebPlayerProjectError.invalid("Web Player requires an AdaScript project.")
         }
         let sourceRoot = metadata.paths.sources ?? "Sources"
@@ -127,27 +135,34 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
         guard Self.isProjectPath(sourceRoot), Self.isProjectPath(assetRoot) else {
             throw AdaWebPlayerProjectError.invalid("Invalid AdaScript project source or asset root.")
         }
-        let sources = try regularFiles(under: sourceRoot, in: directory).filter { $0.hasSuffix(".ada") }
-        let assets = try regularFiles(under: assetRoot, in: directory)
+        let sources = try regularFiles(under: sourceRoot, in: directory).filter {
+            $0.hasSuffix(".ada") && build.includes($0)
+        }
+        let assets = try regularFiles(under: assetRoot, in: directory).filter {
+            !$0.hasSuffix(".ada") || !$0.hasPrefix(sourceRoot + "/") || build.includes($0)
+        }
         let title = metadata.project.displayName ?? metadata.project.name ?? "AdaScript Game"
-        let moduleName = metadata.runtime.moduleName ?? metadata.project.name ?? "AdaScriptGame"
+        let moduleName = runtime.moduleName ?? metadata.project.name ?? "AdaScriptGame"
         let project: Self
-        if let scene = metadata.runtime.entry.scene {
+        if let scene = runtime.entry.scene {
             project = Self(
                 title: title,
                 entryScene: scene,
                 moduleName: moduleName,
-                startupSystem: metadata.runtime.entry.startupSystem,
+                startupSystem: runtime.entry.startupSystem,
                 sources: sources
             )
-        } else if let view = metadata.runtime.entry.view {
+        } else if let view = runtime.entry.view {
             project = Self(title: title, entryView: view, sources: sources)
         } else {
             throw AdaWebPlayerProjectError.invalid("AdaScript Web project requires an entry scene or view.")
         }
         var result = project
-        result.adaScriptContracts = metadata.build.adaScriptContracts
-        result.files = assets
+        result.adaScriptContracts = build.adaScriptContracts
+        result.configuration = build.configuration
+        result.adaScriptDefines = build.adaScriptDefines
+        let sourcePaths = Set(sources)
+        result.files = assets.filter { !sourcePaths.contains($0) }
         try result.validate()
         return result
     }
@@ -177,20 +192,34 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
         return paths.sorted()
     }
 
+    func buildContext(
+        configuration: AdaScriptBuildContext.Configuration? = nil,
+        engineVersion: AdaScriptVersion? = .engineRelease
+    ) -> AdaScriptBuildContext {
+        .init(
+            configuration: configuration ?? self.configuration ?? .release,
+            defines: adaScriptDefines ?? [],
+            target: .init(platform: .web, engineVersion: engineVersion)
+        )
+    }
+
     /// Reads source bytes at launch, so replacing game content never requires relinking the player.
     public func loadSources(at directory: URL) throws -> [AdaScriptCompilerSource] {
-        try readSources(sources, at: directory)
+        try prepare(sources, at: directory, context: buildContext())
     }
 
     /// Includes project test files and pinned libraries for the isolated regression runner.
     public func loadTestSources(at directory: URL) throws -> [AdaScriptCompilerSource] {
         let tests = try Self.regularFiles(under: "Tests", in: directory).filter { $0.hasSuffix(".ada") }
-        let inputs = try readSources(Array(Set(sources + tests)).sorted(), at: directory, prepare: false)
-        let libraries = try AdaScriptLibraryLock.load(at: directory).loadSources(at: directory)
-        return try AdaScriptContractReport.prepare(inputs + libraries, mode: adaScriptContracts ?? .auto)
+        return try prepare(Array(Set(sources + tests)).sorted(), at: directory, context: buildContext())
     }
 
-    private func readSources(_ paths: [String], at directory: URL, prepare: Bool = true) throws -> [AdaScriptCompilerSource] {
+    func prepare(
+        _ paths: [String],
+        at directory: URL,
+        context: AdaScriptBuildContext,
+        report: (AdaScriptConditionDiagnostic) -> Void = { _ in }
+    ) throws -> [AdaScriptCompilerSource] {
         try validate()
         let root = directory.resolvingSymlinksInPath().standardizedFileURL
         let inputs = try paths.map { path in
@@ -200,14 +229,20 @@ public struct AdaWebPlayerProject: Codable, Equatable, Sendable {
             }
             return try AdaScriptCompilerSource(path: path, source: String(contentsOf: url, encoding: .utf8))
         }
-        return try prepare ? AdaScriptContractReport.prepare(inputs, mode: adaScriptContracts ?? .auto) : inputs
+        let libraries = try AdaScriptLibraryLock.load(at: directory).loadSources(at: directory)
+        let selection = try AdaScriptConditionalCompilation(sources: inputs + libraries, context: context)
+        try AdaScriptModuleGraph(selection: selection).validateImports()
+        try AdaScriptAvailability.validate(selection, target: context.target, report: report)
+        return try AdaScriptContractReport.prepare(selection.sources, mode: adaScriptContracts ?? .auto)
     }
 }
 
 private struct AdaProjectMetadata: Decodable {
-    struct Build: Decodable {
-        let system: String
-        let adaScriptContracts: AdaScriptContractMode?
+    typealias Build = AdaScriptProjectSettings.Build
+    struct Target: AdaScriptProjectBuildTarget {
+        let id: String
+        let build: Build
+        let runtime: Runtime?
     }
     struct Details: Decodable { let displayName: String?; let name: String? }
     struct Entry: Decodable { let scene: String?; let startupSystem: String?; let view: String? }
@@ -215,6 +250,8 @@ private struct AdaProjectMetadata: Decodable {
     struct Runtime: Decodable { let entry: Entry; let moduleName: String? }
 
     let build: Build
+    let activeBuildTargetID: String?
+    let buildTargets: [Target]?
     let paths: Paths
     let project: Details
     let runtime: Runtime

@@ -1,4 +1,5 @@
 import ada_engine::view::projectPosition;
+import package::glass_kernel::{BlurKernel, makeBlurKernel};
 
 // WESL port of glass.glsl. Attribute and varying locations are unchanged.
 
@@ -16,6 +17,7 @@ struct GlassVertex {
 
 @group(0) @binding(0) var u_BackgroundTexture: texture_2d<f32>;
 @group(0) @binding(1) var u_BackgroundSampler: sampler;
+@if(ADA_GLASS_PREFILTERED) @group(0) @binding(3) var u_HorizontalGlassTexture: texture_2d<f32>;
 
 @vertex
 fn glass_vertex(
@@ -31,9 +33,6 @@ fn glass_vertex(
 ) -> GlassVertex {
     return GlassVertex(projectPosition(position), color, texCoordinate, params0, params1, params2, params3, info0, info1);
 }
-
-// A 9x9 bilinear kernel keeps the same blur footprint with 81 taps.
-const kBlurGridRadius: i32 = 4;
 
 fn sdRoundedBox(p: vec2f, b: vec2f, r: f32) -> f32 {
     let q = abs(p) - b + vec2f(r);
@@ -52,48 +51,52 @@ fn sampleBg(uv: vec2f) -> vec4f {
     return textureSampleLevel(u_BackgroundTexture, u_BackgroundSampler, uv, 0.0);
 }
 
-fn sampleBlurredChannel(uv: vec2f, texelSize: vec2f, radius: f32, channel: i32) -> f32 {
-    if radius < 0.5 {
-        return sampleBg(uv)[channel];
-    }
-    var value = 0.0;
-    var totalWeight = 0.0;
-    let sigma = max(radius * 0.42, 1.0);
-    let stepPx = max(radius / f32(kBlurGridRadius), 1.0);
-
-    for (var y = -kBlurGridRadius; y <= kBlurGridRadius; y++) {
-        for (var x = -kBlurGridRadius; x <= kBlurGridRadius; x++) {
-            let offsetPx = vec2f(f32(x), f32(y)) * stepPx;
-            let w = exp(-dot(offsetPx, offsetPx) / (2.0 * sigma * sigma));
-            let offset = offsetPx * texelSize;
-            let sampleUV = clamp(uv + offset, vec2f(0.001), vec2f(0.999));
-            value += sampleBg(sampleUV)[channel] * w;
-            totalWeight += w;
-        }
-    }
-    return value / totalWeight;
+@if(!ADA_GLASS_PREFILTERED)
+fn sampleBlurRow(x: f32, left: vec4f, right: vec4f, y: f32, kernel: BlurKernel) -> vec3f {
+    let nearest = sampleBg(vec2f(left.x, y)).rgb + sampleBg(vec2f(right.x, y)).rgb;
+    let near = sampleBg(vec2f(left.y, y)).rgb + sampleBg(vec2f(right.y, y)).rgb;
+    let far = sampleBg(vec2f(left.z, y)).rgb + sampleBg(vec2f(right.z, y)).rgb;
+    let farthest = sampleBg(vec2f(left.w, y)).rgb + sampleBg(vec2f(right.w, y)).rgb;
+    return sampleBg(vec2f(x, y)).rgb * kernel.centerWeight
+        + nearest * kernel.sideWeights.x + near * kernel.sideWeights.y
+        + far * kernel.sideWeights.z + farthest * kernel.sideWeights.w;
 }
 
-fn sampleBlurredAll(uv: vec2f, texelSize: vec2f, radius: f32) -> vec3f {
-    if radius < 0.5 {
-        return sampleBg(uv).rgb;
+@if(!ADA_GLASS_PREFILTERED)
+fn sampleBlurredAll(uv: vec2f, texelSize: vec2f, kernel: BlurKernel) -> vec3f {
+    // The 2D Gaussian is the product of two 1D weights. Keep the original
+    // 81 sample positions and compute clamped horizontal coordinates once.
+    let offsetsPx = vec4f(1.0, 2.0, 3.0, 4.0) * kernel.stepPx;
+    let left = clamp(vec4f(uv.x) - offsetsPx * texelSize.x, vec4f(0.001), vec4f(0.999));
+    let right = clamp(vec4f(uv.x) + offsetsPx * texelSize.x, vec4f(0.001), vec4f(0.999));
+    var value = sampleBlurRow(uv.x, left, right, uv.y, kernel) * kernel.centerWeight;
+    for (var index = 0; index < 4; index++) {
+        let offset = (f32(index + 1) * kernel.stepPx) * texelSize.y;
+        let above = clamp(uv.y - offset, 0.001, 0.999);
+        let below = clamp(uv.y + offset, 0.001, 0.999);
+        let pair = sampleBlurRow(uv.x, left, right, above, kernel) + sampleBlurRow(uv.x, left, right, below, kernel);
+        value += pair * kernel.sideWeights[index];
     }
-    var value = vec3f(0.0);
-    var totalWeight = 0.0;
-    let sigma = max(radius * 0.42, 1.0);
-    let stepPx = max(radius / f32(kBlurGridRadius), 1.0);
+    return value;
+}
 
-    for (var y = -kBlurGridRadius; y <= kBlurGridRadius; y++) {
-        for (var x = -kBlurGridRadius; x <= kBlurGridRadius; x++) {
-            let offsetPx = vec2f(f32(x), f32(y)) * stepPx;
-            let w = exp(-dot(offsetPx, offsetPx) / (2.0 * sigma * sigma));
-            let offset = offsetPx * texelSize;
-            let sampleUV = clamp(uv + offset, vec2f(0.001), vec2f(0.999));
-            value += sampleBg(sampleUV).rgb * w;
-            totalWeight += w;
-        }
+@if(ADA_GLASS_PREFILTERED)
+fn sampleBlurredAll(uv: vec2f, texelSize: vec2f, kernel: BlurKernel) -> vec3f {
+    let backgroundSize = vec2f(textureDimensions(u_BackgroundTexture, 0));
+    let filteredSize = vec2f(textureDimensions(u_HorizontalGlassTexture, 0));
+    let scale = backgroundSize * vec2f(2.0, 1.0) / filteredSize;
+    // Original x = 0.5 maps to the first half-grid texel center.
+    let x = uv.x * scale.x - 0.5 / filteredSize.x;
+    var value = textureSampleLevel(u_HorizontalGlassTexture, u_BackgroundSampler, vec2f(x, uv.y * scale.y), 0.0).rgb * kernel.centerWeight;
+    for (var index = 0; index < 4; index++) {
+        let offset = (f32(index + 1) * kernel.stepPx) * texelSize.y;
+        let above = clamp(uv.y - offset, 0.001, 0.999) * scale.y;
+        let below = clamp(uv.y + offset, 0.001, 0.999) * scale.y;
+        let pair = textureSampleLevel(u_HorizontalGlassTexture, u_BackgroundSampler, vec2f(x, above), 0.0).rgb
+            + textureSampleLevel(u_HorizontalGlassTexture, u_BackgroundSampler, vec2f(x, below), 0.0).rgb;
+        value += pair * kernel.sideWeights[index];
     }
-    return value / totalWeight;
+    return value;
 }
 
 @fragment
@@ -135,15 +138,11 @@ fn glass_fragment(input: GlassVertex) -> @location(0) vec4f {
     var edgeFactor = 1.0 - smoothstep(0.0, edgeBand, distFromEdge);
     edgeFactor = edgeFactor * edgeFactor * edgeFactor * 2.0;
 
-    // Refraction direction from SDF gradient (smooth, no cross-hair artifact).
-    let kGradEps = 1.0;
-    let sdfXp = sdRoundedBox(localPos + vec2f(kGradEps, 0.0), halfSize, cornerRadius);
-    let sdfXm = sdRoundedBox(localPos - vec2f(kGradEps, 0.0), halfSize, cornerRadius);
-    let sdfYp = sdRoundedBox(localPos + vec2f(0.0, kGradEps), halfSize, cornerRadius);
-    let sdfYm = sdRoundedBox(localPos - vec2f(0.0, kGradEps), halfSize, cornerRadius);
-    let sdfGrad = vec2f(sdfXp - sdfXm, sdfYp - sdfYm);
-    let gradLen = length(sdfGrad);
-    let toCenter = select(vec2f(0.0), -sdfGrad / gradLen, gradLen > 1e-4);
+    let aa = saturate(0.5 - sdf / (edgeAA * 2.0));
+    let borderWidth = 1.5;
+    let borderInner = smoothstepAnyEdges(borderWidth, 0.2, distFromEdge);
+    let borderOuter = saturate(distFromEdge / (edgeAA * 0.8));
+    let borderMask = borderInner * borderOuter * aa;
 
     // Zoom / magnification from glass thickness.
     let zoom = 1.0 + glassThickness * 0.0015;
@@ -159,29 +158,46 @@ fn glass_fragment(input: GlassVertex) -> @location(0) vec4f {
     let disp = edgeFactor * refrStr * edgeBand;
     let chrome = edgeFactor * dispersionStrength * 4.0;
 
+    // Only the refracted edge and directional border use the SDF gradient.
+    var borderNorm = vec2f(0.0);
+    if disp != 0.0 || chrome != 0.0 || borderMask != 0.0 {
+        let sdfXp = sdRoundedBox(localPos + vec2f(1.0, 0.0), halfSize, cornerRadius);
+        let sdfXm = sdRoundedBox(localPos - vec2f(1.0, 0.0), halfSize, cornerRadius);
+        let sdfYp = sdRoundedBox(localPos + vec2f(0.0, 1.0), halfSize, cornerRadius);
+        let sdfYm = sdRoundedBox(localPos - vec2f(0.0, 1.0), halfSize, cornerRadius);
+        let sdfGrad = vec2f(sdfXp - sdfXm, sdfYp - sdfYm);
+        let gradLen = length(sdfGrad);
+        borderNorm = select(vec2f(0.0), sdfGrad / gradLen, gradLen > 1e-4);
+    }
+    let toCenter = -borderNorm;
     let greenOff = toCenter * disp + magOffset;
 
-    // --- Sample background ---
     let blurPhysical = max(blurRadius * scaleFactor, 0.0);
     let fragPx = input.position.xy;
-
-    let redOff = toCenter * (disp + chrome) + magOffset;
-    let blueOff = toCenter * (disp - chrome) + magOffset;
-
-    let redUV = clamp((fragPx + redOff * scaleFactor) / bgTexSize, vec2f(0.001), vec2f(0.999));
     let greenUV = clamp((fragPx + greenOff * scaleFactor) / bgTexSize, vec2f(0.001), vec2f(0.999));
-    let blueUV = clamp((fragPx + blueOff * scaleFactor) / bgTexSize, vec2f(0.001), vec2f(0.999));
 
     var color: vec3f;
-    // Regular/clear glass has no dispersion: all channels share one blur.
     if chrome == 0.0 {
-        color = sampleBlurredAll(greenUV, texelSize, blurPhysical);
+        if blurPhysical < 0.5 {
+            color = sampleBg(greenUV).rgb;
+        } else {
+            color = sampleBlurredAll(greenUV, texelSize, makeBlurKernel(blurPhysical));
+        }
     } else {
-        color = vec3f(
-            sampleBlurredChannel(redUV, texelSize, blurPhysical, 0),
-            sampleBlurredChannel(greenUV, texelSize, blurPhysical, 1),
-            sampleBlurredChannel(blueUV, texelSize, blurPhysical, 2)
-        );
+        let redOff = toCenter * (disp + chrome) + magOffset;
+        let blueOff = toCenter * (disp - chrome) + magOffset;
+        let redUV = clamp((fragPx + redOff * scaleFactor) / bgTexSize, vec2f(0.001), vec2f(0.999));
+        let blueUV = clamp((fragPx + blueOff * scaleFactor) / bgTexSize, vec2f(0.001), vec2f(0.999));
+        if blurPhysical < 0.5 {
+            color = vec3f(sampleBg(redUV).r, sampleBg(greenUV).g, sampleBg(blueUV).b);
+        } else {
+            let kernel = makeBlurKernel(blurPhysical);
+            color = vec3f(
+                sampleBlurredAll(redUV, texelSize, kernel).r,
+                sampleBlurredAll(greenUV, texelSize, kernel).g,
+                sampleBlurredAll(blueUV, texelSize, kernel).b
+            );
+        }
     }
 
     // --- Luminance-adaptive tinting (OpenGlass light-mode path) ---
@@ -195,16 +211,7 @@ fn glass_fragment(input: GlassVertex) -> @location(0) vec4f {
     let edgeShadow = (1.0 - smoothstep(0.0, 20.0, distFromEdge)) * edgeShadowStr * shadowScale;
     color = color * (1.0 - overallShadow - edgeShadow);
 
-    // --- Anti-aliased alpha ---
-    let aa = saturate(0.5 - sdf / (edgeAA * 2.0));
-
     // --- Thin directional border (OpenGlass style, softened) ---
-    let borderWidth = 1.5;
-    let borderInner = smoothstepAnyEdges(borderWidth, 0.2, distFromEdge);
-    let borderOuter = saturate(distFromEdge / (edgeAA * 0.8));
-    let borderMask = borderInner * borderOuter * aa;
-
-    let borderNorm = select(vec2f(0.0), sdfGrad / gradLen, gradLen > 1e-4);
     let lightDir = normalize(vec2f(1.0, 1.0));
     var dirFactor = abs(dot(borderNorm, lightDir));
     dirFactor = dirFactor * dirFactor;

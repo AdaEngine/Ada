@@ -45,6 +45,12 @@ static bool uses_mado_input;
 static bool resumed = false, frame_pending = false;
 static uintptr_t frame_generation = 1;
 static bool started = false;
+static bool finish_game = false;
+static bool external_frames = false;
+static uint64_t activity_generation = 0;
+void ada_android_use_external_frames(void) { external_frames = true; frame_generation++; frame_pending = false; }
+bool ada_android_is_resumed(void) { return resumed; }
+uint64_t ada_android_activity_generation(void) { return activity_generation; }
 static pthread_t main_thread;
 static pthread_mutex_t window_lock = PTHREAD_MUTEX_INITIALIZER;
 static ANativeWindow *native_window = NULL;
@@ -103,7 +109,7 @@ static void frame_callback(int64_t time, void *data) {
     schedule_frame();
 }
 static void schedule_frame(void) {
-    if (resumed && native_window != NULL && !frame_pending) {
+    if (!external_frames && resumed && native_window != NULL && !frame_pending) {
         frame_pending = true;
         AChoreographer_postFrameCallback64(AChoreographer_getInstance(), frame_callback, (void *)frame_generation);
     }
@@ -140,6 +146,7 @@ static void on_pause(ANativeActivity *a) {
     resumed = false;
     frame_generation++;
     frame_pending = false;
+    ada_android_gamepads_reset(false);
     if (uses_mado_input) ada_android_mado_state(false);
     ada_android_state(0);
 }
@@ -152,11 +159,17 @@ static void on_destroy(ANativeActivity *a) {
     if (clear_native_window(NULL)) ada_android_surface_lost();
     if (uses_mado_input) ada_android_mado_finish();
     uses_mado_input = false;
+    ada_android_gamepads_reset(true);
     activity = NULL;
+    activity_generation++;
+    if (external_frames) started = false;
     ada_android_state(-1);
+    if (finish_game) exit(EXIT_SUCCESS);
 }
 static void on_focus_changed(ANativeActivity *a, int focused) {
-    if (a == activity && uses_mado_input) ada_android_mado_focus(focused != 0);
+    if (a != activity) return;
+    if (!focused) ada_android_gamepads_reset(false);
+    if (uses_mado_input) ada_android_mado_focus(focused != 0);
 }
 static void on_window_created(ANativeActivity *a, ANativeWindow *window) {
     if (a!=activity) return;
@@ -272,7 +285,9 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
         uses_mado_input = false;
         if (started) ada_android_state(0);
     }
+    ada_android_gamepads_reset(true);
     activity=a;
+    activity_generation++;
     resumed=false; frame_generation++; frame_pending=false;
     if (!files_path) files_path=strdup(a->internalDataPath);
     if (!extract_resources(a)) { ada_android_log("Resource extraction failed"); ANativeActivity_finish(a); return; }
@@ -301,16 +316,55 @@ __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActi
     ALooper_addFd(ALooper_forThread(),wake_pipe[0],ALOOPER_POLL_CALLBACK,ALOOPER_EVENT_INPUT,drain_jobs,NULL);
     uses_mado_input = ada_android_mado_attach(a);
     a->callbacks->onResume=on_resume; a->callbacks->onPause=on_pause; a->callbacks->onDestroy=on_destroy;
-    if (uses_mado_input) a->callbacks->onWindowFocusChanged = on_focus_changed;
+    a->callbacks->onWindowFocusChanged = on_focus_changed;
     a->callbacks->onNativeWindowCreated=on_window_created; a->callbacks->onNativeWindowResized=on_window_resized;
     a->callbacks->onNativeWindowDestroyed=on_window_destroyed;
     a->callbacks->onInputQueueCreated=input_created; a->callbacks->onInputQueueDestroyed=input_destroyed;
     ANativeActivity_setWindowFlags(a,AWINDOW_FLAG_FULLSCREEN,0);
     ada_android_log("NativeActivity created");
+#ifdef ADA_OPENXR
+    // The compositor owns presentation. Some runtimes never provide an ordinary window.
+    ada_android_use_external_frames();
+    started=true;
+    ada_android_start();
+#endif
 }
 void *ada_android_activity(void) { return activity; }
 bool ada_android_is_main_thread(void) { return pthread_equal(pthread_self(),main_thread); }
+bool ada_android_native_library_directory(char *destination, size_t capacity) {
+    if (!activity || !destination || !capacity || !ada_android_is_main_thread()) return false;
+    JNIEnv *env = activity->env;
+    if ((*env)->PushLocalFrame(env, 8) != JNI_OK) return false;
+    bool found = false;
+    jclass activity_class = (*env)->GetObjectClass(env, activity->clazz);
+    jmethodID getter = activity_class ? (*env)->GetMethodID(env, activity_class, "getApplicationInfo",
+                                                            "()Landroid/content/pm/ApplicationInfo;") : NULL;
+    jobject info = getter ? (*env)->CallObjectMethod(env, activity->clazz, getter) : NULL;
+    jclass info_class = info ? (*env)->GetObjectClass(env, info) : NULL;
+    jfieldID field = info_class ? (*env)->GetFieldID(env, info_class, "nativeLibraryDir", "Ljava/lang/String;") : NULL;
+    jstring value = field ? (jstring)(*env)->GetObjectField(env, info, field) : NULL;
+    if (value) {
+        const char *path = (*env)->GetStringUTFChars(env, value, NULL);
+        if (path) {
+            size_t length = strlen(path);
+            found = length && path[0] == '/' && length < capacity;
+            if (found) memcpy(destination, path, length + 1);
+            (*env)->ReleaseStringUTFChars(env, value, path);
+        }
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+    return found;
+}
+
 void ada_android_finish(void) { if (activity) ANativeActivity_finish(activity); }
+/* A finished interpreter game needs a fresh process for the next launch.
+   Recreating a paused activity does not finish the game session. */
+void ada_android_finish_game(void) {
+    finish_game = true;
+    if (activity) ANativeActivity_finish(activity);
+    else exit(EXIT_SUCCESS);
+}
 bool ada_android_open_url(const char *url) {
     if (!activity || !resumed || !url || !url[0] || !ada_android_is_main_thread()) return false;
     JNIEnv *env = activity->env;

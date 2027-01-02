@@ -1,4 +1,4 @@
-import AdaUtils
+@testable import AdaUtils
 import Testing
 
 private final class BoxLifetimeValue: Sendable {
@@ -8,6 +8,25 @@ private final class BoxLifetimeValue: Sendable {
 
 @Suite("UnsafeBox lifetime")
 struct UnsafeBoxLifetimeTests {
+    @Test("Borrowed ticks alias their column without allocating a separate owner")
+    func borrowedColumn() {
+        var column = Array(0..<500)
+        column.withUnsafeMutableBufferPointer { values in
+            guard let start = values.baseAddress else {
+                return
+            }
+            let ticks = values.indices.map { index in unsafe start.advanced(by: index).unsafeBox() }
+            var owners = 0
+            for var tick in ticks {
+                let owner: AnyObject? = unsafe tick.box
+                if owner != nil { owners += 1 }
+                tick.wrappedValue += 1
+            }
+            #expect(owners == 0, "Borrowed query ticks allocated heap owners")
+        }
+        #expect(column == Array(1...500))
+    }
+
     @Test("Managed boxes destroy their value after the last alias")
     func managedAliases() {
         var value: BoxLifetimeValue? = BoxLifetimeValue(1)

@@ -7,12 +7,20 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Use the Shader Editor to write Godot or WESL shaders below the scene and edit sprite and camera parameters.",
+        "text": "Open **Tools** beside **Build** to use the Audio Mixer,\nShader Editor or Terrain in the lower dock.",
         "level": 0,
         "links": [
           {
+            "title": "Audio Mixer",
+            "destination": "StudioAudioMixer"
+          },
+          {
             "title": "Shader Editor",
             "destination": "ShaderEditor"
+          },
+          {
+            "title": "Terrain",
+            "destination": "EditorTerrain"
           }
         ]
       },
@@ -21,6 +29,17 @@
         "text": "Create a project, edit its scenes and run your game on desktop or in the browser.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, see Ada Studio CLI to install or update Ada Studio with Setup.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -34,6 +53,17 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "On iPhone and Android, edit a game on your phone to work with scenes, files, Ada AI and Play.",
+        "level": 0,
+        "links": [
+          {
+            "title": "edit a game on your phone",
+            "destination": "MobileWorkspace"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Open or create a project",
         "level": 2,
@@ -41,7 +71,19 @@
       },
       {
         "kind": "text",
-        "text": "Use **Create new project** on the welcome screen, or choose **File > Open Project** to open an existing project. AdaScript projects use `.ada` source files. Projects with native Swift code also use Swift Package Manager.",
+        "text": "On the desktop welcome screen, open **Projects** and search **Recent Projects**\nby name or folder path. When two projects share a name, check the path under\neach one. If you moved a project, choose **Open Existing Package** and select\nits new folder or `.adaproject` package. You can also use **File > Open Project**.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Create new project** to start from scratch, or open **Templates**\nand select a project type. AdaScript projects use `.ada` source files.\nProjects with native Swift code also use Swift Package Manager. Enter a\nname and choose the parent folder with **Browse…**. Select **Create Project**\nto create the project inside that folder.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To try a sample, open **Samples** and search by title or tag. Select a result\nto read its description, then choose **Download example** and pick a folder.\nStudio opens an editable copy there.",
         "level": 0,
         "links": []
       },
@@ -95,6 +137,17 @@
         "text": "The Project Navigator shows project files. Select a source file to edit it, or a `.ascn` scene to open the scene viewport. Use the scene hierarchy to select entities and the Inspector to edit their components. Use **File > New File** to create files and **File > Import Assets** to bring assets into the project.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, switch the Project Navigator to **Files** and expand **Dependencies**\nto browse the AdaScript libraries used by your project. Select a source to read it in the code editor.\nUse **Project > Project Dependencies** to install, update, or restore libraries.\nInstall and browse an example library.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Install and browse an example library",
+            "destination": "AdaScriptLibraries"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -164,12 +217,24 @@
       },
       {
         "kind": "text",
-        "text": "See the Agent Interface guide for the conversation\nlayout and its keyboard controls.",
+        "text": "See the Agent Interface guide for the conversation\nlayout, keyboard controls and offline prompt dictation\nwith the optional TinyASR extension on Windows and Linux.\nOn iPad, choose TinyASR or Apple Speech.\nTo download, publish or update a package, see\nAda Asset Store in the terminal.",
         "level": 0,
         "links": [
           {
             "title": "Agent Interface guide",
             "destination": "AgentInterface"
+          },
+          {
+            "title": "offline prompt dictation",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "choose TinyASR or Apple Speech",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "Ada Asset Store in the terminal",
+            "destination": "CLI"
           }
         ]
       },
@@ -403,6 +468,28 @@
         ]
       },
       {
+        "kind": "text",
+        "text": "See Native runtime extensions to install a\nWindows x64, Linux x64 or Android arm64 game extension and call its API from AdaScript.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Native runtime extensions",
+            "destination": "NativeRuntimeExtensions"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To write a plugin that calls a local model, opens a socket or starts a developer-selected\nprogram, follow Desktop system plugins. The guide includes\na source ZIP walkthrough and a C++ buffer example.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Desktop system plugins",
+            "destination": "StudioSystemPlugins"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Import and place a 3D model",
         "level": 2,
@@ -611,9 +698,26 @@
       },
       {
         "kind": "text",
-        "text": "Choose **Build > Build Project** to build the project. **Build > Run** runs the active scene inside the editor when a scene is selected; otherwise it runs the selected target. **Build > Stop** stops the current operation. Build Output and Problems show progress and diagnostics.",
+        "text": "Choose **Build > Build Project** to build the project. Use **Play** in the\ntoolbar to run the selected target. The separate **Scene Play** command tests\nthe open scene inside Studio where available. **Build > Stop** stops the\ncurrent operation. Build Output and Problems show progress and diagnostics.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In desktop Studio, drag across a line in **Problems** or **Build Output** and\npress **Ctrl+C** on Windows or Linux, or **Command+C** on macOS, to copy the\nhighlighted text. Use the copy button on the right to copy every line in the\ncurrent panel, including lines outside the visible area.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use **Run Destination** beside **Play** to choose where the current build runs.\nOn a phone or tablet, open an AdaScript sample, choose **This device**, and tap\n**Play** to open its local preview. In Studio Web, select **This browser** and\nchoose **Run**. For connected devices, simulators, and setup instructions, see\nBuild & Export.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Build & Export",
+            "destination": "BuildExport"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -626,6 +730,17 @@
         "text": "Open **Settings** for editor preferences and **Project > Project Settings** for project configuration. Project Dependencies and Swift Package Tasks are available in the Project menu.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In standalone desktop Studio, open **Settings > General > Ada Studio CLI** to\nset the executable path and check its version. See Ada Studio CLI\nto install the command or use an existing copy.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio CLI",
+            "destination": "CLI"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -766,6 +881,21 @@
       },
       {
         "kind": "text",
+        "text": "For voice input, learn how to dictate a prompt in Studio\nor use a speech provider in Swift.",
+        "level": 0,
+        "links": [
+          {
+            "title": "dictate a prompt in Studio",
+            "destination": "AgentInterface"
+          },
+          {
+            "title": "use a speech provider in Swift",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/#Recognize-audio-from-your-host"
+          }
+        ]
+      },
+      {
+        "kind": "text",
         "text": "Ada is actively developed, and contributions from the community are welcome.\nFor more details and guides, check out the tutorials below.",
         "level": 0,
         "links": []
@@ -801,7 +931,7 @@
       },
       {
         "kind": "text",
-        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Project Canvas\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Choose 3D editing quality\n• Studio tools with .ui panels\n• Tweaks",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Project Canvas\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Choose 3D editing quality\n• Studio tools with .ui panels\n• Desktop system plugins in AdaScript\n• Tweaks",
         "level": 0,
         "links": [
           {
@@ -905,6 +1035,10 @@
             "destination": "StudioTools"
           },
           {
+            "title": "Desktop system plugins in AdaScript",
+            "destination": "StudioSystemPlugins"
+          },
+          {
             "title": "Tweaks",
             "destination": "Tweaks"
           }
@@ -918,7 +1052,7 @@
       },
       {
         "kind": "text",
-        "text": "• Edit terrain in Ada Studio\n• Author a 3D scene in Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
+        "text": "• Edit terrain in Ada Studio\n• Author a 3D scene in Studio\n• Build a level with CSG\n• Editing bone animation\n• Spine 2D in Studio\n• Sprite layout and tile orientation\n• Write shaders under the scene\n• Mix game audio in Ada Studio\n• Shader Graph\n• Movie Maker in Ada Studio\n• UI scenes\n• Procedural rigs in AdaScript\n• AdaScript gameplay recipes",
         "level": 0,
         "links": [
           {
@@ -950,6 +1084,10 @@
             "destination": "ShaderEditor"
           },
           {
+            "title": "Mix game audio in Ada Studio",
+            "destination": "StudioAudioMixer"
+          },
+          {
             "title": "Shader Graph",
             "destination": "https://docs.adaengine.org/adaengine/studioshadergraph/"
           },
@@ -968,6 +1106,27 @@
           {
             "title": "AdaScript gameplay recipes",
             "destination": "AdaScriptGameplayRecipes"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Mobile Studio",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Edit a game on your phone\n• Ada Studio Mobile for Android",
+        "level": 0,
+        "links": [
+          {
+            "title": "Edit a game on your phone",
+            "destination": "MobileWorkspace"
+          },
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
           }
         ]
       },
@@ -1036,7 +1195,7 @@
       },
       {
         "kind": "text",
-        "text": "• Build & Export settings\n• Android export and run\n• Ada Studio Mobile for Android\n• Community publishing\n• Ada Studio VR",
+        "text": "• Build & Export settings\n• Native runtime extensions\n• Android export and run\n• Community publishing\n• Ada Studio VR",
         "level": 0,
         "links": [
           {
@@ -1044,12 +1203,12 @@
             "destination": "BuildExport"
           },
           {
-            "title": "Android export and run",
-            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+            "title": "Native runtime extensions",
+            "destination": "NativeRuntimeExtensions"
           },
           {
-            "title": "Ada Studio Mobile for Android",
-            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
           },
           {
             "title": "Community publishing",
@@ -1138,9 +1297,17 @@
       },
       {
         "kind": "text",
-        "text": "• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
+        "text": "• Build an OpenXR game for Android and Windows\n• Play the throwing room in a WebXR browser\n• Baked diffuse lightmaps and spatial irradiance probes\n• Environment color correction\n• Static world distance fields\n• Dynamic local-light irradiance probes\n• 3D particles: smoke, rain and snow\n• Portable world-space path tracing\n• Diffuse transport, shadows and portable temporal reconstruction\n• Spatial upscaling\n• Voxels",
         "level": 0,
         "links": [
+          {
+            "title": "Build an OpenXR game for Android and Windows",
+            "destination": "https://docs.adaengine.org/adaengine/openxrvr/"
+          },
+          {
+            "title": "Play the throwing room in a WebXR browser",
+            "destination": "https://docs.adaengine.org/adaengine/webxrroom/"
+          },
           {
             "title": "Baked diffuse lightmaps and spatial irradiance probes",
             "destination": "https://docs.adaengine.org/adaengine/enginebakedgi/"
@@ -1187,7 +1354,7 @@
       },
       {
         "kind": "text",
-        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Native Android apps\n• Meshlet preparation v1\n• AdaPlayer preview\n• ECS storage: in-place mutation and component lifetime",
+        "text": "• Linux development\n• AdaEngine developer CLI\n• Comparing Horde Survival profiles\n• Measuring frame rates in Swift WebAssembly games\n• Native Android apps\n• Meshlet preparation v1\n• Playtest on another device with Ada Mirror\n• ECS storage: in-place mutation and component lifetime",
         "level": 0,
         "links": [
           {
@@ -1203,6 +1370,10 @@
             "destination": "https://docs.adaengine.org/adaengine/enginehordesurvival/"
           },
           {
+            "title": "Measuring frame rates in Swift WebAssembly games",
+            "destination": "https://docs.adaengine.org/adaengine/wasmframeperformance/"
+          },
+          {
             "title": "Native Android apps",
             "destination": "https://docs.adaengine.org/adaengine/androidapps/"
           },
@@ -1211,7 +1382,7 @@
             "destination": "https://docs.adaengine.org/adaengine/meshletpreparation/"
           },
           {
-            "title": "AdaPlayer preview",
+            "title": "Playtest on another device with Ada Mirror",
             "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
           },
           {
@@ -1228,9 +1399,13 @@
       },
       {
         "kind": "text",
-        "text": "• AdaEngine 1.1 release guides\n• Building Ada\n• Windowing and input\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
+        "text": "• Gamepad Compatibility\n• AdaEngine 1.1 release guides\n• Building Ada\n• Windowing and input\n• Contributing to Ada\n• AdaUI View Identity\n• Loading images and adding formats\n• Authoring skeletal animation\n• Animate a 3D character from movement\n• Animation IK and pose modifiers\n• Pose characters with Full Body IK\n• Atmosphere\n• Dynamic global illumination\n• Camera Look Presets\n• Game diagnostics overlay\n• Movie Maker\n• Pipelined Rendering\n• DLSS Upscaling\n• MetalFX Upscaling\n• Hardware Path Tracing\n• Terrain\n• 3D Decals\n• Procedural Noise\n• visionOS Windowed Mode\n• visionOS Immersive Rendering\n• Compile modular WESL shaders\n• Import a Godot sprite shader\n• Write a 2D camera post-effect",
         "level": 0,
         "links": [
+          {
+            "title": "Gamepad Compatibility",
+            "destination": "https://docs.adaengine.org/adaengine/gamepadcompatibility/"
+          },
           {
             "title": "AdaEngine 1.1 release guides",
             "destination": "Release110Guides"
@@ -1949,7 +2124,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -1967,6 +2142,10 @@
           {
             "title": "AdaScript Language",
             "destination": "AdaScriptLanguage"
+          },
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
           },
           {
             "title": "AdaScript Annotation Reference",
@@ -2201,7 +2380,7 @@
       },
       {
         "kind": "text",
-        "text": "You can also use `AdaScriptPlugin/init(source:name:)` when one source is\nalready in memory, or `AdaScriptPlugin/init(sources:name:)` with\n`AdaScriptSource` values for a multi-file module. Script compilation,\nimport resolution, and annotation validation happen during initialization.\nNative component resolution happens later during plugin setup.",
+        "text": "You can also use `AdaScriptPlugin/init(source:name:)` when one source is\nalready in memory, or `AdaScriptPlugin(sources:name:context:)` with\n`AdaScriptSource` values for a multi-file module. Script compilation,\nimport resolution, and annotation validation happen during initialization.\nNative component resolution happens later during plugin setup.",
         "level": 0,
         "links": []
       },
@@ -2262,6 +2441,23 @@
         "text": "@system(scheduler: \"update\")\nclass CounterSystem {\n    @query(Counter)\n    var counters;\n\n    func update(context) {\n        for (var entity in counters) {\n            entity.counter.value += 1;\n        }\n    }\n}",
         "language": "ada",
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Build conditions and device checks",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if DEBUG` through `#endif` to omit diagnostics from a Release build.\n`#if os(macOS)` selects source for a destination. An ordinary `if #os(macOS)`\nchooses a path on the device. Use `if #available(AdaEngine, 2.1, *)` to check\nthe engine at runtime. Learn how to set project flags, test a version and\ninspect a Release export in Conditional compilation and API versions.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -3324,6 +3520,72 @@
       },
       {
         "kind": "heading",
+        "text": "Keep numeric updates in one query loop",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, register two components named `Position` and `Velocity` with\nwritable floating-point coordinates on `Position`. This system integrates a\nper-step displacement. Its values are already in units per update.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@system(id: \"game.move\")\n@access(read: [Velocity], write: [Position])\nclass Move {\n    @query(Position, Velocity) var rows;\n\n    func update(context) {\n        for (var row in rows) {\n            row.position.x += row.velocity.x;\n            row.position.y += row.velocity.y;\n        }\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the unrestricted VM and newly compiled native exports, the compiler can send\nthe whole loop to the host once. Each prepared query resolves the field names to\ncolumn slots and accessors on first use. A reload or a different world gets its\nown bindings. Normal filtering, write permissions, change ticks and statement\norder still apply. Every store is visible to the next statement in the same row.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optimized form is a top-level synchronous `for` in a system's `update`.\nIt supports copies between required floating-point fields and a single addition,\nsubtraction or multiplication per assignment. The left input is a field and\nthe right input may be a field or a numeric literal. Local component views\ndeclared at the start of the loop are also supported. Keep them inside the row.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "One numeric `if` without `else` can guard all assignments. The condition runs\nonce before the first assignment for each matching row. For example, the\nfollowing body moves only entities whose horizontal velocity is positive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "for (var row in rows) {\n    if (row.velocity.x > 0.0) {\n        row.position.x += row.velocity.x;\n        row.position.y += row.velocity.y;\n    }\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The condition can compare a floating-point field to another such field or a\nnumber using `<`, `<=`, `==`, `!=`, `>` or `>=`. Rows that fail the test\nconsume an iteration and keep their original component change ticks.\nOther loops, including `if/else`, calls, nested traversals, optional field\naccess and more complex expressions, continue using the normal iterator.\nFor script-defined components the host checks the stored types before writing\nany rows. A single mixed representation, such as an integer in a floating-point\ncolumn, keeps the entire loop on the ordinary path. Custom payload layouts also\nuse the iterator. The VM preserves method lookup when a script changes the\niterator or when a field or component alias shadows a bridge member.\nThe ordinary VM loop can pass its iterator token and `row.id` directly across\nthe bridge. Its body still executes in the VM, including branches and calls.\nThe compiler also keeps that path for oversized programs. Community execution\nand deadline-instrumented tests retain their checkpoints. Native exports count\neach attempted iteration against the existing execution budget. Rebuild an older\nexport to pick up the optimization.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To measure the bridge in a source checkout, use the bundled compiler and run\nthe following command in the engine root on a quiet machine.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "ADAENGINE_PERF=1 swift test -c release -Xswiftc -enable-testing --no-parallel --filter NativeQuerySlotTests/tenThousandRows",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The probe runs the same `QuerySlots.ada` system in the VM and as a native\nfixture. It times the scheduler for 10,000 active entities after five warm-up\nupdates, prints the median and p95 of 41 updates, and checks the final values\nplus inactive and unmatched controls. Entity setup and verification take place\noutside the timed interval. Measure the actual systems in your game separately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Write a rule with predictable memory use",
         "level": 2,
         "links": []
@@ -3531,6 +3793,12 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "Beside **Run**, open **Run Destination** and select **This browser**. That is\nthe Preview destination in both browser workspaces. Choose **Run** to start a\nplayable sample in the embedded Player. Choose **Stop** to return to editing.",
+        "level": 0,
+        "links": []
+      },
+      {
         "kind": "heading",
         "text": "Playground entry point",
         "level": 2,
@@ -3592,7 +3860,13 @@
       },
       {
         "kind": "text",
-        "text": "Choose **Play** and click the game to focus it and allow audio. Use **WASD**\nor arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.\nEach firefly disappears once. Watch the counter advance from zero to five and\nthe beam appear at the beacon. Restart restores the pickups. The first import\nchecks movement in Play and returns to the editor. Listen for music and short\nreward sounds yourself. Ask for a silent game if you prefer no audio.",
+        "text": "Choose **Play** and click the game to focus it and allow audio. Use **WASD**\nor arrows to move, **Shift** to sprint, **Space** to jump and **R** to restart.\nEach firefly disappears once. Watch the counter advance from zero to five and\nthe beam appear at the beacon. Walk back through an empty spot and make\nsure the count stays put. Leave one firefly behind. At four, the beacon\nshould still be dark. After victory, press **R** and collect the first light\nagain. You should see one of five.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On the first import, a browser with Play scenarios can check movement,\none pickup, jump or capture, and a reset in a separate game instance.\nRead the reply to see which checks ran. With limited tools the check may\nonly confirm movement. Try the full route yourself. Listen for music and\nshort reward sounds if enabled. Ask for a silent game if you prefer it.",
         "level": 0,
         "links": []
       },
@@ -4496,11 +4770,131 @@
     ]
   },
   {
+    "id": "MobileWorkspace",
+    "title": "Edit a game on your phone",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileWorkspace.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open an AdaScript project, adjust an object, and run the game in Ada Studio Mobile on iPhone or Android.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Open your project",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On the Studio tab, choose **New game** or tap a project. Search filters the list by title.\nStudio puts the most recently opened project first. A project gets its own cover when you run its scene.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A project with an editable entry scene opens in **Scene**. If the scene is missing or unreadable,\nopen **Files** and choose an existing scene, or ask **Ada AI** to help repair the project.\nThe project menu also contains settings and previous sessions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a bottom bar, touch and hold an icon to read its name. Release to dismiss the label.\nTap to switch. On a device with a side bar, use the icons along the outer edge.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Play a Community game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With an empty project library, tap **New game** below or beside the blue play cube to create a project.\nTo play someone else's game, switch to **Community**. If the catalog is empty, tap **Refresh** next to the blue planet.\nIf a search has no matches, use **Clear search** to restore the list.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose a native game, open its detail page and tap **Play**. Studio checks the release and its files.\n   The loading screen shows the cover in the center and a blurred copy in the background.\n   Games without a cover use a dark background and a placeholder.\n   The download bar counts only the bytes needed for missing or damaged files. Tap **Cancel** to\n   return to the game page. If a download fails, check your connection and tap **Try again**.\n2\\. Tap the floating Ada button to open the game menu. **Settings** lets you move the button\n   to the other side and switch sound off when the game has its own audio output.\n   These settings last until you leave the game.\n3\\. **Resume** continues a solo game at the same point. **Restart** reloads the game.\n   In a connected room, the other players keep playing while the menu is open and Restart is unavailable.\n4\\. Choose **Leave game**, then **Play** on the same page. Studio still checks the release online.\n   When all cached files are valid, the game can start without showing a download bar.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Games marked **Play in browser** open outside Studio. For Android Back behavior, see\nAda Studio Mobile for Android.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Mobile for Android",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroidmobile/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Move an object and check the result",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open **Scene**. Choose an object with a Transform in the hierarchy. You can also tap\n   an object in the viewport and choose **Properties**. If the panel says **No object selected**,\n   tap **Return to scene** to go back to the hierarchy.\n2\\. In **Position**, type a different value in **X** and confirm the edit.\n   The viewport reflects the new position. **Undo** restores the original position and\n   **Redo** reapplies your edit. Studio saves committed changes with the scene.\n3\\. Switch to **Files** to inspect a script, then return to **Scene**.\n   On a wide phone, turn the screen sideways to keep the scene beside its properties.\n4\\. Open **Ada AI** and start a question about the scene. You can switch panels while composing.\n   See Mobile agent feedback and reference tools for project feedback and attachments.\n5\\. Tap **Play** to run the saved project. Pause to inspect a frame, resume to continue,\n   or restart to reset the game. Use **Ask Ada** to capture feedback. Close Play to return to the editor.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Tap **3D** beside **Play** to view the same scene from the 3D editor camera. Tap **2D**\nto return to the flat view. This changes the editor view and preserves the scene document.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The Properties panel uses the axes stored by the component. Rotation includes a fourth axis, W,\nfor the quaternion. Keep incomplete numeric input in the field until you have a valid value.\nIf another editor or the agent changed the file on disk, Studio blocks a conflicting save.\nReview that version before replacing any edits.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use both panes on iPhone Duo",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the device to see the scene beside the assistant. Choose **Files** to browse the project\nbeside the conversation, or **Scene** to bring back the editing tools. Use **Game preview**\nin the expanded assistant workspace to run the game beside the chat.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When the device rests with a horizontal fold, the conversation or scene controls sit above\nthe fold and the viewport sits below it. Folding and rotating keep the current project,\nselection and unsent prompt. On smaller surfaces, switch between the panels with the tab bar.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
     "id": "MobileAgentTools",
     "title": "Mobile agent feedback and reference tools",
     "section": "Editor",
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioMobileAgentTools.md",
     "blocks": [
+      {
+        "kind": "text",
+        "text": "To try the full loop, open a blank game and ask the agent to create a character\nthat jumps on tap or Space. Expand **Actions** to inspect the tool results.\nCheck that the scene and script appear in the changed files. Ask the agent\nto compare the character's height before and after a simulated Space press,\nthen open **Play** and tap the game yourself. If only Space works, check that\nthe same input action includes a touch binding.",
+        "level": 0,
+        "links": []
+      },
       {
         "kind": "text",
         "text": "Mobile Studio hosts SloppyRuntime in process. The host advertises editor-owned tool schemas to both API and Codex providers and dispatches them on the UI actor against the current project. These operations use the embedded Gravity language core; iOS does not need to launch `gravity-lsp` or a compiler subprocess.",
@@ -4566,6 +4960,47 @@
         "text": "Debug Simulator builds accept `--mobile-agent-tools-smoke`. This runs the real portable executor and mobile bridge against an isolated temporary project, prints a `MOBILE_AGENT_SMOKE_REPORT` JSON record, and removes the fixture. It checks provider schemas, offline references, compilation, keyboard simulation, output and rejection of broken sources without using credentials.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Chat on touch devices",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Projects with a valid entry scene open in **Scene**. Tap the sparkle icon for\n**Ada AI**. The other controls open **Files**, return to **Scene**, or start\n**Play**. On a wide screen the scene and conversation can share the workspace.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the built-in Ada AI chat, switch between **Build** and **Plan** in the\nheader or the actions menu. Type a message and tap **Send**. Use the plus\nbutton to attach a file. To send a pasted image, first choose a provider\nand model that support image input. The actions menu opens the full\ncomposer, voice input, AI credits and project settings.\nThe controls and message list reserve separate space around the keyboard. On iOS,\nReduce Transparency replaces the glass on the controls with solid Studio surfaces.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Guided Play in Ada AI chat",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a project conversation on iPhone, iPad, or Android, ask Ada for observable\nchecks, such as “Does restarting reset the score?” Choose **Play myself** on\nthe checklist and wait for Studio to build the saved project. If the project\nchanged since Ada proposed the checks, ask for a new checklist. After the\ngame opens in the regular Play screen, open or hide the\nchecklist as needed. Use **Works**, **Issue**, or **Unchecked** for each item\nand choose **Record playtest** to save your observations in the conversation.\nYou can close Play and continue recording from the same chat. A bounded automated\nscenario with runtime assertions is available in supported desktop AdaScript projects.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The same chat also supports a review-only **Plan** mode, interactive A2UI forms,\nand selection and confirmed import of Store packs. See\nAgent Interface for the full workflow.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -4942,6 +5377,36 @@
       {
         "kind": "text",
         "text": "**Preview Pose** changes the selected bones temporarily. Editing one component\npreserves each bone's other components; switching rotation representation keeps\nthe current orientation. **Insert Key** commits the pose in one resource operation;\n**Auto Key** inserts immediately. An unkeyed pose must be keyed or discarded before\nchanging time, clip, library or graph preview. **Cancel** keeps the pose and cancels\nthe requested switch. Concurrent resource changes require discarding the stale pose.\nUse the viewport's **Preview Settings** button for projection, background, lighting,\ngrid and axes. **Save Preview Workspace** retains panel/graph/selection and preview\nstate under the project's `.ada/workspace`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Checking the preview while editing",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a skinned model and choose a clip with visible limb movement. Select the\nlimb in **Model**, click **Frame Selection**, then drag the ruler back and forth.\nThe clip pauses at the requested time. Check the playhead, the **Seconds** field\nand the pose in the viewport at the same point. Drag a side divider and repeat\nwithout reframing the camera.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To check a key edit, use **Extract Editable Copy** and choose a new library path.\nExpand a bone with several keyed channels, filter the tracks and scroll down.\nDrag a rectangle across just one channel. An empty channel selects no keys\nfrom its siblings. The collapsed bone row summarizes its channels, so a box\non that row can select keys from several channels at once.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Move the selected keys and press Escape to cancel. Move them again to free\ntimes and release. Undo and redo the move before saving the library. Reopen\nthe saved clip and scrub the changed interval. The imported model remains\nunchanged.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "When reporting a pause, include the clip duration, approximate key count,\nselection, active filters and whether the viewport was already showing the\nmodel. Record delays during the drag separately from the time to open a\nmodel, switch clips or commit a move.",
         "level": 0,
         "links": []
       },
@@ -5374,7 +5839,7 @@
       },
       {
         "kind": "text",
-        "text": "1\\. In the UI Editor, declare a string input `title` under **Inputs & actions**,\n   with a preview default such as `Hello`.\n2\\. Select the Text, switch its `text` property to **Binding**, and select/type `title`.\n3\\. In the entity scene, attach the gameplay script and a **UI Component** to the\n   same entity. Choose the `.ui` file as the component source.\n4\\. Under **Script field bindings**, press **+ Binding**. Choose the UI input,\n   the attached script's identifier, and its exported field. Leave **Data context** empty.\n5\\. Save the entity scene and press Play. The UI Editor uses preview defaults;\n   gameplay fields are evaluated in Play mode.",
+        "text": "1\\. In the UI Editor, declare a string input `title` under **Inputs & actions**,\n   with a preview default such as `Hello`.\n2\\. Select the Text, switch its `text` property to **Binding**, and select/type `title`.\n3\\. In the entity scene, attach the gameplay script and a **UI Component** to the\n   same entity. Choose **.ui document** in **Source type** and select the resource\n   from **UI file**. The inspector shows the selected path and render mode.\n4\\. Under **Script field bindings**, find the `title` row and open its field selector.\n   Search for and select the attached script’s exported field. **Match by name**\n   fills empty rows with an unambiguous match. Leave **Data context** empty under\n   **Advanced**. Use **Not bound** in the field selector to clear a mapping.\n5\\. Save the entity scene and press Play. The UI Editor uses preview defaults;\n   gameplay fields are evaluated in Play mode.",
         "level": 0,
         "links": []
       },
@@ -5455,7 +5920,7 @@
       },
       {
         "kind": "text",
-        "text": "4\\. Under **Script action bindings** on the UI Component, add a binding for `addCoin`,\n   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.",
+        "text": "4\\. Expand **Script actions** on the UI Component and add a binding for `addCoin`,\n   choose `game.coin-hud`, and select `addCoin` as the handler. Save the scene and press Play.",
         "level": 0,
         "links": []
       },
@@ -5597,6 +6062,150 @@
         "text": "The chat header shows the current conversation and offers **New Session**. In the\neditor sidebar, **Session history** opens conversations and their deletion actions.\nAgent has a project session list on the left. The history button appears in its\nchat header when the list cannot fit. **Add Project** opens Studio's project picker,\nand **Agent Settings** opens the provider catalog and configuration. The messages,\ncomposer, and toolbar span the available conversation pane, including when the\nworkbench is open beside it.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Dictate a prompt offline",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows x64 and Linux x64 you can dictate into the Agent workspace or Agent Chat\nsidebar. Typing works without an extension. Installing TinyASR adds a local speech\nrecognizer to Studio. It does not add models or microphone access to exported games.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Obtain the signed ZIP for your operating system from a reviewed speech provider.\n   For TinyASR, use the archive for\n   Windows x64 or Linux x64. Keep the ZIP intact. The microphone menu also opens\n   the installer and Studio Tools.\n2\\. Choose **File → Install Extension from File…**. Select the ZIP. Check the platform,\n   version and signing fingerprint against the publisher's release notes. The worker\n   runs native code under your account. Choose **Trust Publisher and Install** only\n   for a trusted release.\n3\\. In **Studio Tools**, select **TinyASR → Allow and use for dictation** for this\n   project. Choose **Use for dictation** to switch to another enabled provider.\n   Earlier protocol 4 releases use **Allow and Enable**. Review each new release\n   and repeat the choice for other projects.\n4\\. Type “Add a bridge.” and keep your scene reference attached. Put the caret after\n   the period. Select **EN**, **RU** or **UK** for English, Russian or Ukrainian.\n   Studio remembers your choice. Click the microphone and wait for **Recording**.\n5\\. Say “Put lights on both sides.” The text can change as you speak. A pause keeps\n   the microphone open. Choose **Done** to stop recording and finish recognition.\n   Change “lights” to “lanterns” and review the prompt before pressing **Send**.",
+        "level": 0,
+        "links": [
+          {
+            "title": "TinyASR",
+            "destination": "https://github.com/AdaEngine/TinyASR-Plugin"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "From the prompt, **Ctrl+Shift+M** focuses the language control. Press **Enter** to\nopen it, use the arrows to select a language and confirm with **Enter**. Press\n**Tab** to move to the microphone and **Enter** to start. While recording,\n**Ctrl+Shift+M** finishes the take.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select plain text before recording to replace it. Move the selection off any inline\nreference first. Undo restores the previous draft. **Cancel** or **Escape** discards\nthe take, even while recognition finishes. Switching conversations or leaving the\nwindow also cancels it. Only one window can record at a time.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Recognition runs offline. Studio keeps audio and tentative words in memory. The final\ntext follows normal draft rules and goes to the selected agent when you send it.\nTo stop using TinyASR, choose **Disable Extension** for the project or **Uninstall\nExtension** in Studio Tools to remove the local package.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the picker is missing on Linux, install Zenity and reopen it. The extension folder\nmust allow execution. If recording fails, check system microphone access and the\ndefault input device. If no words appear, check the selected language and retry.\nSilence or an interrupted take leaves your original text intact.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To build a provider or a model client, see Desktop system plugins.\nThe bundled skills `ada-plugin-authoring`, `ada-studio-panels`,\n`ada-studio-system-plugins` and `ada-studio-native-extensions` cover package\nselection, panel bindings, resource grants and signed releases respectively.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Desktop system plugins",
+            "destination": "StudioSystemPlugins"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Dictate on iPad",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In an Ada Studio iPad build with TinyASR, open **Voice with Ada** from the\nmicrophone button in the chat or workspace. **TinyASR** is selected on first\nuse. Choose English, Russian or Ukrainian. Tap **Download** to fetch the\noffline model pack\nfrom Ada Asset Store. One download of about 36 MB includes all three languages\nand the Silero voice activity model. The microphone stays off during transfer.\nYou can cancel, retry or choose **Apple Speech** without downloading this pack.",
+        "level": 0,
+        "links": [
+          {
+            "title": "offline model pack",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose **English**, tap the bubble and allow microphone access.\n2\\. Say “Add a bridge” and check the preview. Tap **Done** to append the final words\n   to your draft, or **Cancel** to discard this take.\n3\\. Tap the keyboard to edit the draft. Add where the bridge should go, then\n   send the prompt when you are ready.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "TinyASR processes microphone audio locally. You can dictate offline after the\ndownload. Sending the prompt to an online agent still requires a connection.\nStudio checks the models again before recognition. In the provider menu, choose\n**Remove offline models** to reclaim storage. The next offline take requires\nanother download.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "**Apple Speech** uses the system language and may require a connection and\nSpeech Recognition permission. Choosing it does not delete the TinyASR pack.\nThe iPad build includes the recognition library. Only model data and notices\ncome from the Store. Use the separate desktop extension on Windows or Linux.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Design and test a change with Ada AI",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the same AdaScript test project on desktop or in Mobile Studio and select\n**Ada AI**. The bundled `side-scroller-3d` example is a starting point. Use a copy\nof the project so you can test both setups independently.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On phones, tap the sparkle icon to open the conversation from **Scene**.\nTap a changed file in the conversation to inspect it. A scene file opens in\nthe scene editor. Return to **Ada AI** to continue reviewing the goal.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a test fails to start, check the message above the composer. For example,\n`Game.ada:1:73` points to line 1, column 73 of the script. Open the file, fix\nthe expression and tap **Play** again. A successful launch clears that error.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Choose **Plan** and ask “Help me add a checkpoint to the first level. Interview me\n   about what happens when I reach it, then show a plan and wait.” Fill out the\n   interactive form in the reply and submit it. The draft stays in the composer.\n2\\. Review the goal and its steps. Open **Plan details** for assumptions and work\n   outside the plan. Use **Edit plan** to change the proposal or **Run plan** to\n   start a Build turn with the project's normal agent permissions. The goal link\n   above the composer returns you to an in-progress or earlier card. If the run\n   is interrupted, review the saved changes and choose **Resume plan**.\n3\\. Ask Ada for a Store asset pack for a checkpoint marker. Search the suggested\n   role, select one or more thumbnail rows, and set a primary asset when the\n   role requests one. The eye button opens a preview. The asset actions open\n   listing details or add a note. Choose **Review import** to check your selection.\n   Confirm to download and add the files. Studio reports the committed paths.\n   **Undo import** is available while the saved project revision matches the receipt.\n4\\. Ask for a playtest of entering the checkpoint and restarting the level. Choose\n   **Play myself**, open the checklist, and record what worked or where you saw\n   an issue. On desktop, **Let Ada test** is also available for a supported\n   AdaScript scenario with runtime assertions. Read the expected and observed\n   values alongside the result.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The goal card reports build verification. Use the playtest card to record\ngameplay outcomes. The chat keeps both cards in their project conversation.\nIf a saved project changes before an action, ask Ada for a fresh card.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Interactive agent UI and\nMobile agent feedback and reference tools.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Interactive agent UI",
+            "destination": "A2UI"
+          },
+          {
+            "title": "Mobile agent feedback and reference tools",
+            "destination": "MobileAgentTools"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -5792,6 +6401,31 @@
     "section": "Editor",
     "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAgentCatalog.md",
     "blocks": [
+      {
+        "kind": "heading",
+        "text": "Configure a scene from Agent Chat",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On desktop, connect an ACP agent that supports project MCP and enable **Editor MCP**\nfor the project. The connected agent can read and change the Audio Mixer,\nshader assets and bindings, and terrain.\nName a scene or asset and describe the result. For example, ask it to set the\nfootstep source to SFX with a 5% pitch spread, set a sprite's frost strength to 0.4,\nand generate hills on the Valley heightfield using seed 42. Keep the terrain scene\nactive so Studio can rebuild and verify it. Use the agent's returned revision and\ndiagnostics to check which changes were applied. Save changed scenes from Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio Mixer",
+            "destination": "StudioAudioMixer"
+          },
+          {
+            "title": "shader assets and bindings",
+            "destination": "ShaderEditor"
+          },
+          {
+            "title": "terrain",
+            "destination": "EditorTerrain"
+          }
+        ]
+      },
       {
         "kind": "text",
         "text": "Open **Agent Settings** from the application menu. The **ACP Registry** section\nfinds local agents and loads the official ACP Registry.\nOpen ACP connection arguments and environment to customize a local agent's launch.",
@@ -6529,6 +7163,35 @@
       },
       {
         "kind": "heading",
+        "text": "Design interviews in Ada AI",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the built-in Ada AI chat on desktop and Mobile Studio, ask for a design\ninterview when a choice affects gameplay or project scope. Ada can stream a native\nA2UI form with named fields, choices and validation. When the form is ready,\nsubmit your values in the owning conversation. You can reopen a saved conversation\nto continue answering, and an unsent composer draft is preserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On a phone, use the sparkle icon to return from the scene to **Ada AI**.\nYou can switch to **Files** to check an asset name before completing the form.\nFor example, enter the name of the checkpoint in the form and keep a follow-up\nquestion about its sound in the message field. The form's submit button sends\nthe checkpoint choice. Use **Send** when you want to ask the follow-up.\nIf you change accounts, return to the original account and project to submit it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A goal, playtest checklist, or Store selection may follow as a native Studio\ncard. Review a proposed goal before starting a Build turn, or confirm a Store\nselection before downloading any files. See Agent Interface\nfor a walkthrough that starts with an interview.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "NPC configuration workflow",
         "level": 2,
         "links": []
@@ -6702,7 +7365,7 @@
       },
       {
         "kind": "text",
-        "text": "The iPhone SloppyRuntime chat streams these same native cards and advertises the\nsame action contract. Ordinary submissions preserve the composer draft and\nattachments. **Open UI Source** exports an editable `.ui` snapshot and opens its\nYAML source in the mobile file editor; the desktop **Open in UI Designer** handoff\ncontinues to use the visual designer. Applying a scene tool affects authored scene\ncontent, not an already running Play world's entities; restart Play to see it.",
+        "text": "The iPhone SloppyRuntime chat streams these same native cards and advertises the\nsame action contract. Ordinary submissions preserve the composer draft and\nattachments. The code button below the form opens its editable `.ui` snapshot.\nIts accessible label is **Open UI Source** on mobile, which opens the YAML in\nthe file editor, and **Open in UI Designer** on desktop. Applying a scene tool affects authored scene\ncontent, not an already running Play world's entities; restart Play to see it.",
         "level": 0,
         "links": []
       },
@@ -6941,6 +7604,48 @@
         "links": []
       },
       {
+        "kind": "heading",
+        "text": "Open and edit component cards",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select an object in the scene hierarchy. Each editable component has its own\ncard under **Components** in the desktop Inspector. Select a header to open or\nclose its properties. You can also focus a header with the keyboard and press\nEnter.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For example, open **Transform**, then edit **Position** to move the object. Add\na **UI Component** to see a purple header alongside the blue Transform header.\nCamera headers use green and physics headers use amber. The component name and\ndisclosure icon remain visible when a card is closed or the panel gets narrower.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A removable component has a trash button in its header. Hover over the button\nto see its action. Use the editor's undo command to recover a removed\ncomponent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In **Transform**, select an axis field under **Position**, **Rotation**, or\n**Scale** to type a value. Press Enter to apply it. Drag horizontally on a\nfield to adjust the value while watching the scene, then release to apply the\nedit. The X, Y, Z and W badges identify the axes. Rotation shows the four\nquaternion components.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Drag the Inspector divider to resize the panel. Axes wrap onto additional\nrows as the panel narrows. You can continue typing in the same field during\nthe resize. During Play, a selected live object's Transform shows its\ncurrent values for inspection.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Group exported fields",
+        "level": 2,
+        "links": []
+      },
+      {
         "kind": "text",
         "text": "Export groups are explicit authoring metadata. Field-name prefixes and nested\nserialization paths do not automatically create inspector sections.",
         "level": 0,
@@ -7072,6 +7777,23 @@
     "blocks": [
       {
         "kind": "heading",
+        "text": "Install or build for a headset",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a ready APK, select a connected device in the Android destination menu and choose **Install APK…**. To build your own headset game instead, enable **Project → OpenXR**, save the choices and use **Run**. Device tools belong to this computer. The headset profile, hand tracking, hand grab and controller vibration belong to the project. Follow Android export and run for both workflows.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Android export and run",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Choose the project build system",
         "level": 2,
         "links": []
@@ -7091,6 +7813,30 @@
       {
         "kind": "text",
         "text": "On the local desktop, **Run** starts the Swift executable. A Swift AdaEngine\napp can open its first window in its `@main` app code without any `.ascn` file.\nIf the package has several executables, choose **Executable Product** in\n**Edit Build Targets…**. The optional editor scene is used for scene editing\nand scene Play. AdaScript projects use the configured scene, root view, or\nstartup system.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Select AdaScript code for a build",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Set `\"adaScriptDefines\": [\"DEMO\"]` inside the active target's `build` object\nin `.ada/project.json` to enable `#if DEMO` blocks. For projects without named\ntargets, use the project's `build` object. A build command's configuration\ntakes precedence over the target and the operation's default. Studio's own\nDebug setting never turns on `DEBUG` in a Release game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if os(iOS)` for iPhone and iPad and `#if os(Web)` for browsers. A\nsingle-target export omits unselected code from generated sources and copies\nof script assets. To verify a Release build, add a unique string inside a\n`#if DEBUG` block, export, unpack the game and search the scripts and binary\nfor that string. It should be absent.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A portable Mirror or Community transfer leaves target decisions to the\nreceiving player. Public packages discard Debug code before transfer.\nAn editable project archive retains the source. When flags change the layout\nof generated types, rebuild the game before resuming Play.",
         "level": 0,
         "links": []
       },
@@ -7179,6 +7925,46 @@
       },
       {
         "kind": "heading",
+        "text": "Choose a run destination",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open **Run Destination** beside **Play**. In a narrow desktop window, open the\ntoolbar's **More Toolbar Actions** menu to reach it. Choose a destination,\nthen press **Play** to run the selected build target. The toolbar shows the\nselected device. **Stop** ends that run.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Windows can discover Android phones and emulators using the native Android\n  tools. The configured WSL worker compiles the game.\n• Linux offers local Play and can discover Android devices with the native\n  tools. The Studio-to-device Linux build and launch path still needs\n  end-to-end verification.\n• Standalone macOS can also discover Apple devices and simulators for AdaScript\n  projects using Xcode. A row labeled **Build only** is available for building.\n• iPhone, iPad and Android Studio Mobile offer **This device** for a local\n  project preview. On visionOS, the local option opens the Play window.\n• Ada Studio Web offers **This browser** for the embedded preview.\n• Choose **Ada Mirror** to send an AdaScript game to the companion app on\n  Android, iPhone or iPad. See Playtest on another device with Ada Mirror for installation and pairing.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Playtest on another device with Ada Mirror",
+            "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Connect a device or start its simulator tools, then choose **Refresh** in the\npicker. If a selected device goes away, reconnect it or explicitly choose a\ndifferent destination. Studio labels devices that are unavailable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, try a runnable AdaScript sample with an Android virtual device\ncreated in Android Studio. After Android setup, open\n**Run Destination**, select the emulator under **Android**, then press\n**Play**. The first run may boot the emulator and compile an APK. Confirm the\nsample appears in the emulator, then press **Stop** in Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Android setup",
+            "destination": "https://docs.adaengine.org/adaengine/studioandroid/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
         "text": "Run on Apple devices from a Mac",
         "level": 2,
         "links": []
@@ -7263,6 +8049,145 @@
       {
         "kind": "text",
         "text": "Changing a native Swift compiler also uses its sibling SourceKit-LSP when present\non subsequent toolchain discovery. Reopen the project to refresh an already-running\nlanguage server. Web and Android tools have separate profiles and do not override\nthe native project compiler.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "NativeRuntimeExtensions",
+    "title": "Native runtime extensions",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioNativeRuntimeExtensions.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Install new AdaScript game APIs from a plugin ZIP in Ada Studio. One ZIP can\nshare an API across native libraries for Windows x64, Linux x64 and Android arm64.\nEach target uses the same package identity and AdaScript import.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Install and activate",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open an AdaScript game in desktop Ada Studio.\n2\\. Open **Project → Project Settings**. Under **Native Extensions**, choose **Install Plugin ZIP**.\n3\\. Select the target you plan to run or export. If the package shows **Configure…**, enter its project values, select the files\n   or folders it requires, and save. These fields come from the package manifest.\n4\\. Use the switch to enable the package. Review its version and runtime files,\n   then choose **Approve and Enable** if you trust the publisher.\n5\\. Add the package import to gameplay code and call a method on the imported\n   namespace. Run the game with **Window Play** on Windows or Linux, or use the\n   Android **Run** action with an ARM64 destination.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The installed files are stored under `extensions/<package-id>/`. The project\nkeeps the package version, its portable settings and activation. Local file or\nfolder selections stay on the author's machine. Approval binds the target and\nexact library bytes to this project on this computer. Review an update or a\npackage from a copied project before running or exporting its native code. Native\nlibraries execute with the game process's permissions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Try the reference packages",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open an x64 Visual Studio developer shell and run this command from the AdaEngine root.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python Tools/NativeExtensions/build_examples.py .build-tools/native-extension-examples",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Linux x64 with glibc, build the same score and dialogue APIs with the system C compiler.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python3 Tools/NativeExtensions/build_examples.py .build-tools/native-extension-examples --no-windows --linux-cc cc",
+        "language": "bash",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To include Android in those ZIPs, also pass `--android-cc` with the path to the\nNDK's `aarch64-linux-android29-clang` compiler. Pass both compilers to share the\nsame API across the Linux and Android libraries.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Install and approve the score-tools and dialogue-tools ZIPs. Copy `Tools/NativeExtensions/NativeExtensionExample.ada`\ninto the game's AdaScript sources. In code, the two packages can expose the same\nmethod name through their separate namespaces.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "import { ScoreTools as Score } from \"@example.score-tools/api.ada\";\nimport { DialogueTools as Dialogue } from \"@example.dialogue-tools/api.ada\";\n\nfunc testExtensions() {\n    System.print(\"SCORE=\" + Score.value(5));\n    System.print(\"DIALOGUE=\" + Dialogue.value(\"Ada\"));\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The example's startup system prints `SCORE=15` and `DIALOGUE=Hello, Ada`.\nStop the game to flush Windows script output if necessary. Studio completes\nthe declared methods and checks their argument types from the API descriptions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Windows, install `configured-tools.zip` to exercise configuration. Open **Configure…**,\nand enter a bonus and initial limit from 1 to 100. Put the generated `score-support.dll` in a\n`bin` folder, select that folder's parent and save. Review the dependency and approve.\nImport `ConfiguredTools` from `@example.configured-tools/api.ada` and call\n`ConfiguredTools.value(5)`. A configured bonus of 17 yields 22.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Export and publish a game",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio includes enabled and approved extensions for the selected target.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• **Windows x64.** Choose **Build → Export AdaScript to Windows** and run\n  `AdaGame.exe` from the exported folder.\n• **Linux x64 with glibc.** Choose **Build → Export AdaScript to Linux** from\n  standalone Studio and run `ada-game` in the exported folder. Keep the entire\n  folder together when moving or sharing the Windows or Linux game.\n• **Android arm64.** Select an `arm64-v8a` destination and use the Android Run\n  or APK Export action. Studio includes the libraries in the signed APK and\n  uses the AdaScript interpreter when an extension is enabled. Install the APK\n  on an ARM64 device running Android 10 (API 29) or later.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Native extensions run in the game player. They require Window Play on desktop and\nan APK on Android. Disabling an extension takes effect the next time the game\nstarts. Remove its imports before running or exporting a build that excludes it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Steamworks for Ada Studio is a\nseparate Windows x64 package that uses the same settings, approval and export workflow.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Steamworks for Ada Studio",
+            "destination": "https://github.com/AdaEngine/Steamworks"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Build a package",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `Tools/NativeExtensions/README.md` and the C ABI header in\n`Sources/CAdaNativeExtension/include/AdaNativeExtension.h`. A package\ndeclares its ID and version in `native-extension.json`, describes an AdaScript\nnamespace in a separate JSON file, and puts its native libraries in target\nfolders. Use `bin/windows-x64/` for DLLs, `bin/linux-x64/` for Linux ELF files,\nand `bin/android-arm64/` for Android `lib*.so` files. Build Android libraries\nwith the NDK for API 29 or an earlier supported API. List private dependencies\nin load order and give each private `.so` a SONAME matching its package filename.\nA basic library exports `ada_plugin_init_v1`. A package that declares integer\nsettings or developer-supplied libraries exports `ada_plugin_init_v2` and receives\nthe validated launch context. Run `package_extension.py` to build the ZIP.",
         "level": 0,
         "links": []
       }
@@ -7389,19 +8314,54 @@
       },
       {
         "kind": "heading",
+        "text": "Install Ada Studio with Windows Setup",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Download and run `AdaStudio-Setup-<version>-windows-x86_64.exe` from the\nAda Studio releases. The executable\ncontains the full distribution and works offline for your Windows account.\nChoose an installation folder, then select **Install** and **Open Studio**.\nYou can also open Ada Studio from the Start menu afterward.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio releases",
+            "destination": "https://github.com/AdaEngine/Ada/releases"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "To update an existing copy, run the new Setup and choose **Update**. If Studio\nis still running from that folder, save your work, close every instance, and\nselect **Check again**. Setup checks again immediately before replacing your\ninstallation. If Setup retains a folder containing previous files, the\ncompletion screen shows its location.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For portable use, extract the Windows ZIP and open `AdaEditor.exe` from the\nextracted folder. To install from the terminal, see\n[Install a Studio release](#Install-a-Studio-release).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Install the command and open projects",
         "level": 2,
         "links": []
       },
       {
         "kind": "text",
-        "text": "In the standalone desktop app, choose **Install adastudio Command in PATH…**\nfrom the application menu (Ada Studio on macOS, Studio on Linux/Windows).\nRestart your terminal after installation, then open a project from its folder:",
+        "text": "When a project opens in standalone Studio and Studio cannot find `adastudio`,\nthe editor shows a setup notification. Choose **Install…** to add the bundled\ncommand for your user account. If the launcher is missing from Studio, this\naction opens [the release installation instructions](#Install-a-Studio-release).\nYou can also choose **Install adastudio Command in PATH…** from the application\nmenu (Ada Studio on macOS, Studio on Linux and Windows).",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open a new terminal after installation. Check the command's version, then open\na project from its folder:",
         "level": 0,
         "links": []
       },
       {
         "kind": "code",
-        "text": "adastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
+        "text": "adastudio --version --format json\nadastudio .\nadastudio \"../My Game\"\nadastudio -- ./build",
         "language": "sh",
         "links": []
       },
@@ -7414,6 +8374,24 @@
       {
         "kind": "text",
         "text": "Installation needs no administrator rights. macOS/Linux install a launcher in\n`~/.local/bin` and add that directory to bash, zsh and fish startup files,\npreserving existing settings. Windows adds the distribution folder to the current\nuser's persistent PATH. Repeating installation does not duplicate PATH entries;\nan unrelated `~/.local/bin/adastudio` is never overwritten. Keep the installed\nStudio folder in place; repeat installation after moving it. This menu action is\nunavailable in App Store and mobile editions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Use a CLI you already have",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Set path…** in the notification, or open **Settings > General > Ada Studio CLI**.\nEnter the full path to `adastudio` (`adastudio.exe` on Windows), then choose **Apply**.\nUse **Browse…** on Windows or macOS to pick the executable. For example, on Windows\nenter `D:\\Tools\\Ada Studio\\adastudio.exe`. Choose **Check CLI** to see the version\nreported by the saved executable.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The path applies to all of your projects on this computer. If you move or remove\nthe executable, update the path in Settings. To use the command that Studio\ndiscovers on its own, clear the field and choose **Apply**. The Settings path is\nused inside Studio. To run the command by name in a terminal, install it in `PATH`.",
         "level": 0,
         "links": []
       },
@@ -7842,6 +8820,131 @@
       },
       {
         "kind": "heading",
+        "text": "Use Ada Asset Store from the terminal",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a Studio desktop build that lists `store` in `adastudio --help`. All commands\nbelow work outside a project. A public download needs no account. For example,\ndownload the TinyASR speech models\nto a new file in the current directory.",
+        "level": 0,
+        "links": [
+          {
+            "title": "TinyASR speech models",
+            "destination": "https://store.adaengine.org/store/assets/cfed3106-ce90-4723-8b35-c767d35c0d9a"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store download cfed3106-ce90-4723-8b35-c767d35c0d9a --output ./voice.zip --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Check `details.path`, `details.bytes` and `details.sha256`. Compare the digest to\nthe publisher's release before using the package. Studio leaves an existing\ndestination untouched and never runs or extracts the ZIP. A download does\nnot install a plugin or enable speech input.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Sign in and find your listings",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio auth login\nadastudio auth status --format json\nadastudio store mine --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Complete the first sign-in in your browser. Later agent commands use the selected\nStudio account. Keep passwords, browser cookies and tokens out of commands and\nmanifests. Windows uses Credential Manager and macOS uses Keychain. Linux\nrequires a desktop browser, xdg-utils, an unlocked Secret Service and\n`secret-tool` from libsecret. Allow the browser to open the Ada Studio callback.\nIf another app handles `adaeditor` links, check your desktop URL associations.\nA headless agent can use an existing unlocked session. Public downloads and\nlocal validation also work without signing in.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Read the listing ID, title, version and public URL from each item in `entries`.\nUse `auth accounts` and `auth switch <account-id>` to change the active account.\nThe CLI pairs the production and test Cloud servers with their respective stores.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Publish a free ZIP",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put `cover.png`, `bridge.zip` and the following `asset.json` in one directory.\nChoose a license that applies to all content you distribute and include any\nrequired notices in the archive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"title\": \"Bridge kit\",\n  \"authorName\": \"Example Studio\",\n  \"description\": \"Wooden bridge pieces for a riverside level.\",\n  \"category\": \"3d\",\n  \"assetType\": \"asset-pack\",\n  \"license\": \"MIT\",\n  \"version\": \"1.0.0\",\n  \"tags\": [\"bridge\", \"wood\"],\n  \"cover\": \"cover.png\",\n  \"gallery\": [],\n  \"archive\": \"bridge.zip\"\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Paths resolve relative to the manifest. Use up to eight tags of 30 bytes each,\none cover, up to eight distinct gallery images and a ZIP of at most 300 MB.\nEach still PNG, JPEG or WebP may be up to 5 MB. Optional `sourceURL` and\n`documentationURL` fields accept HTTP or HTTPS links. Asset types are\n`asset-pack`, `addon` and `project-template`. Select a supported license from\n`MIT`, `Apache-2.0`, `CC0-1.0` and `CC-BY-4.0`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --dry-run --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A dry run checks local fields, paths, sizes and file signatures offline. The\nserver verifies image decoding, ZIP contents and account permissions during\nupload. Only run the next command with the creator's permission and confirmed\ndistribution rights. It publishes immediately.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store publish --manifest asset.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save `details.id` and `details.url` from the receipt.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Update the same listing",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "To edit the description alone, put `{\"description\":\"Now includes build instructions.\"}`\nin `changes.json`. To replace the ZIP, use a different version and a new archive\npath, for example `{\"version\":\"1.0.1\",\"archive\":\"bridge-1.0.1.zip\"}`.\nReplace `<uuid>` with your listing ID.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "adastudio store update <uuid> --manifest changes.json --dry-run --format json\nadastudio store update <uuid> --manifest changes.json --confirm-rights --format json",
+        "language": "sh",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An update retains omitted fields, images and ZIP. An empty gallery explicitly\nremoves gallery images. The online step checks ownership and compares the\nversion with the current listing. Avoid simultaneous edits to the same asset.\nOn a nonzero exit, read `diagnostics`. After a lost connection or an uncertain\nwrite, run `store mine` and inspect the listing before retrying to avoid\npublishing a duplicate.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Android",
         "level": 2,
         "links": []
@@ -7867,7 +8970,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "Select **Terrain** in the viewport toolbar. In a desktop scene, Terrain shares the lower dock with Animation. Choose an existing terrain and **Edit Terrain** or create one. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow Author a 3D scene in Studio to combine a painted patch with camera keys.",
+        "text": "On desktop, open a scene and choose **Tools > Terrain**. Select a terrain and choose **Edit Terrain** in the viewport or Inspector to arm the brush. The dock also offers terrain creation. Available modes depend on the surface. The **Meshes** palette accepts any supported model you import. Follow Author a 3D scene in Studio to combine a painted patch with camera keys.",
         "level": 0,
         "links": [
           {
@@ -8255,6 +9358,391 @@
     ]
   },
   {
+    "id": "StudioSystemPlugins",
+    "title": "Desktop system plugins in AdaScript",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioSystemPlugins.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Create a project tool that calls a language model, writes a note or talks to another program. The plugin supplies its own AdaScript code. Studio checks the package, asks the user to approve specific resources and delivers the result to the same script instance.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose a package",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Goal | API and package | Where to run it |\n| --- | --- | --- |\n| Make a panel that edits a scene | Document tool API 1 or animation API 2 | Project tools on the declared desktops |\n| Use files, HTTP, JSON, sockets or a program already on the machine | Tool API 5, source ZIP with `plugin.json` version 3 | Windows, Linux and macOS, subject to OS access |\n| Include an executable or link to a C or C++ library | Tool API 5, signed extension protocol 5 | Windows x64 and Linux x64 |\n| Provide offline dictation | Signed protocol 5 speech provider from a reviewed publisher | Windows x64 and Linux x64 |",
+        "level": 0,
+        "links": [
+          {
+            "title": "panel that edits a scene",
+            "destination": "StudioTools"
+          },
+          {
+            "title": "offline dictation",
+            "destination": "AgentInterface"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "A **panel** registers a Designer form with buttons and status. A **service** exposes a Run action in Studio Tools without a panel. A **speech** provider responds to the user's recording controls. Exported games, generators, mobile hosts and read-only Ada AI actions have no access to the desktop system API. A Swift engine `Plugin` belongs in the consuming app's build when the feature must run in that app.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Write your first file",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create a folder named `Note` outside the game source tree. Put these two files inside it. The manifest declares a folder slot. It contains no local path.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "plugin.json",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"version\": 3, \"id\": \"sample.note\", \"actions\": [],\n  \"system\": {\n    \"entry\": \"Sources/Note.ada\", \"kind\": \"service\",\n    \"roots\": [{\"id\": \"notes\", \"kind\": \"folder\", \"access\": [\"write\"]}]\n  }\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Sources/Note.ada",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@tool(id: \"sample.note\", name: \"Note\", version: \"1.0.0\", api: 5,\n      platforms: [\"windows\", \"linux\", \"macos\"], permissions: [\"workspace.write\"])\nclass Note {\n    var pending;\n    func activate(editor) {}\n    func run(editor) {\n        if (pending == null) { pending = editor.files.writeText(\"notes\", \"note.txt\", \"Hello\"); }\n    }\n    func onSystemEvent(editor, reply) {\n        if (reply[\"ticket\"] == pending) { pending = null; }\n    }\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The same ID appears in both files. Declare exactly one `@tool`, an explicit desktop platform list and permissions matching the slots. `activate(editor)` registers the tool. A click on **Run Plugin** calls `run(editor)`. The write starts once that callback succeeds.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Copy the complete directory into your project's `Tools/sample.note/` or make a ZIP containing `plugin.json` and `Sources/Note.ada` at the paths shown. Omit wrapper folders and ZIP directory entries. The examples and packer provide ready-to-package sources. From that directory run `python package_sources.py dist --only Note`.\n2\\. For a ZIP, open **Project Settings → Studio Tools → Install Plugin ZIP**. Select `Note.zip`. Installation checks the source without running it. Selecting **Not Now** leaves it disabled.\n3\\. Review the request for write access. Select an empty folder, then choose **Allow and Enable**. The project keeps no absolute user selection in the package.\n4\\. Choose **Run Plugin**. The new `note.txt` contains `Hello`. Run again after editing the file in another app. Your edit remains because creating a file fails if the name exists. The minimal service ignores this result. A panel can show the error code.\n5\\. Choose **Revoke Access** and change the message in the source. For local development, reload the project after editing `Tools/sample.note/Sources/Note.ada` in place. For a ZIP update, change the `@tool` version to `1.0.1`, keep the manifest format at `3`, run `python package_sources.py dist-1.0.1 --only Note` in the examples directory and install that new ZIP. A changed archive with the previous tool version is rejected.\n6\\. Review access again. Choose a fresh folder and run the tool to see the new message. The Studio binary stays the same.",
+        "level": 0,
+        "links": [
+          {
+            "title": "examples and packer",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a panel, set `kind` to `panel`. Place `Panel.ui` beside the entry script and register it in `activate(editor)` with `editor.addPanel(id: \"main\", title: \"Notes\", location: \"right\", ui: \"Panel.ui\")`. Bind scalar `@export` fields and named synchronous actions as in Studio tools. Keep bytes, tickets and handles in private fields.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Studio tools",
+            "destination": "StudioTools"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Talk to a language model",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start with Model Notes. It requests a folder with read and write access and one local endpoint. The script sets the request body and interprets each response.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Model Notes",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/ModelNotes"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"id\": \"local-model\",\n  \"method\": \"POST\",\n  \"operation\": \"streamJSON\",\n  \"url\": \"http://127.0.0.1:11434/api/generate\"\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put this object in `system.endpoints`. Add `network` to the tool permissions. To start the job in a panel action use two exported strings, `model` and `prompt`, and a private field named `pending`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func generate(editor) {\n    if (pending != null) { editor.system.cancel(pending); }\n    var body = [\"model\": model, \"prompt\": prompt, \"stream\": true];\n    pending = editor.network.streamJSON(\"local-model\", body, null);\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run a local server with the model you enter. To practice without inference, stop any other server using that port and run `python SystemFixtures/model_server.py` from the examples directory. The fixture returns `Привет!` across multiple reads. Enter `stall` as the model to try **Cancel**. Enter a different model and generate again. Save to a fresh filename, open it and list the files in the chosen folder's `Model Notes` directory. Stop the fixture with Ctrl+C.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Chat Notes instead uses `postJSON` and a single response from `http://127.0.0.1:1234/v1/chat/completions`. Set the model field to an ID loaded in your local server. To adapt a provider, edit the endpoint and its request and response handling in the package. Keep model assets outside a source ZIP.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Chat Notes",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/ModelNotesChat"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Handle responses and cancellation",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "External operations return opaque tickets. Each successful action or callback commits its queued requests. If a callback fails, Studio abandons the new requests. Job events arrive in `onSystemEvent(editor, reply)`. Match `reply[\"ticket\"]` to your saved ticket before changing the panel.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Reply field | Use |\n| --- | --- |\n| `operation` | Identify the call such as `files.list` or `network.streamJSON`. |\n| `status` | React to `ready`, `data`, `progress` or `paused` when supported. Clear the ticket on `completed`, `failed` or `cancelled`. |\n| `payload` | Read the returned data, record or handle for that operation. |\n| `httpStatus` and `headers` | Read the numeric HTTP status and allowed response headers, including on an HTTP error. Before a response, the status is null. The host can return lowercase `content-type` (media type), `content-length` and numeric `retry-after`. Cookies and authorization headers stay private. |\n| `message` | Show a localized description of a failure. Use the stable code in program logic. |\n| `code` | Handle failures such as `denied`, `exists`, `inUse`, `transport`, `malformed`, `timeout` or `expired`. |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A network read can end in the middle of a character or contain several records. Accumulate `editor.bytes.concat` results. Find each newline with `editor.bytes.find(buffer, 10, 0)` and extract a complete line with `editor.bytes.slice`. Decode it with `editor.bytes.text`. Inspect the `ok` flag from `editor.json.parse(text)` before using `value`. A valid JSON null is a successful parse. `editor.json.encode(value)` uses the same result shape and rejects opaque handles.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Cancel outstanding work with `editor.system.cancel(ticket)`. Ignore replies for replaced requests. A cancelled prompt should remain editable. Do not mark an answer ready to save until its protocol finishes. A session can have 32 active tickets and stage 16 operations per callback. Stream or page large inputs.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Select the smallest useful grant",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose distinct IDs for roots, programs, endpoints, credentials, peers and modules. Use `editor.system.api()`, `os()`, `architecture()` and `supports(\"files.read\")` on the system object for availability. An available method still requires the declared rights. Grants are local to the project, machine and reviewed revision. Replacing a program, updating a plugin or losing access to a folder can require review again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Files and folders",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Declare `system.roots`. Use `package` for read-only package files, `storage` for private per-project plugin data, `workspace` with a relative `path` for a project subdirectory, or `folder` and `file` for user selections. Pass a root ID and a relative path using `/`. Use an empty path for a selected file or when listing the root itself. Avoid links and parent traversal.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Root access | Matching permission | Methods under `editor.files` |\n| --- | --- | --- |\n| `read` | `workspace.read` | `list`, `stat`, `readText`, `read`, `range` and `stream` |\n| `write` | `workspace.write` | `mkdir`, `writeText` and `write`. Copying also needs read access. |\n| `delete` | `workspace.delete` | `remove`. Moving and replacing require both write and delete. |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a directory call `editor.files.list(\"notes\", \"\", \"\", 30)`. Use the returned `names` and pass `cursor` to the next call until it is empty. A page contains up to 256 names. Use `range` or `stream` for files larger than 2 MiB. Offsets and counts represent bytes. Build binary values with `editor.bytes.of([0, 128, 255])` or `utf8`. For fixed widths use `pack` and `read` with 1, 2, 4 or 8 bytes and `\"le\"` or `\"be\"` order.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create, copy and download to a new name. Work is staged before publication. If a write reports `inUse`, save your changes and close the document in every Studio window. This also applies to files inside a folder being moved or removed. File writes and program effects have no scene Undo.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "HTTP and credentials",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Give each operation its own endpoint ID, method and exact URL. Use `getText`, `getJSON`, `getBytes` or `download` for GET and `postJSON` or `streamJSON` for POST. A streaming response delivers bytes. An ordinary JSON request returns the parsed value. Redirects fail. Cleartext HTTP is limited to `127.0.0.1` or `[::1]` with an explicit port.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a protected HTTPS endpoint, see Service Status. Replace the sample's reserved host before packaging. Declare a `credential` ID and pass the same ID as the final argument. Select a local ASCII file containing only the token. Studio supplies the bearer header for that endpoint. The script receives no credential file path or token from the binding. Pass `null` for public or loopback endpoints.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Service Status",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/ServiceStatus"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "For a binary transfer call `editor.network.download(\"asset\", \"notes\", \"scene.bin\", null)` with a writable destination. Track `received` and optional `total` on progress events. Pass the original ticket to `pause` and `resume`. Resuming a partial file requires a consistent range and strong ETag. Cancel and restart if the remote file changes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Programs and sockets",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "System Probe includes a complete manifest. For a selected CLI use `process` and declare a `system.programs` entry such as the following.",
+        "level": 0,
+        "links": [
+          {
+            "title": "System Probe",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/SystemProbe"
+          }
+        ]
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"id\": \"probe\",\n  \"arguments\": [[\"--describe\"], [\"--echo\"]],\n  \"timeoutSeconds\": 10,\n  \"maximumInputBytes\": 16384\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The user picks the exact executable. Studio verifies its identity and accepts only a listed argument vector. There is no shell expansion or PATH search. **A program or library can use your OS account's rights, including access beyond the script's grants.** Review the actual executable before enabling it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• `editor.process.run(\"probe\", [\"--describe\"], null)` completes with `stdout` and `stderr` bytes and an `exitCode`. A nonzero exit is a program result.\n• `editor.process.spawn(\"probe\", [\"--echo\"])` starts a supervised child. Wait for `ready`, then call `write(child, bytes)` and `closeInput(child)` on `editor.process`. Read `channel` and `data` from each data payload. Use `running` or `stop` with that child's ticket.\n• To use `sockets`, declare each `system.peers` entry with `id`, `transport`, `direction`, `host` and `port`. A WebSocket also needs a `path`. Connect using `tcp`, `tls`, `udp`, loopback `ws` or `wss`. Only loopback TCP listening and loopback UDP binding are available for inbound traffic.\n• Use `editor.sockets.connect(\"tcp\")`, `listen` or `bind` and wait for `ready`. `send` accepts bytes. `sendText` sends a WebSocket text message. Handle TCP fragmentation, preserve datagram boundaries and `close` the socket on completion.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Ship a C++ dependency",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Build Native Buffer on Windows or Linux x64. From its folder run `python build.py --key <private-seed-path> --output NativeBuffer.zip` with a C++17 compiler and Python's `cryptography` package. Keep the signing seed outside the project. Users only need the signed ZIP and a compatible Studio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Native Buffer",
+            "destination": "https://github.com/AdaEngine/Ada/tree/main/Editor/Documentation/Examples/StudioTools/NativeBuffer"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "The archive contains a flat `manifest.json`, a detached Ed25519 `manifest.sig` and the inventoried payload files. The manifest covers every file digest, target, entry, dependency, module and callable signature. An ordinary worker or library uses `studio.system`. A program packaged in a signed archive names its verified `file` in the program declaration. A library supplies a version 1 C function table through `ada_studio_v1`. Adapt C++ objects and exceptions inside the library using AdaStudioNative.h.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaStudioNative.h",
+            "destination": "https://github.com/AdaEngine/Ada/blob/main/Editor/Sources/CStudioSystem/include/AdaStudioNative.h"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Choose **File → Install Extension from File…**. Verify the publisher fingerprint and platform. Choose **Trust Publisher and Install** only for code you trust. Enable the package in **Studio Tools**. Click **Verify native buffer**. Every row below starts after the previous ticket completes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Step | AdaScript call |\n| --- | --- |\n| Load the verified module into its helper | `editor.native.open(\"clip\")` |\n| Save the returned handle as `owner` | `editor.native.call(\"clip\", \"allocate\", [8])` |\n| Write four bytes at offset four | `editor.native.write(owner, 4, editor.bytes.of([0, 128, 254, 255]))` |\n| Save a read-only window as `window` | `editor.native.subview(owner, 4, 4, false)` |\n| Read relative to the window | `editor.native.read(window, 0, 4)` |\n| Check the original pointer in C++ | `editor.native.call(\"clip\", \"verifyBuffer\", [owner])` |\n| Invoke the declared destructor and expire all views | `editor.native.release(owner)` |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The script sees a typed handle. The helper keeps the address. An unsized pointer can only be passed to a compatible function or released. A sized view cannot grow, acquire write access or free its owner. On normal closure Studio releases outstanding owners. A helper crash or timeout expires its handles. Discard them and reopen the module. Destructors cannot be guaranteed after a crash.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Provide a service and update it",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The independent TinyASR source illustrates a service registered for offline dictation. Its `TinyASR.ada` declares languages, starts the bundled worker, frames samples, handles partial replies and completes or cancels the take. Studio owns microphone controls, per-take capture and draft insertion. A reviewed speech publisher and explicit project choice are required. The script receives the active stream and its own worker, with no external file or network grants. A self-signed package cannot receive audio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "TinyASR source",
+            "destination": "https://github.com/AdaEngine/TinyASR-Plugin"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "Give a new release a matching script and manifest version, use the same publisher and review the new access. Existing protocol 4 speech and animation extensions retain their compatibility paths. Installing an API 5 plugin does not migrate an older package automatically.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Troubleshoot a plugin",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• If the package is rejected, check the ZIP root, case-sensitive entry path, ID, platform, permissions and synchronous callbacks. A source ZIP can contain at most 12 regular files and 512 KiB. A signed binary requires the extension installer.\n• When a grant is suspended, reopen Studio Tools. Check the revision and reselect any moved or replaced files or programs. Revoke if you no longer trust them.\n• For `transport` check the listening address, port and server. For `malformed` inspect the data format. For a model error check the model ID. Never log the prompt or credential to diagnose an authorization problem.\n• If the adapter fails to load, compare target, dependency digests, ABI version and the complete function table. For `bounds` check the view length. For `expired` obtain a new owner instead of retrying an old handle.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `adastudio skill list` and `adastudio skill show ada-studio-system-plugins` to find the packaged authoring instructions. See Agent Interface for the other plugin skills.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent Interface",
+            "destination": "AgentInterface"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "StudioTools",
     "title": "Studio tools with .ui panels",
     "section": "Editor",
@@ -8265,6 +9753,17 @@
         "text": "Install or create a project plugin with an interactive panel and commands for Ada AI.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For a local model client, files and folders, program execution, sockets or a\nsigned C++ library, start with Desktop system plugins.\nA source package uses manifest version 3 and Studio API 5. A signed package with\nbundled executables or libraries uses extension protocol 5.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Desktop system plugins",
+            "destination": "StudioSystemPlugins"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -8288,6 +9787,36 @@
             "destination": "EditorGuide"
           }
         ]
+      },
+      {
+        "kind": "heading",
+        "text": "Support more than one Studio release",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Call this helper from a tool action to choose a label for its current host.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "@available(AdaStudio, 2.1, *)\nfunc selectionLabel() { return \"selection\"; }\n\nfunc panelLabel() {\n    if #available(AdaStudio, 2.1, *) {\n        return selectionLabel();\n    }\n    return \"legacy\";\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio 2.1 and later return `selection`. An older or unversioned build returns\n`legacy`. If only the newer Studio understands an import, enclose the import\nand its uses in `#if available(AdaStudio, 2.1, *)` through `#endif`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Tools and their helpers use the platform and release of the Studio running\nthem. The same applies to Studio project commands and asset generators.\nThese checks preserve the tool API level, manifest requirements and access\ngrants. A game system running in Play takes the fallback. Check `AdaEngine`\nseparately for an engine API.",
+        "level": 0,
+        "links": []
       },
       {
         "kind": "heading",
@@ -8606,9 +10135,14 @@
       },
       {
         "kind": "text",
-        "text": "The tool runtime uses the restricted AdaScript profile and bounds loops/functions,\ncallback time, VM allocation blocks, stack and recursion. It exposes no direct\neditor models, native resource handles, process, network or workspace file APIs.\nThis is an in-process scripting profile, not OS process isolation. The supported\npermissions in this first slice are document read/write; other requests fail.",
+        "text": "The tool runtime uses the restricted AdaScript profile and bounds loops/functions,\ncallback time, VM allocation blocks, stack and recursion. API 1 panels use document read and write permissions. They have no direct\naccess to editor models, native handles, processes, network or workspace files.\nIn API 5, a changed package suspends access and\nretires its jobs until reviewed. A scoped file operation has no scene Undo.\nOnly the supervised executables and native adapters run in separate processes.",
         "level": 0,
-        "links": []
+        "links": [
+          {
+            "title": "API 5",
+            "destination": "StudioSystemPlugins"
+          }
+        ]
       },
       {
         "kind": "text",
@@ -8701,6 +10235,35 @@
         "text": "The desktop agent can edit animation drafts, run project tests, and replay Play\nscenarios. Mobile offers isolated simulation and scene validation. Web can\napply a project transaction or import a bundled example. Native hosts can\nsearch and fetch public web references, and approved Build actions can download\nassets. The external agent and Web BYOK catalogs use their own contracts.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check a game in two rounds",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a new desktop Build project, try “Make a night forest game where I collect\nfive fireflies to light a beacon. Give me a restart key.” Ask Ada AI to try\nthe controls and describe what it could verify. Review any Play permission\nrequest. The assistant can send timed inputs and inspect the running game\nwhen Studio offers scenarios. A build alone leaves the objective unchecked.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Open Play and follow the controls in the reply. If it uses WASD, hold W,\n   release it, then turn back with S. Check that the player responds each time.\n2\\. Walk past a light and come back. Collect it once and cross the same spot\n   again. You should still have one. Leave one behind and check that the\n   beacon stays dark at four. Collect the last light to see the beam.\n3\\. Restart with the key the assistant gave you. Check the starting position,\n   the empty counter and all five lights. Pick one up again.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the beam appears early, tell Ada AI the exact action and count you saw.\nAsk it to repeat that check after the fix. For browser controls see\nAda Studio Web.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Ada Studio Web",
+            "destination": "StudioWeb"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -9127,7 +10690,7 @@
       },
       {
         "kind": "text",
-        "text": "Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. The green mountain opens terrain editing. The purple grid opens the mesh brush for placing models on the ground. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.",
+        "text": "Hover over an icon in the Scene View toolbar or focus it with the keyboard to read its action. **Tools > Terrain** opens the terrain dock. The green mountain and purple mesh brush open that dock for the corresponding edit. Use the bone icon beside the shading menu to show or hide the skeleton overlay. A highlighted background marks an active tool.",
         "level": 0,
         "links": []
       },
@@ -9281,7 +10844,7 @@
     "blocks": [
       {
         "kind": "text",
-        "text": "In desktop Ada Studio, open a scene and select **Shader Editor** in the bottom panel. Drag the divider to adjust the height. Open a file in Assets or use **Edit shader** on an assigned material. The scene stays visible above the code. The inspector edits one selected component.",
+        "text": "In desktop Ada Studio, choose **Tools > Shader Editor** beside **Build**. Drag the top edge of the dock to adjust its height. Open a file in Assets or use **Edit shader** on an assigned material to go directly to the shader. The scene stays visible above the code. Open a `.shadergraph` asset for the node-based workspace. The inspector edits one selected component.",
         "level": 0,
         "links": []
       },
@@ -9504,6 +11067,83 @@
         "text": "Use the Windows dependency overrides documented in `AGENTS.md` for native Windows\nbuilds and tests. This test uses real project/scene files, the production editor\nrecording command, the game renderer, and the offline audio mixer.",
         "level": 0,
         "links": []
+      }
+    ]
+  },
+  {
+    "id": "StudioAudioMixer",
+    "title": "Mix game audio in Ada Studio",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioAudioMixer.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Open **Tools > Audio Mixer** on desktop and choose **Create project mixer**.\nStudio creates Master and three starting buses called Music, SFX and UI. In a scene,\nselect an entity with an **Audio Source** and set its **Output bus** in the Inspector.\nMusic can use **Play on start** and **Loop**. Assign a short footstep to SFX and a menu\nsound to UI, then trigger each from the scene as shown in Audio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "Balance and audition",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Start Play. Lower Music by 6 dB while triggering the footstep. Master still includes\nboth signals, and the SFX fader and meter reflect their own channel. Use **M** to mute\na bus and **S** to audition a bus and its descendants. Click **S** again to return to\nthe full mix. Solo is temporary. Groups, gain and filters are stored with the project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select the footstep entity and leave **Pitch** at `1`. Set **Pitch variation (%)** to\n`5`. Each new play chooses a pitch and playback speed between about `0.95×` and `1.05×`.\nFor existing scenes, unassigned sources play through Master at their original pitch.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Save an underwater mix",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Capture a snapshot called **Normal** with the SFX filter off. On SFX, enable\n**Low-pass filter**, set it to `1200 Hz` and capture another snapshot called\n**Underwater**. During Play, choose either snapshot and set the transition duration.\nApply the snapshot while replaying the footstep and UI cue. Only SFX has the cutoff\nchange. The game can use the same snapshot with Audio.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Audio",
+            "destination": "https://docs.adaengine.org/adaengine/engineaudio/"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "text": "If you remove a bus, select a **Replacement bus** first. Sources using the removed\nroute retain their settings and resolve to the replacement at playback. Studio saves\nthe mixer in `Assets/Audio/ProjectMixer.adamix`. Save the scene to keep changes made\nto its Audio Source components.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Let the agent configure the mix",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Connect an ACP agent with **Editor MCP** enabled for the project. In Agent Chat,\nask the connected agent to route named entities to a bus, change pitch or gain, or\napply a snapshot during Play. The agent reports the project settings and live levels\nwhen audio is available. You can also ask it to configure the shader and terrain in\nthe same project. See Agent catalog.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Agent catalog",
+            "destination": "AgentCatalog"
+          }
+        ]
       }
     ]
   },
@@ -13194,6 +14834,24 @@
       },
       {
         "kind": "heading",
+        "text": "Synchronized presentation on macOS",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The default synchronized mode can render into a spare color buffer while SAGA\nMetal presents the previous frame. Ada submits frames in order and keeps at most\ntwo color buffers per window. If both are occupied, the window waits for a\nbuffer to become reusable. An extra BGRA8 buffer costs four bytes per physical\npixel and lets the renderer prepare one frame ahead of presentation. SAGA also\nbounds the native Metal drawable pool to two for each attached macOS layer.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A partial camera viewport, a camera that loads existing color, or a window\nwithout a full-frame camera can reuse the previous color buffer after it\nretires. This preserves existing pixels. The synchronized-latest mode follows\nits own presentation policy. The backend still paces delivery to the display.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
         "text": "Android and Web",
         "level": 2,
         "links": []
@@ -13996,6 +15654,17 @@
         "links": []
       },
       {
+        "kind": "text",
+        "text": "To try a portable AdaScript scene from desktop Studio on a headset, see\nPlaytest on another device with Ada Mirror.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Playtest on another device with Ada Mirror",
+            "destination": "https://docs.adaengine.org/adaengine/playerpreview/"
+          }
+        ]
+      },
+      {
         "kind": "heading",
         "text": "Put a live AdaUI button beside an entity",
         "level": 2,
@@ -14186,6 +15855,71 @@
         "text": "`@strict` before the first declaration enables strict type checking for that\nsource file. It does not change runtime representation or require the rest of\nthe project to use static types. An explicit `Any` annotation keeps a value\ndynamic inside a strict file. Project-wide strict checking is configured by\n`build.adaScriptTypeChecking` in `.ada/project.json`.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "API availability and deprecation",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Put `@available` or `@deprecated` on a free function, an instance method or\na static method. This helper belongs to a Studio tool.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "class Inspector {\n    @available(AdaStudio, 2.1, *)\n    static func inspectSelection() { return \"selection\"; }\n\n    @deprecated(message: \"Use the selection API.\", renamed: \"inspectSelection\")\n    static func inspect() { return \"legacy\"; }\n}\n\nfunc label() {\n    if #available(AdaStudio, 2.1, *) {\n        return Inspector.inspectSelection();\n    }\n    return Inspector.inspect();\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On Studio 2.1 the result is `selection`. An older host returns `legacy`.\nThe fallback still compiles and its call produces one warning at `inspect`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "'inspect' is deprecated. Use the selection API. Renamed to 'inspectSelection'.",
+        "language": "text",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With an older target, this unguarded call fails in both dynamic and strict modes.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func brokenLabel() { return Inspector.inspectSelection(); }",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Guard the call as above, give the caller an equal or higher requirement, or\nchoose a target that guarantees the version. Multiple `@available` attributes\nrequire different subjects and every requirement must hold. The runtime also\nchecks entry through a callback or a dynamically typed receiver. The annotation\nkeeps the implementation in the module. Use a directive to remove it.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `@deprecated` alone for a simple warning. The optional `message:` and\n`renamed:` arguments each accept a nonempty string. A rename is a suggestion\nand leaves callers unchanged. Both attributes can appear on one declaration.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Conditional compilation and API versions for the distinction between an Apple\ndeployment minimum, the running OS, the SDK and the active Studio release.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          }
+        ]
       },
       {
         "kind": "heading",
@@ -14743,6 +16477,254 @@
     ]
   },
   {
+    "id": "AdaScriptConditionalCompilation",
+    "title": "Conditional compilation and API versions",
+    "section": "AdaScript",
+    "source": "Sources/AdaScripting/AdaScripting.docc/AdaScriptConditionalCompilation.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Keep a debugging aid in your project and leave it out of a shipped game. Choose an adapter for an installed library, or take advantage of a new feature on the device running the game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Choose when to make the decision",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "| Question | Write | When it takes effect |\n| --- | --- | --- |\n| Should the build include this diagnostic? | `#if DEBUG` | Before the compiler reads imports or registers types |\n| Am I building for iPhone or iPad? | `#if os(iOS)` | When selecting the destination |\n| Does the selected SDK supply this API? | `#if available(AdaEngine, 2.1, *)` | Before checking the module |\n| Is the game running on macOS? | `if #os(macOS)` | During execution |\n| Can this tool use a new Studio API? | `if #available(AdaStudio, 2.1, *)` | In the Studio process running the tool |",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Only a conditional compilation group removes code from the build. Both arms of an ordinary `if` must compile. Use the build-time form around an import or a declaration that the older SDK cannot understand.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Strip a debug helper",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add this code to a `.ada` file. Call `spawnLabel()` once from a game system or a test.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "#if DEBUG\nfunc traceSpawn() {\n    print(\"spawn-debug-only\");\n}\n#endif\n\nfunc spawnLabel() {\n    #if DEBUG\n    traceSpawn();\n    #endif\n    #if os(macOS)\n    return \"Mac\";\n    #elseif os(iOS)\n    return \"iPhone or iPad\";\n    #else\n    return \"Other\";\n    #endif\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "1\\. Build in Debug. Each call prints `spawn-debug-only` once and returns the destination's label.\n2\\. Export in Release to a fresh folder. The label stays the same for the same destination. The call produces no trace.\n3\\. Unpack the export. Search the game's executable, generated sources and script assets for both `traceSpawn` and `spawn-debug-only`. With ripgrep, run `rg -a 'traceSpawn|spawn-debug-only' path/to/unpacked-game`. Expect zero matches in this example.\n4\\. Switch back to Debug. The trace returns without changing the source.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Studio selects the configuration from the build command first, then the active build target, then the operation's default. Exactly one of `DEBUG` and `RELEASE` is true. A Debug copy of Studio can build a Release game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The global `print` function runs in the interpreter. If this debug helper is the only code that needs the interpreter, Studio can use native compilation again in Release. A method you name `print` does not change this choice.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Cross-compile with SwiftPM",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The AdaScript build plugin reads the game's build configuration. The Web and Android export tools supply their destination, and Xcode supplies the platform name or SDK. For a custom SwiftPM cross-build, set `ADAENGINE_ADASCRIPT_PLATFORM` to the AdaScript OS name in the build environment. For example, set it to `Web` when invoking SwiftPM with a WASI SDK on Linux. For Apple builds, also provide the deployment setting for that OS, such as `IPHONEOS_DEPLOYMENT_TARGET=18.0`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Some SwiftPM versions describe the machine running the plugin when building for another OS. Generated code that depends on the destination checks the Swift target and stops the build on a mismatch. Correct the platform setting and rebuild. Checking only the AdaEngine version needs no OS override.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Add a project flag",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add `adaScriptDefines` to the `build` object in `.ada/project.json`. If the project has named build targets, put the list in the chosen target's `build` object.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "{\n  \"build\": {\n    \"system\": \"adascript\",\n    \"configuration\": \"release\",\n    \"adaScriptDefines\": [\"DEMO\"]\n  }\n}",
+        "language": "json",
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func levelLimit() {\n    #if DEMO && (os(Web) || os(Android))\n    return 3;\n    #else\n    return 20;\n    #endif\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A Release build with `DEMO` returns 3 on Web and Android. Remove the flag to get 20 everywhere. A missing list is empty. Duplicate flags have no effect. Use case-sensitive ASCII letters, digits and underscores. Start with a letter or underscore. The names `DEBUG`, `RELEASE`, `os` and `available` are reserved.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Place each directive on its own line. Indentation and a trailing `//` comment are allowed. The first matching arm wins. You can nest groups and use `!`, `&&` and `||` in that order of precedence. Keep strings, comments and groups balanced even in an unused arm. The compiler checks the directives there. The limits are 64 nested groups, 256 tokens per condition and 32 levels of expression nesting.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Check the device",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A game can support iOS 18 and enable a feature on iOS 27 without requiring a second build.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func inputMode() {\n    if #os(macOS) { return \"desktop\"; }\n    if (#os(iOS) && #available(iOS, 27, *)) {\n        return \"new touch\";\n    }\n    return \"standard\";\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An iPhone running 26.9 returns `standard`. At 27.0 it returns `new touch`. Android returns `standard`. The `*` admits other operating systems for an Apple version check. Pair it with `#os(iOS)` to restrict the feature to iPhone and iPad. A build-time check of `available(iOS, 27, *)` uses the declared deployment minimum, so a minimum of 18 still selects the earlier path.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `macOS`, `iOS`, `tvOS`, `watchOS`, `visionOS`, `Windows`, `Linux`, `Android` or `Web` with `os`. Simulators use the simulated OS. A browser reports `Web`. Only the Apple names support version checks. Recognizing a name does not add a build destination.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a single predicate immediately after `if` or `else if`. Enclose a combined expression in parentheses. The host captures the running platform and versions when it loads the module. Checks require no script permission or repeated version-string parsing per frame.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In a string such as `\"Running on Web: \\(#os(Web))\"`, the expression inside `\\(…)` runs when the string is built. Availability checks and deprecation warnings apply to calls there as well. Studio selects the interpreter for a module with active string interpolation because the native compiler cannot emit it. Community games still disallow interpolation.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Maintain a library across releases",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A restored library sees the consuming game's configuration and flags. The following adapter works without changing the library lock.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "#if available(AdaEngine, 2.1, *)\nfunc adapter() { return \"new\"; }\n#else\nfunc adapter() { return \"legacy\"; }\n#endif",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select an older SDK to get `legacy`. An SDK at 2.1 or later selects `new`. For ordinary runtime branching, `if #available(AdaEngine, 2.1, *)` queries the loaded engine. Versions take one to three decimal components. Missing components are zero. Version 2.10 is newer than 2.9.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The `*` never admits an absent or older product. Unknown versions fail the check. The compiler warns if it expects a version it cannot identify. Studio checks use the editor release only in Studio tools, project commands and Studio-hosted generator scripts, including their imported helpers. Gameplay, a game `@system`, Play, tests and exported games skip Studio-only branches. A tool still needs its declared API level and permissions.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For an API you publish, put `@available(AdaStudio, 2.1, *)` on the new method and `@deprecated(renamed: \"inspectSelection\")` on the old one. See AdaScript Annotation Reference for a guarded call and migration warning. Compilers predating this syntax need an earlier compatible library revision or a compiler update.",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          }
+        ]
+      },
+      {
+        "kind": "heading",
+        "text": "What ships",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The compiler selects source before it checks imports, discovers tests, builds schemas and chooses native or interpreted execution. An inactive static member cannot change that choice. Ordinary runtime branches and the bodies of annotated functions can still ship. Treat secrets separately from source code.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "A portable Mirror session or Community package may reach several platforms. The sender checks shared imports and rejects calls to Studio APIs without a suitable guard. The package keeps choices that depend on the receiver's OS and engine. Each player selects those branches and validates its complete module before starting the game. Public packages discard Debug code before transfer. A project archive intended for editing keeps the original files. When a flag changes the generated component layout, rebuild the game. A failed reload leaves the last working generation in place.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "See also",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• AdaScript Language\n• AdaScript Annotation Reference\n• AdaScript Libraries",
+        "level": 0,
+        "links": [
+          {
+            "title": "AdaScript Language",
+            "destination": "AdaScriptLanguage"
+          },
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          },
+          {
+            "title": "AdaScript Libraries",
+            "destination": "AdaScriptLibraries"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "id": "AdaScriptDecals",
     "title": "Add 3D decals during gameplay",
     "section": "AdaScript",
@@ -14895,7 +16877,7 @@
       },
       {
         "kind": "text",
-        "text": "Open **Settings → Project → AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
+        "text": "On desktop, open **Project > Project Dependencies**. Under **AdaScript Libraries**, enter `owner/repository` or its\n`https://github.com/owner/repository` URL, enter a tag or commit, and select **Install / Update**.\nRebuild or restart Play to activate the installed code.",
         "level": 0,
         "links": []
       },
@@ -14914,6 +16896,24 @@
       {
         "kind": "text",
         "text": "Calling `remainingHealth(100, 25)` returns `75`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Browse installed sources",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Switch the desktop Project Navigator to **Files** and expand **Dependencies**.\nOpen `example.gameplay > Sources > Health.ada` to read the function in the code editor.\nThe branch shows the libraries your project uses, including libraries installed for another library.\nTheir sources open read-only because the project uses a pinned version.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If a library shows **Restore needed**, open **Project Dependencies** from the row's context menu\nand choose **Restore Locked Libraries**. The tree refreshes when Studio installs, updates, restores,\nor removes a library. If you brought in a lock file or sources from another checkout, choose\n**Project > Refresh Files** to update the view.",
         "level": 0,
         "links": []
       },
@@ -14981,6 +16981,33 @@
         "text": "For SwiftPM games, apply `AdaScriptBuildPlugin` to the game target and install libraries in that\npackage's root. The generator embeds the locked sources alongside the target's `.ada` files, so the\nbuilt executable does not need the installation directories. Each target using the plugin consumes\nthe package's library set; avoid registering that set again from another target in the same game.",
         "level": 0,
         "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Support two SDK releases with one lock",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `#if available(AdaEngine, 2.1, *)` around an import and its uses when\nan older SDK lacks that module. Supply the older implementation under `#else`.\nRestoring the same revision on each target will select the matching adapter.\nThe library sees the consuming game's `build.adaScriptDefines`. A library used\nby a Studio tool can check `AdaStudio` independently.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "See Conditional compilation and API versions for an adapter you can run against\nboth releases and AdaScript Annotation Reference for marking a public replacement.",
+        "level": 0,
+        "links": [
+          {
+            "title": "Conditional compilation and API versions",
+            "destination": "AdaScriptConditionalCompilation"
+          },
+          {
+            "title": "AdaScript Annotation Reference",
+            "destination": "AdaScriptAnnotations"
+          }
+        ]
       },
       {
         "kind": "heading",

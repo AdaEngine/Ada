@@ -7,7 +7,9 @@ extension EditorViewModel {
     }
 
     var usesAppleBuild: Bool {
-        supportsAppleDestinations && (selectedRunDestination == .visionOS || selectedRunDestination == .iPadOS)
+        // An immersive workspace builds for its own in-process launcher.
+        nativeAdaScriptLauncher == nil && supportsAppleDestinations
+            && (selectedRunDestination == .visionOS || selectedRunDestination == .iPadOS)
     }
 
     func restoreAppleDestination(_ projectSettings: AdaProject) {

@@ -12,7 +12,8 @@ final class GravityAttachedComponentView: @unchecked Sendable, AdaScriptNonSenda
     private let target: Target
     private let entityID: Entity.ID
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    // Like a GSValue, this bridge is accessed by its owning VM.
+    private unowned let virtualMachine: GravityVirtualMachine
     private let graphLease: AnnotatedGravityQueryLease?
     // The VM may retain this bridge; it must never keep a stopped scene alive.
     // Access runs under AdaScriptRuntimeCoordinator; each use retains a local world snapshot.
@@ -160,7 +161,7 @@ final class GravityAttachedResourceView: @unchecked Sendable, AdaScriptNonSendab
     private let optional: Bool
     private let reportDiagnostic: @Sendable (String) -> Void
     private let resourceType: any Resource.Type
-    private let virtualMachine: GravityVirtualMachine
+    private unowned let virtualMachine: GravityVirtualMachine
     // The VM may retain this bridge; it must never keep a stopped scene alive.
     // Access runs under AdaScriptRuntimeCoordinator; each use retains a local world snapshot.
     private weak var world: World?

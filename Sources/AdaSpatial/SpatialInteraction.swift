@@ -31,6 +31,8 @@ public struct SpatialGrabbable: Sendable {
 public struct SpatialSelection: Resource {
     public var entityID: Entity.ID?
     public var isGrabbed: Bool
+    /// Ordered by attachment. The first active grip owns release feedback.
+    public internal(set) var interactors: [SpatialInteractor] = []
 
     public init(entityID: Entity.ID? = nil, isGrabbed: Bool = false) {
         self.entityID = entityID
@@ -214,6 +216,7 @@ public struct SpatialInteractionSystem {
             }
         }
         selection.isGrabbed = session != nil
+        selection.interactors = session?.interactors ?? []
     }
 
     private static func decompose(_ matrix: Transform3D) -> Transform {

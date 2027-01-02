@@ -42,26 +42,41 @@ final class EditorSceneViewportModel {
     private var entityIndices: [String: Int] = [:]
     private(set) var previewMatrices: [String: Transform3D] = [:]
     private var childrenByParent: [String: [String]] = [:]
+    private var hasTerrainBindings = false
     var sceneModel: EditorSceneModel? {
         get { storedScene }
         set {
             let changed = storedScene?.entities != newValue?.entities
             storedScene = newValue
-            decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
             guard changed else {
                 return
             }
             entityIndices.removeAll(keepingCapacity: true)
             childrenByParent.removeAll(keepingCapacity: true)
             previewMatrices.removeAll(keepingCapacity: true)
-            markerPositions = newValue?.entities.enumerated().map { index, entity in
+            hasTerrainBindings = false
+            let terrainKey = String(reflecting: MeshTerrain3DBinding.self)
+            let entities = newValue?.entities ?? []
+            entityIndices.reserveCapacity(entities.count)
+            for (index, entity) in entities.enumerated() {
                 if entityIndices[entity.id] == nil { entityIndices[entity.id] = index }
                 if let parent = entity.parent { childrenByParent[parent, default: []].append(entity.id) }
-                return Self.marker(for: entity)
-            } ?? []
+                if !hasTerrainBindings && entity.components[terrainKey] != nil { hasTerrainBindings = true }
+            }
+            updateMarkerPositions()
+            syncSelectedDecals()
             meshEditing.sync(sceneModel)
             csgPreview.refresh(sceneModel, viewport: self)
         }
+    }
+
+    private func syncSelectedDecals() {
+        decalEditing.sync(ownerID: selectedEditorID, entity: selectedEditorID.flatMap(indexedEntity))
+    }
+
+    /// A snapshot from another revision must query its own hierarchy.
+    func mayHaveTerrainDescendants(_ id: String, in model: EditorSceneModel) -> Bool {
+        (hasTerrainBindings && childrenByParent[id] != nil) || model.entities != storedScene?.entities
     }
 
     func indexedEntity(_ id: String) -> EditorSceneEntity? {
@@ -117,7 +132,7 @@ final class EditorSceneViewportModel {
     private var scriptableObjectCatalog: [EditorScriptableObjectDescriptor] = []
     var selectedEditorID: String? {
         didSet {
-            decalEditing.sync(ownerID: selectedEditorID, model: sceneModel)
+            syncSelectedDecals()
             if selectedEditorID != oldValue, terrainEditing.isEnabled {
                 let leavingTarget = terrainEditing.lastTarget.map { selectedEditorID != $0 } ?? (selectedEditorID != nil && !hasTerrainSelection)
                 if terrainEditing.dockTab != "Joining", leavingTarget {
@@ -128,7 +143,16 @@ final class EditorSceneViewportModel {
             }
         }
     }
-    var showsEntityMarkers = false
+    var showsEntityMarkers = false {
+        didSet {
+            if showsEntityMarkers != oldValue { updateMarkerPositions() }
+        }
+    }
+
+    private func updateMarkerPositions() {
+        markerPositions = showsEntityMarkers ? storedScene?.entities.map { Self.marker(for: $0) } ?? [] : []
+    }
+
     let terrainEditing = EditorTerrainEditingState()
     let decalEditing = EditorDecalEditing()
     let meshEditing = EditorMeshEditing()
@@ -183,6 +207,7 @@ final class EditorSceneViewportModel {
     var liveSceneLoadsPhysics: Bool { isImmersive }
     var hasHostedSceneApplication: Bool { sceneApplication != nil }
     private var presentationPauseTask: Task<Void, Never>?
+    private var pendingDisconnect: Task<Void, Never>?
     private var isPresentationActive = true
     private var sceneLoadGeneration = 0
     private var previewActiveUntil: ContinuousClock.Instant?
@@ -208,7 +233,7 @@ final class EditorSceneViewportModel {
               !isCameraOrbiting, !isPerspectiveTransitionActive, pressedKeys.isEmpty,
               let previewActiveUntil, ContinuousClock.now >= previewActiveUntil,
               world?.getResource(EditorSkeleton3DOverlay.self)?.isEnabled != true else { return false }
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if EditorAgentMCPTools.shared.activeViewModel?.windowPlayer?.rendering == true {
                 return true
             }
@@ -302,7 +327,7 @@ final class EditorSceneViewportModel {
 
         // A live drag updates the runtime/Inspector; publish one document edit on release.
         // Redraws still carry the last published document until then.
-        if transformDrag?.startContent == sceneContent || spatialEdit?.startContent == sceneContent {
+        if !contextChanged, transformDrag?.startContent == sceneContent || spatialEdit?.startContent == sceneContent {
             return nil
         }
         guard contentChanged || contextChanged else {
@@ -324,6 +349,7 @@ final class EditorSceneViewportModel {
         cancelTransformInspectorUpdate()
         self.sceneContent = sceneContent
         transformDrag = nil
+        spatialEdit = nil
         hoveredGizmoHandle = nil
         sceneModel = incomingModel
         guard let model = incomingModel else {
@@ -347,7 +373,42 @@ final class EditorSceneViewportModel {
         return loadResult
     }
 
+    func resumePresentation() {
+        pendingDisconnect?.cancel()
+        pendingDisconnect = nil
+        updatePresentationPause()
+    }
+
+    /// An outstanding frame can still be querying the camera and grid when a pane closes.
+    @discardableResult
+    func disconnectAfterFrame() -> Task<Void, Never>? {
+        pendingDisconnect?.cancel()
+        // A hidden pane can hold exclusive access until its suspension task is cancelled.
+        presentationPauseTask?.cancel()
+        presentationPauseTask = nil
+        guard let application = sceneApplication else {
+            finishPresentation()
+            return nil
+        }
+        pendingDisconnect = Task { @MainActor [self] in
+            try? await application.withWorldAccess {
+                if !Task.isCancelled, self.sceneApplication === application {
+                    self.pendingDisconnect = nil
+                    self.finishPresentation()
+                }
+            }
+        }
+        return pendingDisconnect
+    }
+
+    private func finishPresentation() {
+        try? updateCinematicPreview(nil, assets: nil)
+        disconnect()
+    }
+
     func disconnect() {
+        pendingDisconnect?.cancel()
+        pendingDisconnect = nil
         liveSceneEdits.reset()
         decalEditing.setEnabled(false)
         meshEditing.close()
@@ -470,12 +531,13 @@ final class EditorSceneViewportModel {
         let sessionRoot = world.getResource(EditorSessionSceneAssets.self)?.root
         let sessionApplication = sessionRoot == nil ? nil : sceneApplication
         let previous = world.getResource(EditorSceneAssetCache.self) ?? EditorSceneAssetCache()
-        sceneLoadTask = Task { @MainActor [weak self, weak world] in
+        let loadTarget = world
+        sceneLoadTask = Task { @MainActor [weak self, weak loadTarget] in
             do {
                 await previousLoad?.value
                 try Task.checkCancellation()
                 let progressive = EditorSceneProgressiveLoad()
-                let prepare = { @MainActor [weak self, weak world] in
+                let prepare = { @MainActor [weak self] in
                     try await EditorSessionSceneAssets.$activeRoot.withValue(sessionRoot) {
                         try await EditorSceneAssetCache.prepare(
                             model: model,
@@ -483,8 +545,8 @@ final class EditorSceneViewportModel {
                             resourceRootURL: rootURL,
                             reusing: previous,
                             refreshesResources: refreshesResources,
-                            onReady: { [weak self, weak world] path, cache in
-                                guard let self, let world, self.sceneLoadGeneration == generation else { throw CancellationError() }
+                            onReady: { [weak self] path, cache in
+                                guard let self, let world = loadTarget, self.sceneLoadGeneration == generation else { throw CancellationError() }
                                 if let path {
                                     try await self.attachReadyAssets(progressive, path: path, cache: cache, world: world)
                                 } else {
@@ -510,7 +572,7 @@ final class EditorSceneViewportModel {
                 } else {
                     assets = try await prepare()
                 }
-                guard !Task.isCancelled, let self, let world, self.sceneLoadGeneration == generation else {
+                guard !Task.isCancelled, let self, let world = loadTarget, self.sceneLoadGeneration == generation else {
                     return
                 }
                 self.onSceneLoadingProgress?(EditorSceneLoadingProgress(phase: .objects))
@@ -566,7 +628,7 @@ final class EditorSceneViewportModel {
         self.world = world
         sceneApplication = application
         self.waitsForLoadedSceneFrame = waitsForLoadedSceneFrame
-        updatePresentationPause()
+        resumePresentation()
         self.onPreviewBatch = onPreviewBatch
         onSceneLoadingChanged = onLoadingChanged
         onSceneLoadingProgress = onLoadingProgress
@@ -1239,7 +1301,7 @@ extension EditorSceneViewportModel {
             !blocksEditing, !isAnnotating,
             button == .left,
             let selectedEditorID,
-            let entity = sceneModel?.entities.first(where: { $0.id == selectedEditorID }),
+            let entity = indexedEntity(selectedEditorID),
             let payload = entity.components[EditorBuiltInComponentType.transform],
             let transform = try? EditorComponentPayloadDecoder.decode(Transform.self, payload: payload) as? Transform,
             let gizmo = interactionGizmo(), let handle = gizmo.hitTest(gizmoPosition(position, size: gizmo.size))
@@ -1265,7 +1327,7 @@ extension EditorSceneViewportModel {
         }
         var transform = drag.interaction.updated(at: gizmoPosition(position, size: drag.interaction.gizmo.size))
         if csgPreview.snapsToGrid, drag.interaction.gizmo.tool == .translate,
-            sceneModel?.entities.contains(where: { $0.id == drag.editorID && $0.components[EditorCSGScene.boxType] != nil }) == true {
+            indexedEntity(drag.editorID)?.components[EditorCSGScene.boxType] != nil {
             let start = drag.interaction.transform.position
             let position = transform.position
             transform.position = Vector3(
@@ -1330,9 +1392,8 @@ extension EditorSceneViewportModel {
         guard let entity = storedScene?.entities[index] else {
             return
         }
-        markerPositions[index] = Self.marker(for: entity)
+        if showsEntityMarkers { markerPositions[index] = Self.marker(for: entity) }
         invalidatePreviewMatrices(under: editorID)
-        if editorID == selectedEditorID { decalEditing.sync(ownerID: selectedEditorID, model: sceneModel) }
         if entity.components[EditorCSGScene.boxType] != nil, let parent = entity.parent {
             csgPreview.refresh(sceneModel, viewport: self, changingGroup: parent)
         }
@@ -1379,7 +1440,7 @@ extension EditorSceneViewportModel {
             return
         }
         if let session = terrainEditing.meshDragSession, session.sourceEditorID == drag.editorID {
-            let unchanged = sceneModel?.entities.first(where: { $0.id == drag.editorID })?.components[EditorBuiltInComponentType.transform] == drag.startPayload
+            let unchanged = indexedEntity(drag.editorID)?.components[EditorBuiltInComponentType.transform] == drag.startPayload
             if cancelled || unchanged {
                 suppressSelectionOnPointerEnd = true
                 cancelTransformInspectorUpdate()
@@ -1396,9 +1457,9 @@ extension EditorSceneViewportModel {
                 onSelectionChanged?(selectedEntityViewModel(editorID: drag.editorID, model: model))
             }
         } else if let model = sceneModel,
-                  let entity = model.entities.first(where: { $0.id == drag.editorID }),
+                  let entity = indexedEntity(drag.editorID),
                   entity.components[EditorBuiltInComponentType.transform] != drag.startPayload,
-                  let content = try? model.encodedYAML() {
+                  let content = try? model.encodedYAML(updatingTransformOf: drag.editorID, in: drag.startContent) {
             // Commit once on release so Save and Undo see the latest transform immediately.
             sceneContent = content
             onDocumentContentChanged?(content)
@@ -1432,7 +1493,7 @@ extension EditorSceneViewportModel {
     func previewInspectorTransform(_ field: EditorComponentField, axis: Int, value: String?, editorID: String) {
         guard transformDrag == nil, spatialEdit == nil,
               let entity = runtimeEntity(for: editorID),
-              let authored = sceneModel?.entities.first(where: { $0.id == editorID })?.components[EditorBuiltInComponentType.transform] else { return }
+              let authored = indexedEntity(editorID)?.components[EditorBuiltInComponentType.transform] else { return }
         var payload = authored
         if let value {
             guard editorID == selectedEditorID else {
@@ -1894,7 +1955,7 @@ extension EditorSceneViewportModel {
             return
         }
 
-        model.selectEntity(editorID)
+        model.selectEntity(editorID, indices: entityIndices)
         if let content = try? model.encodedYAML(updatingEditorStateIn: sceneContent) {
             sceneContent = content
             sceneModel = model
@@ -1907,10 +1968,13 @@ extension EditorSceneViewportModel {
         editorID: String?,
         model: EditorSceneModel
     ) -> EditorInspectorSidebarViewModel.SelectedEntity? {
-        guard
-            let editorID,
-            let entity = model.entities.first(where: { $0.id == editorID })
-        else {
+        guard let editorID else {
+            return nil
+        }
+        let indexed = entityIndices[editorID].flatMap { index in
+            model.entities.indices.contains(index) && model.entities[index].id == editorID ? model.entities[index] : nil
+        }
+        guard let entity = indexed ?? model.entities.first(where: { $0.id == editorID }) else {
             return nil
         }
 
@@ -2079,7 +2143,8 @@ extension EditorSceneViewportModel {
                 if isCSGBox, typeName == EditorBuiltInComponentType.transform, field.key == "scale" { displayed.label = "CSG Size" }
                 return EditorInspectorSidebarViewModel.ComponentField(typeName: typeName, field: displayed, value: field.displayValue(in: payload))
             },
-            canRemove: typeName != EditorBuiltInComponentType.transform
+            canRemove: typeName != EditorBuiltInComponentType.transform,
+            category: descriptor.category
         )
     }
 
@@ -2165,7 +2230,7 @@ extension EditorSceneViewportModel {
     }
 
     func beginSpatialTransform(editorID: String) {
-        guard spatialEdit == nil, let entity = sceneModel?.entities.first(where: { $0.id == editorID }) else {
+        guard spatialEdit == nil, let entity = indexedEntity(editorID) else {
             return
         }
         let payload = entity.components[EditorBuiltInComponentType.transform] ?? [:]
@@ -2180,7 +2245,7 @@ extension EditorSceneViewportModel {
         guard spatialEdit?.editorID == editorID else {
             return
         }
-        var payload = sceneModel?.entities.first(where: { $0.id == editorID })?.components[EditorBuiltInComponentType.transform] ?? [:]
+        var payload = indexedEntity(editorID)?.components[EditorBuiltInComponentType.transform] ?? [:]
         payload["position"] = .array([transform.position.x, transform.position.y, transform.position.z].map { .double(Double($0)) })
         payload["rotation"] = .array([transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w].map { .double(Double($0)) })
         payload["scale"] = .array([transform.scale.x, transform.scale.y, transform.scale.z].map { .double(Double($0)) })
@@ -2198,7 +2263,7 @@ extension EditorSceneViewportModel {
             return
         }
         if let session = terrainEditing.meshDragSession, session.sourceEditorID == edit.editorID {
-            let payload = sceneModel?.entities.first(where: { $0.id == edit.editorID })?.components[EditorBuiltInComponentType.transform]
+            let payload = indexedEntity(edit.editorID)?.components[EditorBuiltInComponentType.transform]
             let pose = try? payload.flatMap { try EditorComponentPayloadDecoder.decode(Transform.self, payload: $0) as? Transform }
             finishMeshTerrainDrag(session, cancelled: cancelled || pose == session.initialPose)
             return
@@ -2208,8 +2273,9 @@ extension EditorSceneViewportModel {
             cancelTransformInspectorUpdate()
             sceneContent = edit.startContent
         } else if let model = sceneModel,
-                  model.entities.first(where: { $0.id == edit.editorID })?.components[EditorBuiltInComponentType.transform] != edit.startPayload,
-                  let content = try? model.encodedYAML() {
+                  let entity = indexedEntity(edit.editorID),
+                  entity.components[EditorBuiltInComponentType.transform] != edit.startPayload,
+                  let content = try? model.encodedYAML(updatingTransformOf: edit.editorID, in: edit.startContent) {
             sceneContent = content
             onDocumentContentChanged?(content)
         }

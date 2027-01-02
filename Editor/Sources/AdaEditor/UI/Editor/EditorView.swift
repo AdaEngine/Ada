@@ -6,6 +6,7 @@
 //
 
 @_spi(AdaEngine) import AdaEngine
+import Foundation
 
 enum AdaEngineStyleContent {
     static let topToolbarLabels = ["Search Everywhere", "main_scene", "Run"]
@@ -13,12 +14,18 @@ enum AdaEngineStyleContent {
         EditorToolStripItem(identifier: "fileTree", title: "File Tree", icon: "\u{E2C7}"),
         EditorToolStripItem(identifier: "sourceControl", title: "Source Control", icon: "\u{F1C4}"),
     ]
-    static let leftBottomSidebarTools = [
-        EditorToolStripItem(identifier: "logs", title: EditorDistribution.current == .standalone ? "Terminal" : "Logs", icon: "\u{EB8E}"),
-        EditorToolStripItem(identifier: "build", title: "Build", icon: "\u{E869}"),
-        EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"),
-        EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"),
-    ]
+    static var leftBottomSidebarTools: [EditorToolStripItem] {
+        var tools = [
+            EditorToolStripItem(identifier: "logs", title: EditorDistribution.current == .standalone ? "Terminal" : "Logs", icon: "\u{EB8E}"),
+            EditorToolStripItem(identifier: "build", title: "Build", icon: "\u{E869}")
+        ]
+        #if os(macOS) || os(Windows) || os(Linux)
+            tools.append(EditorToolStripItem(identifier: "tools", title: "Tools", icon: "\u{E429}"))
+        #endif
+        tools.append(EditorToolStripItem(identifier: "debug", title: "Debug", icon: "\u{E868}"))
+        tools.append(EditorToolStripItem(identifier: "animator", title: "Animator", icon: "\u{E71C}"))
+        return tools
+    }
     /// Tweaks is a desktop tool.
     private static var tweakTools: [EditorToolStripItem] {
         #if os(macOS) || os(Windows) || os(Linux)
@@ -101,12 +108,7 @@ enum AdaEngineStyleContent {
     static let aiChips = ["Refactor current scene", "Optimize render batches", "Auto-light"]
     static let inspectorScript = "DynamicBouncer.ada"
     static let inspectorScriptDescription = "Object bounces on contact"
-    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"] + shaderTabs
-    #if os(macOS) || os(Windows) || os(Linux)
-        static let shaderTabs = ["Shader Editor"]
-    #else
-        static let shaderTabs: [String] = []
-    #endif
+    static let outputTabs = ["Problems", "Build", "Tests", "References", "Output", "Performance"]
     static let logLines: [String] = []
 }
 
@@ -115,7 +117,10 @@ struct EditorWindowContentView: View {
     let usesNativeOrnaments: Bool
     @State private var viewModel: EditorViewModel
     @State private var projectSwitcher: EditorProjectSwitcherViewModel
+    @State private var notificationOwner = UUID()
     @State private var isRunDestinationMenuPresented = false
+    @State private var restoreRunDestinationFocus: (@MainActor () -> Void)?
+    @Environment(\.viewProxy) private var viewProxy
     @Environment(\.theme) private var theme
 
     init(project: EditorProjectReference?, viewModel: EditorViewModel? = nil, usesNativeOrnaments: Bool = false) {
@@ -160,6 +165,7 @@ struct EditorWindowContentView: View {
 
                 EditorFooterRegion(viewModel: viewModel)
                     .frame(height: metrics.footerHeight)
+                    .drawingGroup()
                     .background(AdaEngineStyleLayoutSpec.usesCompactWorkspace ? theme.editorColors.surface : .clear)
                     .overlay(anchor: .top) {
                         if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
@@ -181,13 +187,13 @@ struct EditorWindowContentView: View {
             .onChange(of: viewModel.workbench.activeSceneDocument?.id) { previous, next in
                 viewModel.switchSceneDock(from: previous, to: next)
             }
-            .onChange(of: viewModel.toolStrip.activeLeftBottomTool) { old, new in
-                if old == "terrain", new != "terrain", viewModel.inspectorSidebar.numericViewport?.terrainEditing.isEnabled == true {
-                    viewModel.inspectorSidebar.numericViewport?.setTerrainEditing(false)
+            .onChange(of: viewModel.isTerrainToolSelected) { old, new in
+                if old, !new {
+                    viewModel.leaveTerrainTool()
                 }
             }
             .overlay(anchor: .bottomTrailing) {
-                EditorNotificationOverlay(model: viewModel, size: geometry.size)
+                EditorNotificationOverlay(model: viewModel, size: geometry.size, workbenchID: notificationOwner)
             }
             .overlay(anchor: .top) {
                 if !viewModel.toolbar.searchResults.isEmpty {
@@ -227,21 +233,8 @@ struct EditorWindowContentView: View {
                 }
             }
             .overlay(anchor: .topTrailing) {
-                EditorRunDestinationOverlay(
-                    isPresented: isRunDestinationMenuPresented,
-                    selectedDestination: viewModel.selectedRunDestination,
-                    toolbarHeight: metrics.topToolbarHeight,
-                    onDismiss: { isRunDestinationMenuPresented = false },
-                    onSelect: viewModel.selectRunDestination,
-                    androidTargets: viewModel.androidTargets,
-                    selectedAndroidTargetID: viewModel.selectedAndroidTargetID,
-                    androidStatus: viewModel.androidStatus,
-                    onSelectAndroid: viewModel.selectAndroidTarget,
-                    onRefreshAndroid: viewModel.refreshAndroidTargets,
-                    onAndroidSettings: { viewModel.presentSettings(.buildExport, page: "ANDROID") },
-                    editor: viewModel
-                )
-                .environment(\.metrics, metrics)
+                runDestinationOverlay(toolbarHeight: metrics.topToolbarHeight)
+                    .environment(\.metrics, metrics)
             }
             #if os(macOS) || os(Windows)
             .overlay(anchor: .topTrailing) {
@@ -285,6 +278,49 @@ struct EditorWindowContentView: View {
         }
     }
 
+    private func runDestinationOverlay(toolbarHeight: Float) -> EditorRunDestinationOverlay {
+        let refresh: (() -> Void)?
+        let settings: (() -> Void)?
+        if viewModel.supportsAndroidDestinations {
+            refresh = { viewModel.refreshAndroidTargets() }
+            settings = { viewModel.presentSettings(.buildExport, page: "ANDROID") }
+        } else {
+            refresh = nil
+            settings = nil
+        }
+        return EditorRunDestinationOverlay(
+            isPresented: isRunDestinationMenuPresented,
+            selectedDestination: viewModel.selectedRunDestination,
+            toolbarHeight: toolbarHeight,
+            onDismiss: dismissRunDestinationMenu,
+            onSelect: viewModel.selectRunDestination,
+            androidTargets: viewModel.availableAndSelectedAndroidTargets,
+            selectedAndroidTargetID: viewModel.selectedAndroidTargetID,
+            androidStatus: viewModel.androidStatus,
+            onSelectAndroid: viewModel.selectAndroidTarget,
+            onRefreshAndroid: refresh,
+            canInstallAPK: viewModel.canInstallAPK,
+            onInstallAPK: androidAPKAction,
+            onOpenXRSettings: openXRSettingsAction,
+            onAndroidSettings: settings,
+            editor: viewModel
+        )
+    }
+
+    private var androidAPKAction: (() -> Void)? {
+        #if os(macOS) || os(Windows)
+        if viewModel.supportsAndroidDestinations {
+            return { viewModel.installAndroidAPK() }
+        }
+        #endif
+        return nil
+    }
+
+    private var openXRSettingsAction: (() -> Void)? {
+        guard viewModel.supportsAndroidDestinations else { return nil }
+        return { viewModel.presentSettings(.project, page: EditorSettingsPage.openXR) }
+    }
+
     private var sessionPanelAction: (() -> Void)? {
         #if os(macOS) || os(Windows)
         return {
@@ -305,20 +341,36 @@ struct EditorWindowContentView: View {
     }
 
     private func toggleRunDestinationMenu() {
-        #if os(macOS) && canImport(GravityAOT)
-        if viewModel.supportsAppleDestinations && !isRunDestinationMenuPresented {
-            guard viewModel.canChangeBuildTarget else {
-                return
-            }
-            viewModel.appleDestinations.refresh()
+        guard viewModel.project != nil else {
+            return
         }
+        if isRunDestinationMenuPresented {
+            dismissRunDestinationMenu()
+            return
+        }
+        restoreRunDestinationFocus = viewProxy.captureFocusRestoration()
+        if viewModel.supportsAndroidDestinations { viewModel.refreshAndroidTargets() }
+        #if os(macOS) && canImport(GravityAOT)
+        if viewModel.supportsAppleDestinations { viewModel.appleDestinations.refresh() }
         #endif
         projectSwitcher.dismiss()
         viewModel.buildTargets.isMenuPresented = false
-        isRunDestinationMenuPresented.toggle()
+        isRunDestinationMenuPresented = true
+    }
+
+    private func dismissRunDestinationMenu() {
+        isRunDestinationMenuPresented = false
+        if let restore = restoreRunDestinationFocus {
+            restoreRunDestinationFocus = nil
+            Task { @MainActor in
+                await Task.yield()
+                if !isRunDestinationMenuPresented { restore() }
+            }
+        }
     }
 
     var body: some View {
+        let editor = viewModel
         // Keep the window presentation value small as editor overlays grow.
         AnyView(editorContent)
             #if os(macOS) || os(Windows)
@@ -373,6 +425,29 @@ struct EditorWindowContentView: View {
                 EditorAddComponentDialog(viewModel: viewModel.inspectorSidebar)
             }
             #if os(iOS)
+                .fullScreenCover(
+                    isPresented: Binding(
+                        get: { viewModel.embeddedProjectPlay != nil },
+                        set: { if !$0 { viewModel.stopEmbeddedProjectPlay() } }
+                    )
+                ) {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(viewModel.project?.name ?? L10n.tr("Play"))
+                                .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            Spacer()
+                            Button(action: viewModel.stopEmbeddedProjectPlay) {
+                                Text(L10n.tr("Stop")).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(EditorChromeHoverButtonStyle(theme: theme))
+                            .accessibilityIdentifier("AdaEditor.EmbeddedProjectPlay.Stop")
+                        }
+                        .padding(.horizontal, 12)
+                        viewModel.embeddedProjectPlay?.view
+                    }
+                    .foregroundColor(theme.editorColors.text)
+                    .background(theme.editorColors.background)
+                }
                 .fullScreenCover(item: viewModel.settingsPresentationBinding) { section in
                     EditorSettingsWindowView(
                         viewModel: EditorSettingsWindowViewModel(
@@ -400,8 +475,8 @@ struct EditorWindowContentView: View {
                 }
             )
             .menuBar(
-                EditorMenuBar.makeMenus(workspace: viewModel, includesAssetStore: viewModel.projectURL != nil) { [weak viewModel] command in
-                    viewModel?.handleMenuCommand(command) ?? false
+                EditorMenuBar.makeMenus(workspace: viewModel, includesAssetStore: viewModel.projectURL != nil) { [weak editor] command in
+                    editor?.handleMenuCommand(command) ?? false
                 },
                 foregroundColor: theme.editorColors.text,
                 backgroundColor: theme.editorColors.surface
@@ -449,13 +524,18 @@ struct EditorWindowContentView: View {
                 viewModel.startStudioTools()
                 viewModel.startProjectFileWatching()
                 EditorNotificationRouter.shared.attach(viewModel)
-                EditorMenuCommandRouter.shared.install(owner: viewModel) { [weak viewModel] command in
-                    viewModel?.handleMenuCommand(command) ?? false
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if EditorDistribution.current == .standalone {
+                        Task { await EditorCLISetup.shared.workbenchDidOpen(owner: notificationOwner) }
+                    }
+                #endif
+                EditorMenuCommandRouter.shared.install(owner: editor) { [weak editor] command in
+                    editor?.handleMenuCommand(command) ?? false
                 }
                 EditorSearchShortcutMonitor.shared.start()
                 EditorNavigationMouseShortcutMonitor.shared.start(
-                    back: { [weak viewModel] in viewModel?.navigateBack() },
-                    forward: { [weak viewModel] in viewModel?.navigateForward() }
+                    back: { [weak editor] in editor?.navigateBack() },
+                    forward: { [weak editor] in editor?.navigateForward() }
                 )
             }
             .onChange(of: viewModel.projectURL) { previous, current in
@@ -467,7 +547,7 @@ struct EditorWindowContentView: View {
                 if let project = viewModel.projectURL {
                     EditorSessionController.shared.endHosting(project: project)
                 }
-                #if os(macOS) || os(Windows)
+                #if os(macOS) || os(Windows) || os(Linux)
                     if viewModel.buildingWindowPlayer || viewModel.windowPlayer != nil { viewModel.cancelWorkspaceCommand() }
                 #endif
                 #if os(macOS) && canImport(GravityAOT)
@@ -533,6 +613,9 @@ struct EditorWindowContentView: View {
                 viewModel.workbench.resetCodeFontSize()
             },
         ]
+        if isRunDestinationMenuPresented {
+            shortcuts.append(KeyboardShortcutAction(.escape, exactModifiers: true, action: dismissRunDestinationMenu))
+        }
         #if os(macOS) || os(Windows) || os(Linux)
             shortcuts += [
                 EditorWorkspaceShortcut.projectPicker.action(toggleProjectPicker),
@@ -614,7 +697,9 @@ private struct EditorWorkspaceRegion: View {
                         EditorRightSidebarContent(viewModel: viewModel)
                     },
                     bottomPanel: {
-                        if viewModel.usesAuthoringDock && viewModel.toolStrip.activeLeftBottomTool != "debug" {
+                        if viewModel.isStudioToolsSelected {
+                            EditorStudioToolsDock(viewModel: viewModel)
+                        } else if viewModel.usesAuthoringDock && viewModel.toolStrip.activeLeftBottomTool == "animator" {
                             EditorAuthoringDock(viewModel: viewModel)
                         } else if viewModel.toolStrip.activeLeftBottomTool == "animator" {
                             EditorAnimationPanel(viewModel: viewModel)
@@ -639,6 +724,7 @@ private struct EditorWorkspaceRegion: View {
                         }
                     )
                     .frame(width: stripWidth, height: geometry.size.height)
+                    .drawingGroup()
 
                     EditorRightToolStrip(
                         viewModel: viewModel,
@@ -647,6 +733,7 @@ private struct EditorWorkspaceRegion: View {
                         }
                     )
                     .frame(width: stripWidth, height: geometry.size.height)
+                    .drawingGroup()
                     .offset(x: stripWidth + workspaceWidth)
                 }
             }
@@ -713,7 +800,8 @@ struct EditorLeftSidebarContent: View {
                     viewModel.presentDeleteProjectItemAlert(item)
                 },
                 onRevealActiveFile: { viewModel.revealActiveDocumentInProjectTree() },
-                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree
+                isRevealActiveFileEnabled: viewModel.canRevealActiveDocumentInProjectTree,
+                onOpenDependencies: { _ = viewModel.handleMenuCommand(.showProjectDependencies) }
             )
         }
     }
@@ -745,13 +833,15 @@ struct EditorRightSidebarContent: View {
         } else if viewModel.toolStrip.activeRightTool == "inspector" {
             // Reading the active document would rebuild the scene Inspector on every selection, dirty flag
             // and status change. The scene Inspector follows its own view model instead.
+            let showsSceneInspector = viewModel.workbench.activeDocumentIsScene
             EditorContextualInspector(
-                document: viewModel.workbench.activeDocumentIsScene ? nil : viewModel.workbench.activeDocument,
-                showsSceneInspector: viewModel.workbench.activeDocumentIsScene,
+                document: showsSceneInspector ? nil : viewModel.workbench.activeDocument,
+                showsSceneInspector: showsSceneInspector,
                 workbench: viewModel.workbench,
                 sceneInspectorViewModel: viewModel.inspectorSidebar,
                 resourceRootURL: viewModel.projectAssetsURL
             )
+            .id(showsSceneInspector)
         } else {
             EditorProjectToolSidebar(viewModel: viewModel)
         }
@@ -786,6 +876,7 @@ struct EditorResizeHandle: View {
     let axis: Axis
     let onResize: (Size) -> Void
     let onResizeEnded: () -> Void
+    let usesReleasePosition: Bool
     var showsGrip = false
     var showsDivider = false
     let hitSize: Float
@@ -798,6 +889,7 @@ struct EditorResizeHandle: View {
         axis: Axis,
         onResize: @escaping (Size) -> Void = { _ in },
         onResizeEnded: @escaping () -> Void = {},
+        usesReleasePosition: Bool = false,
         showsGrip: Bool = false,
         showsDivider: Bool = false,
         hitSize: Float = AdaEngineStyleLayoutSpec.dividerHitSize
@@ -805,6 +897,7 @@ struct EditorResizeHandle: View {
         self.axis = axis
         self.onResize = onResize
         self.onResizeEnded = onResizeEnded
+        self.usesReleasePosition = usesReleasePosition
         self.showsGrip = showsGrip
         self.showsDivider = showsDivider
         self.hitSize = hitSize
@@ -859,13 +952,17 @@ struct EditorResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .coalescingMouseMoves()
+                    .requiringMouseRelease(usesReleasePosition)
                     .onChanged { value in
                         if !isDragging {
                             isDragging = true
                         }
                         onResize(value.translation)
                     }
-                    .onEnded { _ in
+                    .onEnded { value in
+                        if usesReleasePosition && isDragging {
+                            onResize(value.translation)
+                        }
                         isDragging = false
                         onResizeEnded()
                     }

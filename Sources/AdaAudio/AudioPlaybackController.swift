@@ -18,7 +18,20 @@ public struct AudioPlaybackController: @unchecked Sendable {
     public let resource: AudioResource
 
     let sound: Sound
+    private let server: AudioServer
     private let pendingStart: PendingStart?
+    private let playbackControls = PlaybackControls()
+
+    private final class PlaybackControls: Sendable {
+        let value = Mutex(Controls())
+    }
+
+    private struct Controls {
+        var pitch: Float = 1
+        var spread: Float = 0
+        var variation: Float = 1
+        var requestedBus: String?
+    }
 
     private final class PendingStart: Sendable {
         let requested = Mutex(false)
@@ -30,7 +43,9 @@ public struct AudioPlaybackController: @unchecked Sendable {
     init(resource: AudioResource, server: AudioServer, startAfterPoseUpdate: Bool = false) throws {
         self.resource = resource
         self.sound = try resource.getSound(using: server)
+        self.server = server
         self.pendingStart = startAfterPoseUpdate ? PendingStart() : nil
+        setBus(nil)
     }
 
     /// A Boolean that indicates whether playback is currently active.
@@ -59,6 +74,39 @@ public struct AudioPlaybackController: @unchecked Sendable {
         nonmutating set { sound.spatializationEnabled = newValue }
     }
 
+    /// Changes playback pitch and rate together while preserving the current play's random factor.
+    public var pitchScale: Float {
+        get { playbackControls.value.withLock { $0.pitch } }
+        nonmutating set {
+            let pitch = newValue.isFinite && newValue > 0 ? newValue : 1
+            playbackControls.value.withLock { state in
+                guard state.pitch != pitch else { return }
+                state.pitch = pitch
+                sound.pitch = pitch * state.variation
+            }
+        }
+    }
+
+    /// Maximum random deviation from the base pitch, expressed as a percentage in `0...95`.
+    public var pitchVariation: Float {
+        get { playbackControls.value.withLock { $0.spread } }
+        nonmutating set { playbackControls.value.withLock { $0.spread = newValue.isFinite ? min(95, max(0, newValue)) : 0 } }
+    }
+
+    /// The requested bus if the controller had to fall back to Master.
+    public var unresolvedBus: String? {
+        let route = playbackControls.value.withLock { $0.requestedBus }
+        return route.flatMap { server.hasBus($0) ? nil : $0 }
+    }
+
+    /// Routes a playing sound without seeking or restarting it. `nil` selects Master.
+    public func setBus(_ id: String?) {
+        playbackControls.value.withLock {
+            $0.requestedBus = id
+            _ = server.route(sound, to: id)
+        }
+    }
+
     /// A Boolean you set to indicate whether the resource loops during playback.
     ///
     /// Set this value to true to tell the associated ``AudioPlaybackController`` instance to loop playback indefinitely.
@@ -71,6 +119,11 @@ public struct AudioPlaybackController: @unchecked Sendable {
 
     /// Plays the audio resource. Entity-bound spatial playback waits for the current frame's audio poses.
     public func play() {
+        playbackControls.value.withLock { state in
+            let spread = state.spread / 100
+            state.variation = spread == 0 ? 1 : Float.random(in: (1 - spread)...(1 + spread))
+            sound.pitch = state.pitch * state.variation
+        }
         if spatializationEnabled, let pendingStart {
             pendingStart.requested.withLock { $0 = true }
         } else {

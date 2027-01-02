@@ -51,13 +51,23 @@ public final class AdaScriptToolRuntime {
     private var isActive = false
     private let readOnlyTool: Bool
 
-    public init(sources: [AdaScriptSource], schema: AdaScriptToolSchema, grantedPermissions: [AdaScriptToolPermission], readOnlyTool: Bool = false) throws {
+    public init(
+        sources: [AdaScriptSource],
+        schema: AdaScriptToolSchema,
+        grantedPermissions: [AdaScriptToolPermission],
+        readOnlyTool: Bool = false,
+        studioVersion: AdaScriptVersion? = nil
+    ) throws {
+        let buildContext = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: buildContext).sources
         guard try AdaScriptSchemaParser.parseTools(sources: sources).first(where: { $0.id == schema.id }) == schema else {
             throw AdaScriptError.invalidManifest("Tool metadata does not match its sources.")
         }
         let supportedPlatform = schema.platforms.contains(.macOS) || schema.platforms.contains(.windows) || schema.platforms.contains(.linux) ||
             (schema.apiVersion >= 3 && schema.platforms.contains(.iPadOS))
-        guard [1, 2, 3, 4].contains(schema.apiVersion), supportedPlatform else {
+        let systemTool = schema.apiVersion == 5
+        guard (1...5).contains(schema.apiVersion), supportedPlatform,
+              !systemTool || (AdaScriptSystemBridge.supported && !readOnlyTool && !schema.platforms.contains(.iPadOS)) else {
             throw AdaScriptError.invalidManifest("This tool requires an unsupported Studio API or platform.")
         }
         let supported = Self.supportedPermissions(apiVersion: schema.apiVersion)
@@ -66,7 +76,7 @@ public final class AdaScriptToolRuntime {
             throw AdaScriptError.invalidManifest("The tool's requested permissions are unsupported or have not been granted.")
         }
         for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
-        let module = try GravityScriptModuleResolver.resolve(sources)
+        let module = try GravityScriptModuleResolver.resolve(sources, context: buildContext)
         try module.requireSynchronousCallback(className: schema.className, method: "activate", annotation: "@tool")
         try module.requireSynchronousCallback(className: schema.className, method: "deactivate", annotation: "@tool")
         self.module = module
@@ -83,15 +93,14 @@ public final class AdaScriptToolRuntime {
             let vm = GravityVirtualMachine(settings: .init(), delegate: delegate)
             bridge.virtualMachine = vm
             try AdaScriptIdentifiers.bind(to: vm)
-            let budget = try AdaScriptCommunityBudget.install(in: vm, policy: .init(maximumCheckpoints: 20_000, maximumCallbackSeconds: 0.05))
+            let budget = try AdaScriptCommunityBudget.installForTool(in: vm)
+            if systemTool {
+                vm.setValue(GSValue(nullIn: vm), forKey: "JSON")
+                try vm.bindClass(with: AdaScriptSystemBox.self)
+            }
             try vm.bindClass(with: AdaScriptToolBridge.self)
-            let getters = schema.fields.enumerated().map { index, field in
-                "func __ada_tool_get_\(index)(instance) { return instance.\(field.name); }"
-            }.joined(separator: "\n")
-            let prelude = try AdaScriptCommunityLowerer.instrument(source: AdaScriptStandardLibrary.communitySource + Self.contextPrelude)
-            let binary = vm.loadGravityFile(
-                from: "extern var __adaUGCBudget;\n" + prelude + "\n" + module.entrySource + "\nfunc __ada_make_tool() { return \(schema.className)(); }\n" + getters
-            )
+            let contextSource = systemTool ? AdaScriptSystemBridge.prelude : Self.contextPrelude
+            let binary = try vm.loadGravityFile(from: Self.toolProgram(module: module, schema: schema, context: contextSource))
             guard delegate.errors.isEmpty else { throw AdaScriptError.compilation(delegate.errors) }
             budget.reset()
             vm.load(binary)
@@ -100,15 +109,49 @@ public final class AdaScriptToolRuntime {
             guard let instance = vm.getValue(forKey: "__ada_make_tool").callConstructor(with: []), !instance.isNull else {
                 throw AdaScriptError.invalidManifest("Unable to instantiate tool '\(schema.id)'.")
             }
+            Self.buildValues(in: vm) { vm.setValue(instance, forKey: "@ada.tool.instance") }
             guard let context = vm.getValue(forKey: "__ada_make_context").callConstructor(with: [bridge]), !context.isNull else {
                 throw AdaScriptError.invalidManifest("Unable to create the editor tool context.")
             }
+            Self.buildValues(in: vm) { vm.setValue(context, forKey: "@ada.tool.context") }
             return (vm, budget, instance, context)
         }
         virtualMachine = bundle.0
         budget = bundle.1
         instance = bundle.2
         context = bundle.3
+    }
+
+    /// Compile exactly the restricted tool program, without loading its module,
+    /// executing any initializer, creating an instance or granting permissions.
+    nonisolated public static func inspectSystemTool(
+        sources: [AdaScriptSource], schema: AdaScriptToolSchema, studioVersion: AdaScriptVersion? = nil
+    ) throws {
+        guard schema.apiVersion == 5 else { throw AdaScriptError.invalidManifest("Expected a desktop system tool.") }
+        let context = AdaScriptBuildContext.studio(version: studioVersion)
+        let sources = try AdaScriptConditionalCompilation(sources: sources, context: context).sources
+        for source in sources { try AdaScriptCommunityLowerer.validate(source: source.source) }
+        let module = try GravityScriptModuleResolver.resolve(sources, context: context)
+        try module.requireSynchronousCallback(className: schema.className, method: "deactivate", annotation: "@tool")
+        let guarded = try module.sourcesByPath.mapValues {
+            ResolvedGravityScriptModule.Source(fileID: $0.fileID, source: try AdaScriptCommunityLowerer.instrument(source: $0.source))
+        }
+        let delegate = AnnotatedGravityRuntimeDelegate(module: module, sourcesByPath: guarded)
+        let text = try toolProgram(module: module, schema: schema, context: AdaScriptSystemBridge.prelude)
+        try AdaScriptRuntimeCoordinator.lock.withLock {
+            let vm = GravityVirtualMachine(settings: .init(), delegate: delegate)
+            _ = vm.loadGravityFile(from: text)
+            let errors = delegate.errors + module.importDiagnostics
+            guard errors.isEmpty else { throw AdaScriptError.compilation(errors) }
+        }
+    }
+
+    nonisolated private static func toolProgram(module: ResolvedGravityScriptModule, schema: AdaScriptToolSchema, context: String) throws -> String {
+        let getters = schema.fields.enumerated().map { index, field in
+            "func __ada_tool_get_\(index)(instance) { return instance.\(field.name); }"
+        }.joined(separator: "\n")
+        let prelude = try AdaScriptCommunityLowerer.instrument(source: AdaScriptStandardLibrary.communitySource + "\n" + context)
+        return "extern var __adaUGCBudget;\n" + prelude + "\n" + module.entrySource + "\nfunc __ada_make_tool() { return \(schema.className)(); }\n" + getters
     }
 
     /// Activation stages registrations; the editor publishes them only after UI validation succeeds.
@@ -119,7 +162,10 @@ public final class AdaScriptToolRuntime {
         }
         try AdaScriptRuntimeCoordinator.lock.withLock {
             bridge.isRegistering = true
-            defer { bridge.isRegistering = false }
+            defer {
+                bridge.isRegistering = false
+                bridge.system?.finish(success: isActive, in: virtualMachine)
+            }
             try invoke("activate", arguments: [context])
             guard !requirePanel || !bridge.panels.isEmpty else { throw AdaScriptError.invalidManifest("The tool did not register a .ui panel.") }
             panels = bridge.panels
@@ -167,7 +213,12 @@ public final class AdaScriptToolRuntime {
         return try AdaScriptRuntimeCoordinator.lock.withLock {
             budget.reset()
             let errorCount = delegate.errors.count
-            let argument = AdaScriptUIValueBridge.make(input, in: virtualMachine)
+            let argument = Self.buildValues(in: virtualMachine) {
+                let value = AdaScriptUIValueBridge.make(input, in: virtualMachine)
+                virtualMachine.setValue(value, forKey: "@ada.tool.event")
+                return value
+            }
+            defer { clearEvent() }
             let arguments: [Any] = network ? [context, argument] : [argument]
             let native = instance.callMethod(named: action, with: arguments)
             guard delegate.errors.count == errorCount else {
@@ -183,7 +234,22 @@ public final class AdaScriptToolRuntime {
     /// Inputs are copied into exported fields before the action. Failed callbacks
     /// discard their queued edits; UI rendering itself never invokes the VM.
     public func perform(_ action: String, inputs: [String: AdaScriptSchemaField.Value], scene: AdaScriptToolScene?) throws -> [AdaScriptToolEntity] {
-        try perform(action, inputs: inputs, scene: scene, extensionEvent: nil)
+        guard action != "onSystemEvent", action != "onSpeechEvent" else { throw AdaScriptError.invalidManifest("Reserved host callback.") }
+        return try perform(action, inputs: inputs, scene: scene, extensionEvent: nil)
+    }
+
+    public func takeSystemRequests() -> [AdaScriptSystemRequest] {
+        AdaScriptRuntimeCoordinator.lock.withLock { bridge.system?.take() ?? [] }
+    }
+
+    public func deliverSystemEvent(_ event: AdaScriptSystemEvent, inputs: [String: AdaScriptSchemaField.Value] = [:]) throws {
+        guard bridge.system != nil else { throw AdaScriptError.invalidManifest("System events require a desktop API 5 plugin.") }
+        _ = try perform("onSystemEvent", inputs: inputs, scene: nil, extensionEvent: nil, systemEvent: event)
+    }
+
+    public func deliverSpeechEvent(_ value: AdaScriptSystemValue) throws {
+        guard bridge.system != nil, schema.permissions.contains(.speech) else { throw AdaScriptError.invalidManifest("Speech is unavailable.") }
+        _ = try perform("onSpeechEvent", inputs: [:], scene: nil, extensionEvent: nil, speechEvent: value)
     }
 
     /// Grants the detached request interface to a tool that the editor has verified and enabled.
@@ -208,7 +274,9 @@ public final class AdaScriptToolRuntime {
         _ action: String,
         inputs: [String: AdaScriptSchemaField.Value],
         scene: AdaScriptToolScene?,
-        extensionEvent: UIValue?
+        extensionEvent: UIValue?,
+        systemEvent: AdaScriptSystemEvent? = nil,
+        speechEvent: AdaScriptSystemValue? = nil
     ) throws -> [AdaScriptToolEntity] {
         guard isActive, !isFailed else { throw AdaScriptError.invalidManifest("The tool is disabled or failed; reload it before running another action.") }
         return try AdaScriptRuntimeCoordinator.lock.withLock {
@@ -223,19 +291,35 @@ public final class AdaScriptToolRuntime {
                 bridge.isPerforming = false
                 if !succeeded { bridge.extensionRequests.removeSubrange(firstExtensionRequest...) }
                 bridge.animations.finish(success: succeeded)
+                bridge.system?.finish(success: succeeded, in: virtualMachine)
                 bridge.scene = nil
                 bridge.entities = []
             }
-            for field in schema.fields {
-                guard let value = inputs[field.name] else { continue }
-                guard Self.matches(value, field.defaultValue), instance.setStoredProperty(named: field.name, to: gravityValue(value)) else {
-                    throw AdaScriptError.invalidManifest("Invalid input '\(field.name)'.")
-                }
-            }
             var arguments: [Any] = [context]
-            if let extensionEvent { arguments.append(AdaScriptUIValueBridge.make(extensionEvent, in: virtualMachine)) }
+            try Self.buildValues(in: virtualMachine) {
+                for field in schema.fields {
+                    guard let value = inputs[field.name] else { continue }
+                    guard Self.matches(value, field.defaultValue), instance.setStoredProperty(named: field.name, to: gravityValue(value)) else {
+                        throw AdaScriptError.invalidManifest("Invalid input '\(field.name)'.")
+                    }
+                }
+                let event: GSValue
+                if let extensionEvent {
+                    event = AdaScriptUIValueBridge.make(extensionEvent, in: virtualMachine)
+                } else if let systemEvent, let system = bridge.system {
+                    event = try system.receive(systemEvent, in: virtualMachine)
+                } else if let speechEvent {
+                    event = speechEvent.make(in: virtualMachine, tickets: [:])
+                } else {
+                    return
+                }
+                virtualMachine.setValue(event, forKey: "@ada.tool.event")
+                arguments.append(event)
+            }
+            defer { if arguments.count > 1 { clearEvent() } }
             try invoke(action, arguments: arguments)
             try refreshValues()
+            if let systemEvent { bridge.system?.consume(systemEvent, in: virtualMachine) }
             guard bridge.entities.isEmpty || (!bridge.animations.hasStagedJobs && bridge.extensionRequests.count == firstExtensionRequest) else {
                 throw AdaScriptError.invalidManifest("Submit animation jobs and entity-creation batches in separate callbacks.")
             }
@@ -253,6 +337,7 @@ public final class AdaScriptToolRuntime {
             bridge.scene = nil
             bridge.isRetired = true
             bridge.animations.retire()
+            bridge.system?.retire(in: virtualMachine)
             bridge.extensionRequests.removeAll()
             if instance.hasMethod(named: "deactivate") { try? invoke("deactivate", arguments: []) }
             isActive = false
@@ -274,6 +359,9 @@ public final class AdaScriptToolRuntime {
         if apiVersion == 4 {
             return [.pluginLibrary, .network]
         }
+        if apiVersion == 5 {
+            return Set(AdaScriptSystemOperation.all.flatMap(\.permissions))
+        }
         return []
     }
 
@@ -288,6 +376,18 @@ public final class AdaScriptToolRuntime {
             return
         }
         try AdaScriptRuntimeCoordinator.lock.withLock { try bridge.animations.complete(id, responseJSON: responseJSON) }
+    }
+
+    // A Swift GSValue is not a VM root. Only pause collection while the
+    // host assembles and publishes detached values, never during script execution.
+    nonisolated private static func buildValues<T>(in vm: GravityVirtualMachine, _ build: () throws -> T) rethrows -> T {
+        vm.setGCEnabled(false)
+        defer { vm.setGCEnabled(true) }
+        return try build()
+    }
+
+    private func clearEvent() {
+        virtualMachine.setValue(GSValue(nullIn: virtualMachine), forKey: "@ada.tool.event")
     }
 
     private func invoke(_ method: String, arguments: [Any]) throws {
@@ -415,6 +515,7 @@ public final class AdaScriptToolRuntime {
 final class AdaScriptToolBridge {
     @GSExportableIgnore weak var virtualMachine: GravityVirtualMachine?
     @GSExportableIgnore let animations: AdaScriptAnimationToolBridge
+    @GSExportableIgnore let system: AdaScriptSystemBridge?
     @GSExportableIgnore let permissions: Set<AdaScriptToolPermission>
     @GSExportableIgnore var panels: [AdaScriptToolPanel] = []
     @GSExportableIgnore var entities: [AdaScriptToolEntity] = []
@@ -445,6 +546,20 @@ final class AdaScriptToolBridge {
     private init(permissions: Set<AdaScriptToolPermission>, apiVersion: Int) {
         self.permissions = permissions
         self.animations = .init(permissions: permissions, apiVersion: apiVersion)
+        self.system = apiVersion == 5 ? .init(permissions: permissions) : nil
+    }
+
+    func systemCall(_ name: GSValue, _ arguments: GSValue) -> GSValue? {
+        guard let system, let virtualMachine, !isRetired, isPerforming || isRegistering, name.isString else {
+            failure = "System operations require an active desktop tool."
+            return nil
+        }
+        do {
+            return try system.call(name.toString, arguments: arguments, registering: isRegistering, in: virtualMachine)
+        } catch {
+            failure = error.localizedDescription
+            return nil
+        }
     }
 
     func requestExtension(_ request: GSValue) -> Bool {

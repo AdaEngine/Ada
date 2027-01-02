@@ -318,6 +318,151 @@ struct EditorSceneAssetCacheTests {
         #expect(counter.value.withLock { $0 } == 3, "Installation reports the prepared error without retrying the broken import on the UI actor")
     }
 
+    @Test("Installing a model releases the worker's previous collection of prepared handles")
+    func progressiveSnapshotLifetime() async throws {
+        let root = try directory()
+        let counter = ImportCounter()
+        GLTFLoaderResolver.shared.setLoader(CountingLoader(counter: counter))
+        defer {
+            GLTFLoaderResolver.shared.setLoader(NativeGLTFLoader())
+            try? FileManager.default.removeItem(at: root)
+        }
+        let source = try modelFile(in: root)
+        let other = root.appendingPathComponent("Other.gltf")
+        try FileManager.default.copyItem(at: source, to: other)
+        let url = root.appendingPathComponent("Main.ascn")
+        let scene = sceneModel(source: source.lastPathComponent, count: 1)
+        let world = World()
+        let pending = EditorSceneProgressiveLoad()
+        _ = try await EditorSceneFileLoader.loadIncrementally(
+            model: scene, into: world, sourceURL: url, resourceRootURL: root, progressive: pending
+        )
+        var both = sceneModel(source: source.lastPathComponent, count: 2)
+        both.entities[1].components[EditorBuiltInComponentType.model3DSource] = ["source": .string(other.lastPathComponent)]
+        var prepared = try await EditorSceneAssetCache.prepare(model: both, sourceURL: url, resourceRootURL: root)
+        weak var unused = prepared.models[other.resolvingSymlinksInPath().standardizedFileURL.path]?.asset
+        try #require(unused != nil)
+        let path = source.resolvingSymlinksInPath().standardizedFileURL.path
+        let ready = pending.ready(for: path, cache: prepared).owners
+        try #require(ready.count == 1)
+        pending.install(ready[0], cache: prepared)
+        prepared.retain(paths: [path])
+        #expect(unused == nil)
+        let result = try #require(pending.result?())
+        #expect(result.warnings.isEmpty)
+        #expect(result.assetPathsByEditorID["0"] == [path])
+        withExtendedLifetime(world) {}
+    }
+
+    @Test("Resolving shared models keeps the scene root, reports missing files and expires with the batch")
+    func modelResolutionScope() throws {
+        let project = try directory()
+        defer { try? FileManager.default.removeItem(at: project) }
+        let assets = project.appendingPathComponent("Assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        _ = try modelFile(in: project)
+        let scene = assets.appendingPathComponent("Test.ascn")
+        var models = EditorModelResource.Batch(sourceURL: scene, resourceRootURL: assets)
+        #expect(throws: (any Error).self) { try models.resolve("Model.gltf") }
+        let file = try modelFile(in: assets)
+        let canonical = file.resolvingSymlinksInPath().standardizedFileURL.path
+        for path in ["Model.gltf", "@res://Model.gltf", "Model.gltf"] {
+            #expect(try models.resolve(path).path == canonical)
+        }
+        #expect(throws: (any Error).self) { try models.resolve("@res://../Model.gltf") }
+        #expect(throws: (any Error).self) { try models.resolve("../Model.gltf") }
+
+        try FileManager.default.removeItem(at: file)
+        models = .init(sourceURL: scene, resourceRootURL: assets)
+        #expect(throws: (any Error).self) { try models.resolve("@res://Model.gltf") }
+    }
+
+    @Test("Wide scene parenting preserves sibling order, links to later parents, and diagnostics")
+    func wideSceneLinks() async throws {
+        let world = World()
+        var scene = sceneModel(source: nil, count: 520)
+        let root = try #require(scene.entities.last?.id)
+        for index in 0..<516 { scene.entities[index].parent = root }
+        scene.entities[0].parent = "1"
+        scene.entities[516].parent = "absent"
+        scene.entities[517].parent = "517"
+        let result = try await EditorSceneFileLoader.loadIncrementally(model: scene, into: world, sourceURL: nil, resourceRootURL: nil)
+        let rootID = try #require(result.entitiesByEditorID[root])
+        let parent = try #require(world.getEntityByID(rootID))
+        let childIDs = parent.children.compactMap { result.editorIDsByEntityID[$0.id] }
+        #expect(childIDs == (1..<516).map { String($0) })
+        #expect(parent.children.allSatisfy { $0.parent?.id == rootID })
+        let first = try #require(parent.children.first)
+        #expect(first.children.count == 1)
+        #expect(first.children.first?.id == result.entitiesByEditorID["0"])
+        #expect(result.warningsByEditorID["516"]?.count == 1)
+        #expect(result.warningsByEditorID["517"]?.count == 1)
+        #expect(result.warnings.count == 2)
+    }
+
+    @Test("Pending guides include each visible parent transform and stop at hidden ancestors")
+    func nestedGuideTransforms() throws {
+        let world = World()
+        let load = EditorSceneProgressiveLoad()
+        var nodes: [Entity] = []
+        for index in 0..<512 {
+            let item = world.spawn("Pending \(index)")
+            item.components[Transform.self] = Transform(position: [1, 0, 0])
+            item.components[Model3DSource.self] = .init(source: "A.glb")
+            if index == 384 { item.components[Visibility.self] = .hidden }
+            nodes.last?.addChild(item)
+            load.deferAssets(on: item, name: "Pending \(index)")
+            nodes.append(item)
+        }
+        world.flush()
+        load.makeGuides(using: EditorSceneAssetCache())
+        #expect(load.guides.count == 384)
+        for (index, node) in nodes.prefix(384).enumerated() {
+            let guide = try #require(load.guides[node.id])
+            #expect(guide.matrix.origin.x == Float(index + 1))
+        }
+        #expect(load.guides[nodes[384].id] == nil)
+        #expect(load.guides[nodes[511].id] == nil)
+
+        nodes[128].components[Visibility.self] = .hidden
+        load.makeGuides(using: EditorSceneAssetCache())
+        #expect(load.guides.count == 128)
+        #expect(load.guides[nodes[128].id] == nil)
+        #expect(load.guides[nodes[383].id] == nil)
+
+        nodes[127].addChild(nodes[0])
+        load.makeGuides(using: EditorSceneAssetCache())
+        #expect(load.guides.isEmpty)
+    }
+
+    @Test("An intermediate LOD dependency changes progress without redrawing an identical guide")
+    func partialLevelOfDetail() async throws {
+        let viewport = EditorSceneViewportModel()
+        let world = World()
+        defer { viewport.disconnect() }
+        var batches = 0
+        viewport.loadSceneWorld(world, onLoadingChanged: { _ in }, onPreviewBatch: { batches += 1 }, onLoaded: { _ in })
+        let load = EditorSceneProgressiveLoad()
+        let entity = world.spawn("Pending LOD")
+        entity.components[Model3DSource.self] = .init(source: "A.glb", lod: .init(sources: ["B.glb", "C.glb"]))
+        load.deferAssets(on: entity, name: "Pending LOD")
+        let cache = EditorSceneAssetCache()
+        load.makeGuides(using: cache)
+        var attached = 0
+        load.attach = { _, _ in attached += 1 }
+        let initial = batches
+        for path in ["B.glb", "C.glb"] {
+            try await viewport.attachReadyAssets(load, path: path, cache: cache, world: world)
+        }
+        #expect(batches == initial)
+        #expect(attached == 0)
+        #expect(load.guides.count == 1)
+        try await viewport.attachReadyAssets(load, path: "A.glb", cache: cache, world: world)
+        #expect(attached == 1)
+        #expect(batches == initial + 1)
+        #expect(load.guides.isEmpty)
+    }
+
     @Test("Resource progress counts distinct imported files rather than scene references")
     func resourceLoadingProgress() async throws {
         let root = try directory()
@@ -374,6 +519,10 @@ struct EditorSceneAssetCacheTests {
         GLTFLoaderResolver.shared.setLoader(CountingLoader(counter: counter))
         defer { GLTFLoaderResolver.shared.setLoader(NativeGLTFLoader()) }
         let start = ContinuousClock.now
+        var firstPreview: ContinuousClock.Instant?
+        var previewBatches = 0
+        var phase = "document"
+        var slowPhase = phase
         var ticks = 0
         var gap = Duration.zero
         var previous = start
@@ -381,7 +530,11 @@ struct EditorSceneAssetCacheTests {
             while !Task.isCancelled {
                 try await Task.sleep(for: .milliseconds(20))
                 let now = ContinuousClock.now
-                gap = max(gap, previous.duration(to: now))
+                let interval = previous.duration(to: now)
+                if interval > gap {
+                    gap = interval
+                    slowPhase = phase
+                }
                 previous = now
                 ticks += 1
             }
@@ -407,6 +560,7 @@ struct EditorSceneAssetCacheTests {
         let loaded = try #require(workbench.activeSceneDocument)
         let model = try #require(loaded.sceneModel)
         let decoded = ContinuousClock.now
+        phase = "configuration"
         let viewport = EditorSceneViewportModel()
         let world = World()
         viewport.configure(
@@ -418,22 +572,67 @@ struct EditorSceneAssetCacheTests {
             onDocumentContentChanged: { _ in }
         )
         defer { viewport.disconnect() }
-        let result = await withCheckedContinuation { continuation in
-            viewport.loadSceneWorld(world, onLoadingChanged: { _ in }, onLoaded: { continuation.resume(returning: $0) })
+        let configured = ContinuousClock.now
+        func install() async -> EditorSceneRuntimeLoadResult {
+            phase = "owners"
+            return await withCheckedContinuation { continuation in
+                viewport.loadSceneWorld(
+                    world,
+                    onLoadingChanged: { _ in },
+                    onLoadingProgress: { phase = String(describing: $0.phase) },
+                    onPreviewBatch: {
+                        if firstPreview == nil { firstPreview = .now }
+                        previewBatches += 1
+                    },
+                    onLoaded: { continuation.resume(returning: $0) }
+                )
+            }
         }
+        let result = await install()
         let finished = ContinuousClock.now
-        gap = max(gap, previous.duration(to: finished))
+        if previous.duration(to: finished) > gap {
+            gap = previous.duration(to: finished)
+            slowPhase = phase
+        }
+        let coldGap = gap
+        let coldTicks = ticks
+        let coldPhase = slowPhase
+        let first = firstPreview ?? finished
+        let batches = previewBatches
+        #expect(!viewport.blocksEditing)
         #expect(result.entitiesByEditorID.count == model.entities.count)
         #expect(!result.warnings.contains { $0.hasPrefix("Failed to load model") || $0.hasPrefix("Failed to load Spine") })
         #expect(ticks > 0)
         #expect(gap < .seconds(2), "Installation must not freeze the UI for several seconds")
         let cache = try #require(world.getResource(EditorSceneAssetCache.self))
         #expect(counter.value.withLock { $0 } == cache.models.count)
+        let editor = EditorViewModel(workbench: workbench)
+        let navigation = ContinuousClock.now
+        editor.openProjectItem(item)
+        let navigated = ContinuousClock.now
+        #expect(workbench.activeSceneDocument?.sceneModel == model)
+        #expect(workbench.activeSceneDocument?.isLoading == false)
+        let coldImports = counter.value.withLock { $0 }
+        firstPreview = nil
+        gap = .zero
+        let warm = ContinuousClock.now
+        previous = warm
+        let reused = await install()
+        let reloaded = ContinuousClock.now
+        let warmGap = max(gap, previous.duration(to: reloaded))
+        #expect(reused.entitiesByEditorID.count == model.entities.count)
+        #expect(counter.value.withLock { $0 } == coldImports)
+        #expect(!viewport.blocksEditing)
         let report: [String: Any] = [
             "scene": path, "documentRequestSeconds": seconds(start.duration(to: requested)),
             "decodeSeconds": seconds(start.duration(to: decoded)),
-            "previewSeconds": seconds(start.duration(to: finished)), "maximumMainActorGapSeconds": seconds(gap),
-            "mainActorTicks": ticks, "authoredEntities": result.entitiesByEditorID.count,
+            "configurationSeconds": seconds(decoded.duration(to: configured)),
+            "firstPreviewBatchSeconds": seconds(start.duration(to: first)), "batches": batches,
+            "previewSeconds": seconds(start.duration(to: finished)), "maximumMainActorGapSeconds": seconds(coldGap),
+            "slowPhase": coldPhase, "existingTabSeconds": seconds(navigation.duration(to: navigated)),
+            "warmFirstPreviewBatchSeconds": seconds(warm.duration(to: firstPreview ?? reloaded)),
+            "warmPreviewSeconds": seconds(warm.duration(to: reloaded)), "warmMainActorGapSeconds": seconds(warmGap),
+            "mainActorTicks": coldTicks, "authoredEntities": result.entitiesByEditorID.count,
             "runtimeEntities": result.entityCount, "modelImports": counter.value.withLock { $0 },
             "retainedModels": cache.models.count, "warnings": result.warnings,
             "scope": "Production file/document/decode and editing viewport load with the headless renderer; GPU presentation is checked separately"

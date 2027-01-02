@@ -84,11 +84,7 @@ struct EditorTopToolbarTests {
         container.bounds.size = size
         container.layoutIfNeeded()
 
-        #if os(Windows)
-        let destination = EditorRunDestination.windows
-        #else
-        let destination = EditorRunDestination.iPadOS
-        #endif
+        let destination = EditorRunDestination.local
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.RunDestination.\(destination.rawValue)"))
         #expect(selectedDestination == destination)
     }
@@ -174,8 +170,8 @@ struct EditorTopToolbarTests {
         }
     #endif
 
-    #if os(macOS)
-    @Test("Android device and AVD rows have distinct frames and select their own destinations")
+    #if os(macOS) || os(Windows) || os(Linux)
+    @Test("Android destinations are directly selectable from the local run destination")
     @MainActor
     func androidRowsDoNotOverlap() throws {
         prepareRendererIfNeeded()
@@ -184,17 +180,17 @@ struct EditorTopToolbarTests {
         var selected: String?
         let container = UIContainerView(
             rootView: EditorRunDestinationMenu(
-                selectedDestination: .android,
+                selectedDestination: .local,
                 onSelect: { _ in },
                 androidTargets: [avd, phone],
                 onSelectAndroid: { selected = $0.id }
             )
         )
-        container.frame = Rect(x: 0, y: 0, width: 308, height: 500)
+        container.frame = Rect(x: 0, y: 0, width: 376, height: 500)
         container.bounds.size = container.frame.size
         container.layoutIfNeeded()
-        let first = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target.avd:Pixel"))
-        let second = try container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target.device:USB1"))
+        let first = try #require(try? container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target.avd:Pixel")))
+        let second = try #require(try? container.uiNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target.device:USB1")))
         #expect(first.absoluteFrame.maxY <= second.absoluteFrame.minY)
         _ = try container.uiTapNode(matching: .accessibilityIdentifier("AdaEditor.Android.Target.avd:Pixel"))
         #expect(selected == avd.id)

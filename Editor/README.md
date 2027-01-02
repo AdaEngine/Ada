@@ -89,7 +89,7 @@ AdaUI's transparent overlay title-bar configuration and `WindowCaptionControls`
 also support custom layouts. Studio includes a native Settings window and
 contextual cursors. Ada Cloud opens the default browser for PKCE sign-in and
 stores the session in Windows Credential Manager. Apple in-app purchases still
-require Apple platforms. AdaPlayer uses native WinSock and Windows DNS-SD;
+require Apple platforms. Ada Mirror uses native WinSock and Windows DNS-SD;
 manual `host:port` connection is available when discovery is unavailable.
 `AdaEditor.exe --ada-player` opens the Windows player.
 

@@ -490,7 +490,7 @@ extension AppWorlds {
                 index = self.plugins.endIndex
             }
 
-            self.installedPlugins[plugin.pluginIdentifier] = String(reflecting: type(of: plugin))
+            self.installedPlugins[plugin.pluginIdentifier] = _typeName(type(of: plugin), qualified: true)
         }
     }
 }
@@ -632,7 +632,7 @@ public protocol Plugin: Sendable {
 
 extension Plugin {
     public var pluginIdentifier: String {
-        String(reflecting: Self.self)
+        _typeName(Self.self, qualified: true)
     }
 
     public func isLoaded(in _: borrowing AppWorlds) -> Bool {

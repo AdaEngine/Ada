@@ -134,10 +134,15 @@ struct AdaptiveLayoutTests {
         let tester = ViewTester {
             Button { actions.count += 1 } label: { Color.clear }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("edge-button")
                 .ignoresSafeArea([.horizontal, .bottom])
         }.setSize(Size(width: 951, height: 669))
         tester.containerView.safeAreaInsets = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)
         tester.performLayout()
+        let beforeInspection = actions.count
+        #expect(tester.findNodeByAccessibilityIdentifier("edge-button") != nil)
+        #expect(tester.containerView.uiFindNodes(matching: .accessibilityIdentifier("edge-button")).count == 1)
+        #expect(actions.count == beforeInspection)
         let point = Point(925, 655)
         let event = MouseEvent(window: .empty, button: .left, mousePosition: point, phase: .began, modifierKeys: [], time: 0)
         #expect(tester.containerView.point(inside: point, with: event))

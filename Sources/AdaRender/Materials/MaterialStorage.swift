@@ -43,44 +43,47 @@ public struct MaterialTexture {
     }
 }
 
-public final class MaterialStorage {
-    nonisolated(unsafe) public static let shared: MaterialStorage = MaterialStorage()
-    private var materialData: [RID: MaterialStorageData] = [:]
+public final class MaterialStorage: Sendable {
+    public static let shared = MaterialStorage()
 
     private init() {}
 
     // MARK: - Material
 
     public func setValue<T>(_ value: T, for name: String, in material: Material) {
-        guard let data = self.materialData[material.rid] else {
-            return
-        }
+        material.withRenderData { data in
+            guard let data else {
+                return
+            }
 
-        guard let bufferDesc = self.getUniformDescription(for: name, in: data) else {
-            return
-        }
+            guard let bufferDesc = self.getUniformDescription(for: name, in: data) else {
+                return
+            }
 
-        assert(MemoryLayout<T>.stride == bufferDesc.size, "Failed to set value with type \(type(of: value)) to property with type \(bufferDesc)")
+            assert(MemoryLayout<T>.stride == bufferDesc.size, "Failed to set value with type \(type(of: value)) to property with type \(bufferDesc)")
 
-        let buffer = data.uniformBufferSet[bufferDesc.name]
-        unsafe withUnsafePointer(to: value) { pointer in
-            let dataPtr = unsafe UnsafeMutableRawPointer(mutating: UnsafeRawPointer(pointer))
-            unsafe buffer?.setData(dataPtr, byteCount: bufferDesc.size)
+            let buffer = data.uniformBufferSet[bufferDesc.name]
+            unsafe withUnsafePointer(to: value) { pointer in
+                let dataPtr = unsafe UnsafeMutableRawPointer(mutating: UnsafeRawPointer(pointer))
+                unsafe buffer?.setData(dataPtr, byteCount: bufferDesc.size)
+            }
         }
     }
 
     public func getValue<T>(for name: String, in material: Material) -> T? {
-        guard let data = self.materialData[material.rid] else {
-            return nil
-        }
+        material.withRenderData { data in
+            guard let data else {
+                return nil
+            }
 
-        guard let bufferDesc = self.getUniformDescription(for: name, in: data) else {
-            return nil
-        }
+            guard let bufferDesc = self.getUniformDescription(for: name, in: data) else {
+                return nil
+            }
 
-        assert(MemoryLayout<T>.stride == bufferDesc.size, "Failed to get value with type \(T.self) from property with type \(bufferDesc)")
-        let buffer = data.uniformBufferSet[bufferDesc.name]
-        return unsafe buffer?.contents().load(fromByteOffset: 0, as: T.self)
+            assert(MemoryLayout<T>.stride == bufferDesc.size, "Failed to get value with type \(T.self) from property with type \(bufferDesc)")
+            let buffer = data.uniformBufferSet[bufferDesc.name]
+            return unsafe buffer?.contents().load(fromByteOffset: 0, as: T.self)
+        }
     }
 
     public func getUniformDescription(for name: String, in material: MaterialStorageData) -> ShaderResource.ShaderBuffer? {
@@ -89,26 +92,30 @@ public final class MaterialStorage {
     }
 
     public func setTexture(_ texture: MaterialTexture, for name: String, in material: Material) {
-        guard let data = self.materialData[material.rid] else {
-            return
-        }
+        material.withRenderData { data in
+            guard let data else {
+                return
+            }
 
-        guard let samplerDescription = self.getResourceDescription(for: name, in: data) else {
-            return
+            guard let samplerDescription = self.getResourceDescription(for: name, in: data) else {
+                return
+            }
+            data.textures[samplerDescription.name] = texture
         }
-        data.textures[samplerDescription.name] = texture
     }
 
     public func getTexture(for name: String, in material: Material) -> MaterialTexture? {
-        guard let data = self.materialData[material.rid] else {
-            return nil
-        }
+        material.withRenderData { data in
+            guard let data else {
+                return nil
+            }
 
-        guard let samplerDescription = self.getResourceDescription(for: name, in: data) else {
-            return nil
-        }
+            guard let samplerDescription = self.getResourceDescription(for: name, in: data) else {
+                return nil
+            }
 
-        return data.textures[samplerDescription.name]
+            return data.textures[samplerDescription.name]
+        }
     }
 
     public func getResourceDescription(for name: String, in material: MaterialStorageData) -> ShaderResource.ImageSampler? {
@@ -122,10 +129,10 @@ public final class MaterialStorage {
     }
 
     public func setMaterialData(_ materialData: MaterialStorageData, for material: Material) {
-        self.materialData[material.rid] = materialData
+        material.replaceRenderData(materialData)
     }
 
     public func getMaterialData(for material: Material) -> MaterialStorageData? {
-        return self.materialData[material.rid]
+        material.withRenderData { $0 }
     }
 }

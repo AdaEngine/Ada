@@ -61,6 +61,92 @@ struct EditorSceneMeshWorkflowTests {
         #expect(group.components[SceneMeshCollisionGeometry.self] == nil)
     }
 
+    @Test
+    func failedMeshReplacementKeepsTheMeshAtTheEditedTransform() async throws {
+        EditorComponentRegistry.registerBuiltIns()
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent("LiveMeshReplacement-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: project) }
+        try copyModel("Crate.glb", into: project)
+
+        let modelComponent = EditorBuiltInComponentType.model3DSource
+        let transformComponent = EditorBuiltInComponentType.transform
+        let entity = EditorSceneEntity(
+            id: "mesh-group",
+            name: "Mesh Group",
+            enabled: true,
+            parent: nil,
+            components: [
+                modelComponent: [
+                    "source": .string("@res://Crate.glb"),
+                    "meshPlacements": try EditorSceneValue.decode(JSONEncoder().encode([SceneMeshPlacement(id: 1, transform: Transform())]))
+                ],
+                transformComponent: EditorComponentRegistry.defaultPayload(for: transformComponent)
+            ]
+        )
+        let initial = EditorSceneModel(scene: .init(id: "live-mesh", name: "Live mesh"), entities: [entity])
+        let world = World(name: "Live mesh replacement")
+        let application = AppWorlds(main: world)
+        let viewport = EditorSceneViewportModel()
+        defer { viewport.disconnect() }
+        func configure(_ model: EditorSceneModel) throws {
+            viewport.configure(
+                sceneContent: try model.encodedYAML(),
+                model: model,
+                sourceURL: project.appendingPathComponent("Mesh.ascn"),
+                resourceRootURL: project,
+                onSelectionChanged: { _ in },
+                onDocumentContentChanged: { _ in }
+            )
+        }
+
+        var publications: [EditorSceneRuntimeLoadResult] = []
+        try configure(initial)
+        viewport.loadSceneWorld(world, application: application, onLoadingChanged: { _ in }, onLoaded: { publications.append($0) })
+        for _ in 0..<500 where publications.isEmpty { try await Task.sleep(for: .milliseconds(4)) }
+        let initialResult = try #require(publications.last)
+        try #require(initialResult.warnings.isEmpty)
+        let original = try #require(viewport.runtimeEntity(for: entity.id))
+        let meshRootID = try #require(original.components[Model3DSourceState.self]?.rootEntityID)
+        let originalRoot = try #require(world.getEntityByID(meshRootID))
+        try #require(originalRoot.children.contains { $0.components[Mesh3DInstancesComponent.self] != nil })
+
+        var edited = initial
+        edited.entities[0].components[modelComponent]?["source"] = .string("@res://Missing.glb")
+        edited.entities[0].components[transformComponent]?["position"] = .array([.int(2), .int(3), .int(4)])
+        try configure(edited)
+        for _ in 0..<500 where publications.count < 2 { try await Task.sleep(for: .milliseconds(4)) }
+        try #require(publications.count >= 2)
+        let replacementResult = try #require(publications.last)
+        #expect(!replacementResult.warnings.isEmpty)
+        let retained = try #require(viewport.runtimeEntity(for: entity.id))
+        #expect(retained === original)
+        #expect(retained.components[Model3DSourceState.self]?.rootEntityID == meshRootID)
+        #expect(world.getEntityByID(meshRootID) === originalRoot)
+        #expect(retained.components[Transform.self]?.position == Vector3(2, 3, 4), "Retained mesh must use the edited transform")
+
+        viewport.beginSpatialTransform(editorID: entity.id)
+        viewport.updateSpatialTransform(Transform(position: Vector3(7, 8, 9)), editorID: entity.id)
+        viewport.endSpatialTransform()
+        try #require(retained.components[Transform.self]?.position == Vector3(7, 8, 9))
+
+        // Undo the drag back to the revision whose mesh replacement failed.
+        try configure(edited)
+        for _ in 0..<500 where publications.count < 3 { try await Task.sleep(for: .milliseconds(4)) }
+        try #require(publications.count >= 3)
+        #expect(retained.components[Transform.self]?.position == Vector3(2, 3, 4), "Undo must restore the retained mesh transform")
+
+        // Restore only the source. Its original mesh is already installed in the viewport.
+        var restored = edited
+        restored.entities[0].components[modelComponent] = entity.components[modelComponent]
+        try configure(restored)
+        for _ in 0..<500 where publications.count < 4 { try await Task.sleep(for: .milliseconds(4)) }
+        try #require(publications.count >= 4)
+        #expect(publications.last?.warnings.isEmpty == true)
+        #expect(viewport.runtimeEntity(for: entity.id) === original)
+        #expect(world.getEntityByID(meshRootID) === originalRoot)
+    }
+
     @Test("Ineligible GLB collision keeps the ordinary animated model visible")
     func animatedModelRemainsVisible() throws {
         let project = FileManager.default.temporaryDirectory.appendingPathComponent("SceneMeshAnimated-\(UUID().uuidString)")

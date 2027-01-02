@@ -10,6 +10,10 @@ import Foundation
 import JavaScriptKit
 #endif
 import Math
+#if ADA_OPENXR
+import SAGAVulkan
+#endif
+import Synchronization
 
 /// Global information about buffer index.
 public enum GlobalBufferIndex {
@@ -70,9 +74,10 @@ public final class RenderEngine: RenderBackend, Sendable {
     nonisolated(unsafe) public private(set) static var shared: RenderEngine!
 
     private let renderBackend: RenderBackend
+    let fallbackTextures = Mutex<[Texture2D.Fallback: Texture2D]>([:])
 
     var supportsDeferredWindowFrames: Bool {
-        #if os(macOS) && SAGA_METAL && canImport(SAGACompiler)
+        #if (os(macOS) || os(iOS)) && SAGA_METAL && canImport(SAGACompiler)
         renderBackend is SAGAMetalRenderBackend
         #else
         false
@@ -211,6 +216,19 @@ extension RenderDevice {
 }
 
 extension RenderEngine {
+    #if ADA_OPENXR
+    @MainActor
+    package static func installImmersiveDevice(_ device: VulkanDevice) throws {
+        guard unsafe shared == nil else { throw ImmersiveRenderError.rendererAlreadyRunning }
+        unsafe shared = RenderEngine(renderBackend: SAGANativeRenderBackend(external: device))
+    }
+
+    @MainActor
+    package static func uninstallImmersiveDevice() {
+        unsafe shared = nil
+    }
+    #endif
+
     package static func setupRenderEngine(isolation: isolated (any Actor)? = #isolation) throws {
         // Guard: only the first caller creates the engine; subsequent callers (e.g. SceneView
         // subworld) reuse the existing instance so the main window registration is preserved.

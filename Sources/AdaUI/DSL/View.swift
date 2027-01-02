@@ -32,14 +32,13 @@ public protocol View {
 extension View {
     @MainActor @preconcurrency
     public static func _makeView(_ view: _ViewGraphNode<Self>, inputs: _ViewInputs) -> _ViewOutputs {
-        let stateContainer = inputs.requiresStateContainer(for: view.value) ? ViewStateContainer() : nil
-        let resolvedInputs = inputs.resolveStorages(in: view.value, stateContainer: stateContainer)
+        let (resolvedInputs, stateContainer) = inputs.resolveViewStorages(in: view.value)
 
         if let builder = view.value as? ViewNodeBuilder {
             let node = builder.buildViewNode(in: inputs)
             node.updateEnvironment(inputs.environment)
             node.stateContainer = stateContainer
-            resolvedInputs.registerNodeForStorages(node)
+            resolvedInputs.registerNodeForStorages(node, resolvedType: Self.self)
             return _ViewOutputs(node: node)
         }
 
@@ -49,7 +48,7 @@ extension View {
         // Class bodies retain the dynamic check for builder-conforming subclasses.
         if resolvedInputs.propertyStorages.isEmpty,
             Self.Body.self is any ViewNodeBuilder.Type || Self.Body.self is AnyClass,
-            let builder = view[\.body].value as? ViewNodeBuilder {
+            let builder = view.value.body as? ViewNodeBuilder {
             let node = builder.buildViewNode(in: inputs)
             node.updateEnvironment(inputs.environment)
             node.stateContainer = stateContainer
@@ -62,13 +61,13 @@ extension View {
                 bypassSingleChildLayout: true,
                 buildImmediately: false,
                 body: { inputs in
-                    let body = _ViewGraphNode(value: view.value)[\.body]
+                    let body = _ViewGraphNode(value: view.value.body)
                     return Self.Body._makeListView(body, inputs: inputs)
                 }
             )
             node.updateEnvironment(inputs.environment)
             node.stateContainer = stateContainer
-            resolvedInputs.registerNodeForStorages(node)
+            resolvedInputs.registerNodeForStorages(node, resolvedType: Self.self)
             node.invalidateContent()
             return _ViewOutputs(node: node)
         }
@@ -76,14 +75,13 @@ extension View {
 
     @MainActor @preconcurrency
     public static func _makeListView(_ view: _ViewGraphNode<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        let stateContainer = inputs.input.requiresStateContainer(for: view.value) ? ViewStateContainer() : nil
-        let resolvedInputs = inputs.input.resolveStorages(in: view.value, stateContainer: stateContainer)
+        let (resolvedInputs, stateContainer) = inputs.input.resolveViewStorages(in: view.value)
 
         if let builder = view.value as? ViewNodeBuilder {
             let node = builder.buildViewNode(in: inputs.input)
             node.updateEnvironment(inputs.input.environment)
             node.stateContainer = stateContainer
-            resolvedInputs.registerNodeForStorages(node)
+            resolvedInputs.registerNodeForStorages(node, resolvedType: Self.self)
             return _ViewListOutputs(outputs: [_ViewOutputs(node: node)])
         }
 
@@ -95,7 +93,7 @@ extension View {
                 bypassSingleChildLayout: true,
                 buildImmediately: false,
                 body: { inputs in
-                    let body = _ViewGraphNode(value: view.value)[\.body]
+                    let body = _ViewGraphNode(value: view.value.body)
                     return Self.Body._makeListView(body, inputs: inputs)
                 }
             )
@@ -106,17 +104,8 @@ extension View {
             return _ViewListOutputs(outputs: [_ViewOutputs(node: node)])
         }
 
-        let body = view[\.body]
-        if let builder = body.value as? ViewNodeBuilder, resolvedInputs.propertyStorages.isEmpty {
-            let node = builder.buildViewNode(in: inputs.input)
-            node.updateEnvironment(inputs.input.environment)
-            node.stateContainer = stateContainer
-            resolvedInputs.registerNodeForStorages(node)
-            return _ViewListOutputs(outputs: [_ViewOutputs(node: node)])
-        }
-
-        let inputs = inputs.input.resolveStorages(in: body.value)
-        return Self.Body._makeListView(body, inputs: _ViewListInputs(input: inputs))
+        // The child's own list builder resolves its properties, including state.
+        return Self.Body._makeListView(_ViewGraphNode(value: view.value.body), inputs: inputs)
     }
 }
 

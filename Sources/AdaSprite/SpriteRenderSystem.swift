@@ -124,6 +124,9 @@ public struct SpriteDrawData: Resource, DefaultValue {
     /// Automatic instancing on capable devices, or the expanded-vertex reference path.
     public var renderingMode: SpriteRenderingMode = .automatic
     var instancing = SpriteInstancingData()
+    #if os(WASI)
+    var webRuns = WebSpriteRuns()
+    #endif
     var usesInstancing = false
 
     public static let defaultValue: SpriteDrawData = {
@@ -348,9 +351,21 @@ public struct SpriteRenderSystem {
         let usesInstancing = spriteData.renderingMode == .automatic && device.supportsInstancedVertexInputs
         spriteData.usesInstancing = usesInstancing
         spriteData.instancing.instances.elements.removeAll(keepingCapacity: true)
+        let runs = additionalSprites.runs
+        #if os(WASI)
+        // A mixed list needs the full affine layout and one continuous batch range.
+        let onlyRuns = usesInstancing && !runs.isEmpty && !renderItems.items.items.isEmpty && renderItems.items.items.allSatisfy {
+            ($0.drawPass as? SpriteDrawPass)?.runIndex != nil
+        }
+        spriteData.webRuns.begin(runs, enabled: onlyRuns)
+        #endif
         let pipeline: RenderPipeline
         if usesInstancing {
+            #if os(WASI)
+            pipeline = onlyRuns ? spriteData.webRuns.pipeline(device: device) : spriteData.instancing.pipeline(device: device)
+            #else
             pipeline = spriteData.instancing.pipeline(device: device)
+            #endif
         } else {
             pipeline = spriteRenderPipeline.pipeline(device: device)
         }
@@ -383,7 +398,6 @@ public struct SpriteRenderSystem {
             }
         }
 
-        let runs = additionalSprites.runs
         var runID = -1
         let occupied = runs.isEmpty ? Set<Entity.ID>() : Set(renderItems.items.items.lazy.map(\.entity))
         for index in renderItems.items.items.indices {
@@ -399,7 +413,7 @@ public struct SpriteRenderSystem {
                     renderItems.items.items[index].batchRange = 0..<0
                     continue
                 }
-                appendRun(run, instanced: usesInstancing)
+                appendRun(run, index: offset, instanced: usesInstancing)
                 let end = instanceCount + Int32(run.quads.count)
                 let range = instanceCount..<end
                 spriteBatches.batches[runID] = SpriteBatch(texture: run.texture, range: range, graphMaterial: nil)
@@ -487,6 +501,12 @@ public struct SpriteRenderSystem {
 
         finishCurrentBatch()
         if usesInstancing {
+            #if os(WASI)
+            if onlyRuns && !spriteData.webRuns.quads.isEmpty {
+                if spriteData.instancing.indices.buffer == nil { spriteData.instancing.indices.write(to: device) }
+                spriteData.webRuns.upload(to: device)
+            }
+            #endif
             if !spriteData.instancing.instances.isEmpty {
                 spriteData.instancing.upload(to: device)
             }
@@ -505,7 +525,13 @@ public struct SpriteRenderSystem {
 
     // MARK: - Private
 
-    private func appendRun(_ run: SpriteRun, instanced: Bool) {
+    private func appendRun(_ run: SpriteRun, index: Int, instanced: Bool) {
+        #if os(WASI)
+        if spriteData.webRuns.isActive {
+            spriteData.webRuns.append(run, index: index)
+            return
+        }
+        #endif
         let coords = run.texture.textureCoordinates
         if instanced {
             SpriteRun.write(run.quads, layer: run.layer, uv: coords, into: &spriteData.instancing.instances.elements)

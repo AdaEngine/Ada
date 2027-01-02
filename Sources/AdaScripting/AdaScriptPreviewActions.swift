@@ -44,7 +44,7 @@ final class AdaScriptPreviewActions {
             return (input, index)
         }
         for (name, action) in snapshot.source.scriptActions where action.script == script {
-            let program = try AdaScriptViewProgram.previewAction(sources, script: script, method: action.method)
+            let program = try AdaScriptViewProgram.previewAction(sources, script: script, method: action.method, environment: session.environment)
             var symbols = NativeViewSession.Symbols()
             symbols.values = names + program.parameters
             let operations = try Self.lower(program.instructions, fields: names, session: session, symbols: symbols)

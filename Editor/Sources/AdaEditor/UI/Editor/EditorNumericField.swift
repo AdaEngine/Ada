@@ -2,8 +2,64 @@
 import Foundation
 import Math
 
+enum EditorMonospaceFont {
+    private static let resource: FontResource? = Bundle.editor.url(
+        forResource: "JetBrainsMono-Regular",
+        withExtension: "ttf",
+        subdirectory: "Assets/Fonts"
+    ).flatMap { FontResource.custom(fontPath: $0) }
+
+    static func font(size: Double) -> Font {
+        guard let resource else {
+            return .system(size: size)
+        }
+        return Font(fontResource: resource, pointSize: size)
+    }
+}
+
 struct EditorNumericField: View {
     enum Kind: Equatable { case decimal, integer, unsigned }
+
+    enum Appearance: Equatable {
+        case standard
+        case mobileInspector
+        case desktopTransform
+
+        var valueFont: Font {
+            switch self {
+            case .standard: .system(size: 11)
+            case .mobileInspector: EditorMonospaceFont.font(size: 14)
+            case .desktopTransform: EditorMonospaceFont.font(size: 12)
+            }
+        }
+
+        var cornerRadius: Float {
+            switch self {
+            case .standard: AdaEngineStyleLayoutSpec.workspaceControlRadius
+            case .mobileInspector: 12
+            case .desktopTransform: 8
+            }
+        }
+
+        var axisInset: Float {
+            switch self {
+            case .standard: AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 24
+            case .mobileInspector: 29
+            case .desktopTransform: 23
+            }
+        }
+
+        func restingFill(in colors: EditorThemeColors) -> Color {
+            switch self {
+            case .standard:
+                colors.surface
+            case .mobileInspector:
+                colors.background.opacity(0.65)
+            case .desktopTransform:
+                Color(red: colors.surfaceElevated.red * 0.7, green: colors.surfaceElevated.green * 0.7, blue: colors.surfaceElevated.blue * 0.7)
+            }
+        }
+    }
 
     struct Rejection: LocalizedError {
         let errorDescription: String?
@@ -50,6 +106,9 @@ struct EditorNumericField: View {
     let title: String
     let value: String
     var readValue: (() -> String)?
+    /// Sampled values can change between view updates. Freeze the edit target
+    /// on press and cancel an active gesture when its source moves on.
+    var liveRevision: (() -> String)?
     var axis: String?
     var displayOverride: String?
     var rule = Rule()
@@ -59,6 +118,7 @@ struct EditorNumericField: View {
     var activate: () -> Bool = { false }
     var preview: ((String?) throws -> String?)?
     var preferredHeight: Float?
+    var appearance = Appearance.standard
     var onBegin: (() -> Void)?
     var onSubmit: (() -> Void)?
     let commit: (String) throws -> Void
@@ -67,6 +127,7 @@ struct EditorNumericField: View {
     @Environment(\.isEnabled) private var isEnabled
     @State private var state = TextFieldHorizontalAdjustment.State.idle
     @State private var draft = ""
+    @State private var activeRevision: String?
     @State private var adjustment: Adjustment?
     @State private var error: String?
 
@@ -78,7 +139,7 @@ struct EditorNumericField: View {
         #endif
     }
 
-    private var axisWidth: Float { AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 18 : 24 }
+    private var axisWidth: Float { appearance.axisInset }
     private var fieldHeight: Float {
         #if os(iOS)
             Self.height
@@ -94,6 +155,7 @@ struct EditorNumericField: View {
         rule: Rule = .init(),
         context: @escaping () -> String = { "" },
         height: Float? = nil,
+        appearance: Appearance = .standard,
         preview: ((String?) throws -> String?)? = nil,
         activate: @escaping () -> Bool = { false },
         onSubmit: (() -> Void)? = nil
@@ -112,47 +174,79 @@ struct EditorNumericField: View {
             activate: activate,
             preview: preview,
             preferredHeight: height,
+            appearance: appearance,
             onSubmit: onSubmit,
             commit: { text.wrappedValue = $0 }
         )
     }
 
     var body: some View {
+        if appearance == .desktopTransform {
+            VStack(alignment: .leading, spacing: 3) {
+                input
+                if let error {
+                    Text(verbatim: error)
+                        .font(.system(size: 10))
+                        .foregroundColor(theme.editorColors.controlDestructive)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .allowsHitTesting(false)
+                }
+            }
+        } else {
+            input
+        }
+    }
+
+    private var input: some View {
         let colors = theme.editorColors
         let active = state == .editing || state == .adjusting || state == .focused
-        let radius = AdaEngineStyleLayoutSpec.workspaceControlRadius
+        let radius = appearance.cornerRadius
         let field = RoundedRectangleShape(cornerRadius: radius)
+        let restingFill = appearance.restingFill(in: colors)
         let label = axis.map { L10n.text("\(L10n.tr(title)), \($0) axis") } ?? L10n.tr(title)
-        TextField(label, text: .init(get: displayText, set: { draft = $0; error = nil }))
+        return TextField(label, text: .init(get: displayText, set: { draft = $0; error = nil }))
             .horizontalAdjustment(TextFieldHorizontalAdjustment(
                 revision: revision,
                 identity: identity,
                 leadingInset: axis == nil ? 0 : axisWidth,
-                isCurrent: isCurrent,
+                isCurrent: {
+                    guard isCurrent() else {
+                        return false
+                    }
+                    guard let activeRevision else {
+                        return true
+                    }
+                    return liveRevision?() == activeRevision
+                },
                 activate: activate,
                 beginEditing: {
                     error = nil
-                    draft = localized(value)
+                    draft = localized(inputValue)
                     return draft
                 },
                 endEditing: submit,
                 onAdjustment: adjust,
                 onStateChange: { next in
+                    if let liveRevision {
+                        if next == .pressed || next == .editing || next == .adjusting {
+                            if activeRevision == nil { activeRevision = liveRevision() }
+                        } else if activeRevision != nil {
+                            activeRevision = nil
+                        }
+                    }
                     if next != state && (next == .editing || next == .adjusting) { onBegin?() }
                     state = next
                 }
             ))
             .textFieldStyle(PlainTextFieldStyle())
-            .font(.system(size: 11))
+            .font(appearance.valueFont)
             .foregroundColor(isEnabled ? colors.text : colors.muted)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: fieldHeight, maxHeight: fieldHeight)
-            .background(field.fill(state == .adjusting ? colors.blue.opacity(0.18) : state == .pressed ? colors.border : colors.surface))
+            .background(field.fill(state == .adjusting ? colors.blue.opacity(0.18) : state == .pressed ? colors.border : restingFill))
             .overlay(anchor: .leading) {
                 if let axis {
-                    Text(axis).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
-                        .frame(width: axisWidth, height: fieldHeight)
-                        .background(RoundedRectangleShape(cornerRadius: radius).fill(Self.axisColor(axis, fallback: colors.muted)))
-                        .allowsHitTesting(false)
+                    axisBadge(axis, colors: colors, radius: radius)
                 }
             }
             .overlay(anchor: .bottomLeading) {
@@ -161,7 +255,7 @@ struct EditorNumericField: View {
                 }
             }
             .overlay {
-                if state == .hover, value.count <= 8 {
+                if state == .hover, inputValue.count <= 8 {
                     GeometryReader { geometry in
                         if geometry.size.width >= (axis == nil ? 96 : 120) {
                             HStack {
@@ -181,7 +275,7 @@ struct EditorNumericField: View {
                     .allowsHitTesting(false)
             }
             .overlay(anchor: .bottomLeading) {
-                if let error {
+                if appearance != .desktopTransform, let error {
                     Text(verbatim: error).font(.system(size: 10)).foregroundColor(.red)
                         .padding(.horizontal, 4)
                         .background(field.fill(colors.surfaceElevated))
@@ -189,6 +283,38 @@ struct EditorNumericField: View {
                         .allowsHitTesting(false)
                 }
             }
+    }
+
+    @ViewBuilder
+    private func axisBadge(_ axis: String, colors: EditorThemeColors, radius: Float) -> some View {
+        if appearance != .standard {
+            let mobile = appearance == .mobileInspector
+            let tint = switch axis {
+            case "X": colors.controlDestructive
+            case "Y": colors.controlPositive
+            case "Z": colors.controlInfo
+            case "W": colors.controlInspect
+            default: colors.muted
+            }
+            Text(axis)
+                .font(.system(size: mobile ? 12 : 10, weight: .semibold))
+                .foregroundColor(isEnabled || mobile ? tint : tint.opacity(0.78))
+                .frame(width: mobile ? 20 : 18, height: mobile ? 24 : 19)
+                .background(RoundedRectangleShape(cornerRadius: mobile ? 6 : 4).fill(tint.opacity(0.16)))
+                .padding(.leading, mobile ? 7 : 5)
+                .allowsHitTesting(false)
+        } else {
+            Text(axis)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: axisWidth, height: fieldHeight)
+                .background(RoundedRectangleShape(cornerRadius: radius).fill(Self.axisColor(axis, fallback: colors.muted)))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var inputValue: String {
+        liveRevision == nil ? value : (readValue?() ?? value)
     }
 
     private func displayText() -> String {
@@ -212,7 +338,7 @@ struct EditorNumericField: View {
         guard reason != .cancelled else {
             return true
         }
-        if text == localized(value) {
+        if text == localized(inputValue) {
             if reason == .submit { onSubmit?() }
             return true
         }
@@ -225,7 +351,7 @@ struct EditorNumericField: View {
                 try commit(specialText)
             } else if let parsed = rule.number(normalized), rule.contains(parsed) || rule.clampsTypedValue {
                 let accepted = rule.clampsTypedValue ? parsed.clamped(to: rule) : parsed
-                if accepted != rule.number(value) { try commit(accepted.text) }
+                if accepted != rule.number(inputValue) { try commit(accepted.text) }
             } else if reason == .submit {
                 if let minimum = rule.minimum, let maximum = rule.maximum, rule.number(normalized) != nil {
                     error = L10n.text("Enter a number from \(minimum) to \(maximum).")
@@ -274,7 +400,7 @@ struct EditorNumericField: View {
             anchor: initial,
             raw: initial,
             lastValidSource: initial,
-            displayed: value
+            displayed: inputValue
         )
         drag.pixels += delta
         drag.ticks = (drag.ticks + delta).truncatingRemainder(dividingBy: 8)
@@ -307,7 +433,7 @@ struct EditorNumericField: View {
     }
 
     private func adjustmentStart() -> EditorNumericValue? {
-        rule.number(value) ?? rule.adjustmentSeed.flatMap(rule.number)
+        rule.number(inputValue) ?? rule.adjustmentSeed.flatMap(rule.number)
     }
 
     private func clearAdjustment() {

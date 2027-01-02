@@ -12,7 +12,7 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Turn your dictated prompt into text for the editor.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Find AdaPlayer devices to test your game over Wi-Fi.</string>
+	<string>Find Ada Mirror devices to test your game over Wi-Fi.</string>
 	<key>NSBonjourServices</key>
 	<array><string>_adaplayer._tcp</string></array>
     <key>AdaCloudAPIURL</key>
@@ -110,6 +110,8 @@
 		<true/>
 	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>LSSupportsGameMode</key>
 	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>

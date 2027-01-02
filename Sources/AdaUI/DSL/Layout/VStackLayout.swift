@@ -40,6 +40,10 @@ public struct VStackLayout: Layout {
             cache.minSize += minSize
             cache.maxSizes.append(maxSize)
             cache.maxSize += maxSize
+            if maxSize.height > minSize.height {
+                let spacer = subview.node is SpacerViewNode
+                cache.flexibility.append(index, spacer: spacer, expands: !spacer && isExplicitlyFlexibleHeightSubview(subview))
+            }
 
             if index != 0 {
                 let space = self.spacing ?? 8
@@ -69,12 +73,7 @@ public struct VStackLayout: Layout {
                 height: partialResult.height + subviewSize.height
             )
         }
-        let hasFlexibleSubviews = (0..<subviews.count)
-            .contains { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-
-        guard let proposedHeight = finiteDimension(proposal.height), hasFlexibleSubviews else {
+        guard let proposedHeight = finiteDimension(proposal.height), !cache.flexibility.isEmpty else {
             return Size(width: idealSize.width, height: idealSize.height + cache.totalSubviewSpacing)
         }
 
@@ -121,53 +120,17 @@ public struct VStackLayout: Layout {
                 idealHeight += sanitizedSize.height
                 return sanitizedSize
             }
-        let hasFlexibleSubviews = (0..<subviews.count)
-            .contains { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-
         let layoutHeight: Float
-        if hasFlexibleSubviews {
+        if !cache.flexibility.isEmpty {
             let maximumLayoutHeight = max(cache.maxSize.height, idealHeight) + cache.totalSubviewSpacing
             layoutHeight = min(maximumLayoutHeight, bounds.height)
         } else {
             layoutHeight = min(idealHeight + cache.totalSubviewSpacing, bounds.height)
         }
-        let fallbackFlexibleIndices = (0..<subviews.count)
-            .filter { index in
-                isFlexibleSubview(index: index, cache: cache)
-            }
-        let spacerFlexibleIndices = fallbackFlexibleIndices.filter { index in
-            isSpacerSubview(subviews[index])
-        }
-        let nonSpacerFlexibleIndices = fallbackFlexibleIndices.filter { index in
-            !isSpacerSubview(subviews[index])
-        }
-        let explicitFlexibleIndices = nonSpacerFlexibleIndices.filter { index in
-            isExplicitlyFlexibleHeightSubview(subviews[index])
-        }
-
-        let layoutPriorities = subviews.map(\.layoutPriority)
         let availableSpace = layoutHeight - idealHeight - cache.totalSubviewSpacing
-        let distributedFlexibleIndices: [Int]
-        if availableSpace > 0 {
-            if !explicitFlexibleIndices.isEmpty {
-                distributedFlexibleIndices = explicitFlexibleIndices
-            } else if !spacerFlexibleIndices.isEmpty {
-                distributedFlexibleIndices = spacerFlexibleIndices
-            } else {
-                distributedFlexibleIndices = fallbackFlexibleIndices
-            }
-        } else {
-            distributedFlexibleIndices =
-                nonSpacerFlexibleIndices.isEmpty
-                ? fallbackFlexibleIndices
-                : nonSpacerFlexibleIndices
-        }
+        let distributedFlexibleIndices = cache.flexibility.indices(for: availableSpace)
 
-        let distributedPriorityCount = Set(distributedFlexibleIndices.map { layoutPriorities[$0] }).count
-
-        if distributedPriorityCount > 1 || availableSpace < 0 {
+        if availableSpace < 0 || cache.flexibility.hasMixedPriorities(in: distributedFlexibleIndices, subviews: subviews) {
             let assignedHeights = stackAssignedMainAxisSizes(
                 idealSizes: idealSizes.map(\.height),
                 minSizes: subviews.enumerated()
@@ -178,7 +141,7 @@ public struct VStackLayout: Layout {
                         )
                     },
                 maxSizes: cache.maxSizes.map(\.height),
-                layoutPriorities: layoutPriorities,
+                layoutPriorities: subviews.map(\.layoutPriority),
                 flexibleIndices: distributedFlexibleIndices,
                 availableSpace: availableSpace
             )
@@ -195,25 +158,30 @@ public struct VStackLayout: Layout {
                 origin.y += newHeight
             }
         } else {
-            let equalizedSpacerHeights = equalizedSpacerMainAxisSizes(
-                idealSizes: idealSizes.map(\.height),
-                maxSizes: cache.maxSizes.map(\.height),
-                spacerIndices: distributedFlexibleIndices.filter { isSpacerSubview(subviews[$0]) },
-                availableSpace: max(layoutHeight - idealHeight - cache.totalSubviewSpacing, 0)
-            )
-            var restOfFlexibleViews = distributedFlexibleIndices.count
+            let equalizedSpacerHeights: [Float]?
+            if availableSpace > 0, cache.flexibility.growsSpacers {
+                equalizedSpacerHeights = equalizedSpacerMainAxisSizes(
+                    idealSizes: idealSizes.map(\.height),
+                    maxSizes: cache.maxSizes.map(\.height),
+                    spacerIndices: distributedFlexibleIndices,
+                    availableSpace: availableSpace
+                )
+            } else {
+                equalizedSpacerHeights = nil
+            }
+            // Both sequences are in source order. Consume each flexible index once.
+            var remaining = distributedFlexibleIndices[...]
             var availableSpace = max(availableSpace, 0)
 
             for (index, subview) in subviews.enumerated() {
                 var idealHeight = equalizedSpacerHeights?[index] ?? idealSizes[index].height
                 let isFlexible = isFlexibleSubview(index: index, cache: cache)
-                let participatesInDistribution = distributedFlexibleIndices.contains(index)
 
-                if equalizedSpacerHeights == nil && isFlexible && participatesInDistribution && restOfFlexibleViews > 0 {
-                    let slot = max(availableSpace, 0) / Float(restOfFlexibleViews)
+                if equalizedSpacerHeights == nil && remaining.first == index {
+                    let slot = max(availableSpace, 0) / Float(remaining.count)
                     idealHeight += slot
                     availableSpace -= slot
-                    restOfFlexibleViews -= 1
+                    remaining.removeFirst()
                 }
 
                 origin.y += cache.subviewSpacings[index]
@@ -257,11 +225,6 @@ public struct VStackLayout: Layout {
         let maxHeight = cache.maxSizes[index].height
         let minHeight = cache.minSizes[index].height
         return maxHeight > minHeight
-    }
-
-    @inline(__always)
-    private func isSpacerSubview(_ subview: LayoutSubview) -> Bool {
-        subview.node is SpacerViewNode
     }
 
     private func compressionMinHeight(

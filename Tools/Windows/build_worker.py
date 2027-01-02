@@ -55,6 +55,10 @@ def main():
     for name in ["swift", "gravity", "scratch", "saga", "application-id", "label", "debug-keystore"]:
         parser.add_argument("--" + name)
     parser.add_argument("--configuration", choices=["debug", "release"], default="release")
+    parser.add_argument("--openxr", choices=["quest", "pico"])
+    parser.add_argument("--native-extensions", action="store_true")
+    for flag in ("no-hand-tracking", "no-hand-grab", "no-haptics"):
+        parser.add_argument("--" + flag, action="store_true")
     parser.add_argument("--abi", choices=["arm64-v8a", "x86_64", "all"], default="arm64-v8a")
     parser.add_argument("--serve", action="store_true")
     args = parser.parse_args()
@@ -98,6 +102,13 @@ def main():
                "--product", args.product, "--application-id", args.application_id,
                "--label", args.label or args.product, "--abi", args.abi,
                "--configuration", args.configuration, "--scratch", scratch, "--output", args.output]
+    if args.openxr:
+        command += ["--openxr", args.openxr]
+        for flag in ("no_hand_tracking", "no_hand_grab", "no_haptics"):
+            if getattr(args, flag):
+                command.append("--" + flag.replace("_", "-"))
+    if args.native_extensions:
+        command.append("--native-extensions")
     if args.debug_keystore:
         command += ["--debug-keystore", args.debug_keystore]
     run(command, env=env)

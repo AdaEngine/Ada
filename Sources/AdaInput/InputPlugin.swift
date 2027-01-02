@@ -17,23 +17,25 @@ public struct InputPlugin: Plugin {
 
     private let mapsTouchToMouse: Bool
     private let actions: [InputAction]?
+    private let monitorsGameControllers: Bool
 
     /// Uses an explicit map, or loads `.ada/project.json` from the working directory for Swift games.
-    public init(actions: [InputAction]? = nil, mapsTouchToMouse: Bool = false) {
+    public init(actions: [InputAction]? = nil, mapsTouchToMouse: Bool = false, monitorsGameControllers: Bool = true) {
         self.mapsTouchToMouse = mapsTouchToMouse
         self.actions = actions
+        self.monitorsGameControllers = monitorsGameControllers
     }
 
     public func setup(in app: AppWorlds) {
         MouseCaptureComponent.registerComponent()
         #if canImport(Darwin)
-            let appleGameControllerManager = AppleGameControllerManager()
-            controllerEngine = appleGameControllerManager
+            controllerEngine = monitorsGameControllers ? AppleGameControllerManager() : nil
         #else
             controllerEngine = nil
         #endif
 
         var input = Input(gameControllerEngine: controllerEngine)
+        if monitorsGameControllers { input.platformGamepads = PlatformGamepadInput.makeDefault() }
         input.mapsTouchToMouse = mapsTouchToMouse
         do {
             if let actions {
@@ -59,7 +61,9 @@ public struct InputPlugin: Plugin {
     }
 
     public func destroy(for app: borrowing AppWorlds) {
-        app.main.getResource(Input.self)?.releasePointerCapture()
+        let input = app.main.getResource(Input.self)
+        input?.releasePointerCapture()
+        input?.platformGamepads?.stop()
         controllerEngine?.stopMonitoring()
     }
 }
@@ -114,6 +118,9 @@ public struct InputEventParseSystem {
     public func update(context _: UpdateContext) {
         input.beginActionFrame()
         input.mouseDelta = .zero
+        if let gamepads = input.platformGamepads {
+            gamepads.poll(into: &input)
+        }
         input.flushPendingEvents()
         for event in input.eventsPool {
             switch event {
@@ -170,6 +177,7 @@ public struct InputEventParseSystem {
                 input.keyboardState = Input.KeyboardState(event: keyboardEvent)
             case let gamepadConnectionEvent as GamepadConnectionEvent:
                 if gamepadConnectionEvent.isConnected {
+                    guard input.gamepads[gamepadConnectionEvent.gamepadId] == nil else { continue }
                     let controllerType = gamepadConnectionEvent.gamepadInfo?.type ?? "Unknown"
                     let controllerName = gamepadConnectionEvent.gamepadInfo?.name ?? "Unknown"
 
@@ -221,17 +229,39 @@ public func InputEventsCleanup(
 
 @System
 @inline(__always)
+@MainActor
 public func InputStartup(
-    _ input: ResMut<Input>
-) async {
-    input.wrappedValue.gameControllerEngine?.startMonitoring()
-
-    guard let stream = input.wrappedValue.gameControllerEngine?.makeEventStream() else {
+    _ world: World
+) {
+    guard let controllerEngine = world.getResource(Input.self)?.gameControllerEngine else {
         return
     }
-    Task { @MainActor in
+    // Monitoring publishes already-connected controllers synchronously.
+    let stream = controllerEngine.makeEventStream()
+    controllerEngine.startMonitoring()
+    let task = Task { @MainActor [weak world] in
         for await event in stream {
-            input.wrappedValue.receiveEvent(event)
+            guard let world, world.getResource(Input.self) != nil else {
+                return
+            }
+            world.getRefResource(Input.self).wrappedValue.receiveEvent(event)
         }
+    }
+    world.insertResource(GameControllerInputMonitor(task: task, engine: controllerEngine))
+}
+
+@MainActor
+private final class GameControllerInputMonitor: Resource {
+    let task: Task<Void, Never>
+    let engine: any GameControllerEngine
+
+    init(task: Task<Void, Never>, engine: any GameControllerEngine) {
+        self.task = task
+        self.engine = engine
+    }
+
+    isolated deinit {
+        task.cancel()
+        engine.stopMonitoring()
     }
 }

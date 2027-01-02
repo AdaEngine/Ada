@@ -17,13 +17,11 @@ public struct WindowGroup<Content: View>: AppScene {
     /// Content view
     let content: Content
 
-    /// The file path to use for the `AssetsPlugin`.
-    let filePath: StaticString
-    let assetBundle: Bundle?
+    private var window: DefaultAppWindow
+    private var usesNativeWindowResolution = false
 
     public var body: some AppScene {
-        DefaultAppWindow(filePath: filePath, assetBundle: assetBundle)
-            .addPlugins(WindowGroupPlugin(content: self.content))
+        window.addPlugins(WindowGroupPlugin(content: content, usesNativeWindowResolution: usesNativeWindowResolution))
     }
 
     /// Creates a window group.
@@ -31,13 +29,29 @@ public struct WindowGroup<Content: View>: AppScene {
     /// - Parameter filePath: The file path to use for the `AssetsPlugin`.
     public init(@ViewBuilder content: () -> Content, filePath: StaticString = #filePath, assetBundle: Bundle? = nil) {
         self.content = content()
-        self.filePath = filePath
-        self.assetBundle = assetBundle
+        self.window = DefaultAppWindow(filePath: filePath, assetBundle: assetBundle)
+    }
+
+    /// Lets a Studio host narrow its own plugins independently of project viewports.
+    @_spi(AdaEngine)
+    public func configureDefaultPlugins(_ configure: @escaping @Sendable (DefaultPlugins) -> DefaultPlugins) -> Self {
+        var group = self
+        group.window.configurePlugins = configure
+        return group
+    }
+
+    /// Present this window at native resolution without changing project cameras.
+    @_spi(AdaEngine)
+    public func nativeWindowResolution(_ enabled: Bool) -> Self {
+        var group = self
+        group.usesNativeWindowResolution = enabled
+        return group
     }
 }
 
 package struct WindowGroupPlugin<Content: View>: Plugin, @unchecked Sendable {
     let content: Content
+    var usesNativeWindowResolution = false
 
     package func setup(in app: borrowing AppWorlds) {
         if app.getResource(ApplicationFramePacing.self) == nil {
@@ -52,6 +66,7 @@ package struct WindowGroupPlugin<Content: View>: Plugin, @unchecked Sendable {
 
         var camera = Camera()
         camera.backgroundColor = .clear
+        camera.usesNativeWindowResolution = usesNativeWindowResolution
         let cameraEntity = app.spawn(bundle: Camera2D(camera: camera))
         cameraEntity.components += WindowRenderOnDemand()
     }

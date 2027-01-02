@@ -37,10 +37,8 @@ final class EditorDecalEditing {
         self.enabled = enabled
     }
 
-    func sync(ownerID: String?, model: EditorSceneModel?) {
-        let updated = ownerID.flatMap { owner in
-            model?.entities.first { $0.id == owner }.flatMap(Self.source)
-        }?.entries ?? []
+    func sync(ownerID: String?, entity: EditorSceneEntity?) {
+        let updated = entity.flatMap(Self.source)?.entries ?? []
         guard self.ownerID != ownerID || entries != updated else {
             return
         }

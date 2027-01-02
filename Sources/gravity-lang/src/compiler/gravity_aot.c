@@ -1,4 +1,5 @@
 #include "gravity_aot_internal.h"
+#include "gravity_query.h"
 #include "../shared/gravity_aot_runtime.h"
 #include <inttypes.h>
 #include <stdarg.h>
@@ -311,11 +312,20 @@ static void stmt(emitter *e, gnode_t *n) {
                     ga_fail(e,n,"for requires a single declared loop variable"); break;
                 }
                 gnode_var_t *v=(gnode_var_t *)gnode_array_get(((gnode_variable_decl_t *)l->cond)->decls,0);
+                char *program = gravity_query_program(l);
+                if (program) {
+                    ga_put(e, "if (!gravity_aot_try_query(ctx,t%u,", iterable);
+                    ga_string(e, program, strlen(program));
+                    ga_put(e, ",%zu)) ", strlen(program));
+                    mem_free(program);
+                }
                 ga_put(e,"{ uint64_t state%u=0; gravity_aot_value v%u=gravity_aot_null(); (void)v%u;\nwhile (1) {\n",seq,v->index,v->index);
                 ga_put(e,"if (!gravity_aot_tick(ctx)) goto ga_exit;\nint next%u=gravity_aot_next(ctx,t%u,&state%u,&v%u);\n",seq,iterable,seq,v->index);
                 guard_error(e); ga_put(e,"if (!next%u) break;\n",seq);
                 ga_put(e,"v%u=gravity_aot_copy(ctx,v%u);\n",v->index,v->index); guard_error(e);
-                ++e->loop_depth; stmt(e,l->stmt); --e->loop_depth; ga_put(e,"} }\n"); break;
+                ++e->loop_depth; stmt(e,l->stmt); --e->loop_depth; ga_put(e,"} }\n");
+                guard_error(e);
+                break;
             }
             if (n->token.type != TOK_KEY_WHILE) { ga_fail(e,n,"repeat loops are not supported yet"); break; }
             ga_put(e, "while (1) {\nif (!gravity_aot_tick(ctx)) goto ga_exit;\n");

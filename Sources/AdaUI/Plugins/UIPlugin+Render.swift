@@ -211,7 +211,7 @@ public struct UIRenderTesselationSystem {
         let tessellator = UITessellator()
         let device = renderDevice.renderDevice
         let packGeometry = device.supportsPackedUIShapeBuffers
-        let transientBuffers = renderDevice.renderDevice is RenderDeviceWithCommandCompletion
+        let transientBuffers = device is RenderDeviceWithCommandCompletion
             ? geometryBufferPool
             : nil
         var sortKey: Float = 0
@@ -225,17 +225,19 @@ public struct UIRenderTesselationSystem {
             rootState.deferGeometry = packGeometry
             var layerStack: [ActiveLayer] = []
             var pending: [UIDrawData] = []
-            var layersAwaitingGeometry: [(ActiveLayer, Range<Int>)] = []
+            var cachedRuns: [CachedRun] = []
+            var layersAwaitingGeometry: [(UInt64, UILayerDrawCacheEntry, Range<Int>)] = []
+            var retainedIndices: [Int] = []
 
             func emit(_ items: [UIDrawData]) {
                 if packGeometry {
                     pending.append(contentsOf: items)
                 } else {
-                    appendRenderItems(items, sortKey: &sortKey, context: graphicsContext)
+                    appendRenderItems(items, to: &renderItems.items, sortKey: &sortKey, context: graphicsContext)
                 }
             }
 
-            for command in graphicsContext.getDrawCommands() {
+            graphicsContext.commandQueue.snapshot().replay { command in
                 switch command {
                 case let .beginLayer(id, version, cacheable):
                     activeLayerIDs.insert(id)
@@ -247,11 +249,11 @@ public struct UIRenderTesselationSystem {
                     }
                     // Flush current state to preserve draw order.
                     if layerStack.isEmpty {
-                        flushStateIfNeeded(&rootState, renderDevice: renderDevice.renderDevice).map { rootState.drawDataItems.append($0) }
+                        flushStateIfNeeded(&rootState, renderDevice: device).map { rootState.drawDataItems.append($0) }
                         emit(rootState.drawDataItems)
                         rootState.drawDataItems.removeAll(keepingCapacity: true)
                     } else if layerStack[layerStack.count - 1].mode == .building {
-                        flushStateIfNeeded(&layerStack[layerStack.count - 1].state, renderDevice: renderDevice.renderDevice)
+                        flushStateIfNeeded(&layerStack[layerStack.count - 1].state, renderDevice: device)
                             .map {
                                 layerStack[layerStack.count - 1].state.drawDataItems.append($0)
                             }
@@ -264,11 +266,19 @@ public struct UIRenderTesselationSystem {
                     if canUseLayerCache,
                         let cached = layerDrawCache.entries[id],
                         cached.version == version,
+                        cached.windowId == windowId,
                         cached.cacheable,
                         cached.clipRect == inheritedState.currentClipRect,
                         cached.clipPolygons == inheritedState.currentClipPolygons {
-                        emit(cached.drawDataItems)
+                        if packGeometry {
+                            if !cached.drawDataItems.isEmpty {
+                                cachedRuns.append(CachedRun(offset: pending.count, items: cached.drawDataItems))
+                            }
+                        } else {
+                            emit(cached.drawDataItems)
+                        }
                         layerStack.append(ActiveLayer(id: id, version: version, mode: .skipping, cacheable: cacheable, state: inheritedState))
+                        return false
                     } else {
                         inheritedState.transientBuffers = canUseLayerCache ? nil : transientBuffers
                         layerStack.append(ActiveLayer(id: id, version: version, mode: .building, cacheable: canUseLayerCache, state: inheritedState))
@@ -276,24 +286,24 @@ public struct UIRenderTesselationSystem {
 
                 case let .endLayer(id):
                     guard var layer = layerStack.popLast() else {
-                        continue
+                        return true
                     }
 
                     guard layer.id == id else {
-                        continue
+                        return true
                     }
 
                     switch layer.mode {
                     case .skipping:
                         break
                     case .building:
-                        flushStateIfNeeded(&layer.state, renderDevice: renderDevice.renderDevice).map { layer.state.drawDataItems.append($0) }
+                        flushStateIfNeeded(&layer.state, renderDevice: device).map { layer.state.drawDataItems.append($0) }
                         if packGeometry && layer.cacheable {
-                            // A retained leaf owns its storage independently of this window rebuild.
-                            UIShapeGeometry.upload(&layer.state.drawDataItems, device: device, pool: nil)
                             let start = pending.count
                             emit(layer.state.drawDataItems)
-                            layersAwaitingGeometry.append((layer, start..<pending.count))
+                            let range = start..<pending.count
+                            retainedIndices.append(contentsOf: range)
+                            layersAwaitingGeometry.append((id, layer.entry(for: windowId, items: []), range))
                         } else {
                             emit(layer.state.drawDataItems)
                             cacheLayer(layer, windowId: windowId)
@@ -310,7 +320,7 @@ public struct UIRenderTesselationSystem {
                                 command,
                                 state: &layerStack[topIndex].state,
                                 tessellator: tessellator,
-                                renderDevice: renderDevice.renderDevice
+                                renderDevice: device
                             )
                         }
                     } else {
@@ -318,30 +328,48 @@ public struct UIRenderTesselationSystem {
                             command,
                             state: &rootState,
                             tessellator: tessellator,
-                            renderDevice: renderDevice.renderDevice
+                            renderDevice: device
                         )
                     }
+                }
+                return true
+            } runs: { run, transform, opacity in
+                func append(to state: inout DrawBuildState) {
+                    tessellateRun(run, transform: transform, opacity: opacity, tessellator: tessellator, state: &state, renderDevice: device)
+                }
+                if let top = layerStack.indices.last {
+                    if case .building = layerStack[top].mode { append(to: &layerStack[top].state) }
+                } else {
+                    append(to: &rootState)
                 }
             }
 
             flushStateIfNeeded(
                 &rootState,
-                renderDevice: renderDevice.renderDevice
+                renderDevice: device
             )
             .map { rootState.drawDataItems.append($0) }
             emit(rootState.drawDataItems)
             if packGeometry {
+                if !retainedIndices.isEmpty {
+                    // Fill immutable pages for retained leaves together. A single
+                    // idle layer must not pin the window's transient geometry.
+                    UIShapeGeometry.upload(&pending, device: device, pool: transientBuffers, indices: retainedIndices)
+                    UIQuadGlyphGeometry.upload(&pending, device: device, pool: transientBuffers, indices: retainedIndices)
+                }
                 UIShapeGeometry.upload(&pending, device: device, pool: transientBuffers)
                 UIQuadGlyphGeometry.upload(&pending, device: device, pool: transientBuffers)
-                for (var layer, range) in layersAwaitingGeometry {
-                    layer.state.drawDataItems = Array(pending[range])
-                    cacheLayer(layer, windowId: windowId)
+                for (id, var entry, range) in layersAwaitingGeometry {
+                    entry.drawDataItems = Array(pending[range])
+                    layerDrawCache.entries[id] = entry
                 }
-                appendRenderItems(pending, sortKey: &sortKey, context: graphicsContext)
+                appendRenderItems(pending, cachedRuns: cachedRuns, to: &renderItems.items, sortKey: &sortKey, context: graphicsContext)
             }
         }
 
-        if !layerDrawCache.entries.isEmpty {
+        if layerDrawCache.entries.contains(where: { id, entry in
+            rebuiltWindowIds.contains(entry.windowId) && !activeLayerIDs.contains(id)
+        }) {
             // Only windows represented by this partial rebuild can prove that
             // one of their former layers disappeared. Preserve idle windows.
             layerDrawCache.entries = layerDrawCache.entries.filter { id, entry in
@@ -357,14 +385,7 @@ public struct UIRenderTesselationSystem {
             layerDrawCache.entries[layer.id] = nil
             return
         }
-        layerDrawCache.entries[layer.id] = UILayerDrawCacheEntry(
-            version: layer.version,
-            drawDataItems: layer.state.drawDataItems,
-            cacheable: true,
-            windowId: windowId,
-            clipRect: layer.inheritedClipRect,
-            clipPolygons: layer.inheritedClipPolygons
-        )
+        layerDrawCache.entries[layer.id] = layer.entry(for: windowId, items: layer.state.drawDataItems)
     }
 
     private func removeStaleRenderItems() {
@@ -442,27 +463,59 @@ public struct UIRenderTesselationSystem {
             self.inheritedClipRect = state.currentClipRect
             self.inheritedClipPolygons = state.currentClipPolygons
         }
+
+        func entry(for windowId: WindowID?, items: [UIDrawData]) -> UILayerDrawCacheEntry {
+            UILayerDrawCacheEntry(
+                version: version,
+                drawDataItems: items,
+                cacheable: true,
+                windowId: windowId,
+                clipRect: inheritedClipRect,
+                clipPolygons: inheritedClipPolygons
+            )
+        }
+    }
+
+    /// Cached geometry already has buffers. Keep its insertion point instead
+    /// of copying it into the window's upload list and scanning it again.
+    private struct CachedRun {
+        let offset: Int
+        let items: [UIDrawData]
     }
 
     private func appendRenderItems(
         _ items: [UIDrawData],
+        cachedRuns: [CachedRun] = [],
+        to result: inout [UITransparentRenderItem],
         sortKey: inout Float,
         context: UIGraphicsContext
     ) {
-        for drawData in items {
-            var item = UITransparentRenderItem(
-                sortKey: sortKey,
-                windowId: context.windowId,
-                entity: .zero,
-                drawPass: uiDrawPass,
-                primitiveType: .quad,
-                renderPipeline: renderPipelines,
-                drawData: drawData
-            )
-            item.isWindowOverlay = context.isWindowOverlay
-            self.renderItems.items.append(item)
-            sortKey += 1
+        let pass = uiDrawPass
+        let pipelines = renderPipelines
+        func append(_ draws: [UIDrawData], _ range: Range<Int>) {
+            for index in range {
+                result.append(UITransparentRenderItem(
+                    sortKey: sortKey,
+                    context: context,
+                    drawPass: pass,
+                    renderPipeline: pipelines,
+                    items: draws,
+                    index: index
+                ))
+                sortKey += 1
+            }
         }
+
+        if !cachedRuns.isEmpty {
+            result.reserveCapacity(result.count + items.count + cachedRuns.reduce(0) { $0 + $1.items.count })
+        }
+        var start = 0
+        for run in cachedRuns {
+            append(items, start..<run.offset)
+            append(run.items, run.items.indices)
+            start = run.offset
+        }
+        append(items, start..<items.count)
     }
 
     private func flushStateIfNeeded(
@@ -786,19 +839,15 @@ public struct UIRenderTesselationSystem {
                     }
 
                 for run in line {
-                    for glyph in run {
-                        let glyphOffset = Vector2(x: lineOffsetX, y: -offsetY)
-
-                        tessellateGlyph(
-                            glyph,
-                            transform: transform,
-                            offset: glyphOffset,
-                            opacity: opacity,
-                            tessellator: tessellator,
-                            state: &state,
-                            renderDevice: renderDevice
-                        )
-                    }
+                    tessellateRun(
+                        run,
+                        transform: transform,
+                        offset: Vector2(x: lineOffsetX, y: -offsetY),
+                        opacity: opacity,
+                        tessellator: tessellator,
+                        state: &state,
+                        renderDevice: renderDevice
+                    )
                 }
             }
 
@@ -862,6 +911,68 @@ public struct UIRenderTesselationSystem {
         return nil
     }
 
+    private func tessellateRun(
+        _ run: TextRun,
+        transform: Transform3D,
+        offset: Vector2 = .zero,
+        opacity: Float,
+        tessellator: UITessellator,
+        state: inout DrawBuildState,
+        renderDevice: any RenderDevice
+    ) {
+        // Polygon clipping may split a glyph or remove it completely.
+        if state.currentClipPolygons != nil {
+            for glyph in run {
+                tessellateGlyph(glyph, transform: transform, offset: offset, opacity: opacity, tessellator: tessellator, state: &state, renderDevice: renderDevice)
+            }
+            return
+        }
+
+        // A text run can mix fallback fonts and several syntax colors.
+        // Batch consecutive quads from one atlas, retaining the original order.
+        var index = run.startIndex
+        while index < run.endIndex {
+            let atlas = run[index].textureAtlas
+            guard let textureIndex = fontAtlasIndex(atlas, state: &state, renderDevice: renderDevice) else {
+                return
+            }
+            let start = state.renderData.glyphIndexBuffer.count
+            var attributes = run[index].attributes
+            var paint = UITessellator.GlyphPaint(attributes, opacity: opacity)
+            repeat {
+                let glyph = run[index]
+                if glyph.attributes != attributes {
+                    attributes = glyph.attributes
+                    paint = UITessellator.GlyphPaint(attributes, opacity: opacity)
+                }
+                tessellator.appendGlyph(
+                    glyph,
+                    transform: transform,
+                    textureIndex: textureIndex,
+                    offset: offset,
+                    style: paint,
+                    vertices: &state.renderData.glyphVertexBuffer.elements,
+                    indices: &state.renderData.glyphIndexBuffer.elements
+                )
+                index = run.index(after: index)
+            } while index < run.endIndex && run[index].textureAtlas === atlas
+            appendBatch(
+                textureIndex: textureIndex,
+                indexStart: start,
+                indexCount: state.renderData.glyphIndexBuffer.count - start,
+                batches: &state.renderData.glyphBatches
+            )
+        }
+    }
+
+    private func fontAtlasIndex(_ atlas: Texture2D, state: inout DrawBuildState, renderDevice: any RenderDevice) -> Int? {
+        if let index = findOrAddTexture(atlas, in: &state.renderData.fontAtlases) {
+            return index
+        }
+        flushStateIfNeeded(&state, renderDevice: renderDevice).map { state.drawDataItems.append($0) }
+        return findOrAddTexture(atlas, in: &state.renderData.fontAtlases)
+    }
+
     private func tessellateGlyph(
         _ glyph: Glyph,
         transform: Transform3D,
@@ -871,18 +982,7 @@ public struct UIRenderTesselationSystem {
         state: inout DrawBuildState,
         renderDevice: any RenderDevice
     ) {
-        var texIndex = findOrAddTexture(
-            glyph.textureAtlas,
-            in: &state.renderData.fontAtlases
-        )
-        if texIndex == nil {
-            flushStateIfNeeded(&state, renderDevice: renderDevice).map { state.drawDataItems.append($0) }
-            texIndex = findOrAddTexture(
-                glyph.textureAtlas,
-                in: &state.renderData.fontAtlases
-            )
-        }
-        guard let texIndex else {
+        guard let texIndex = fontAtlasIndex(glyph.textureAtlas, state: &state, renderDevice: renderDevice) else {
             return
         }
 
@@ -1023,7 +1123,19 @@ public struct UITransparentRenderItem: RenderItem {
     public var drawPass: any DrawPass
     public var batchRange: Range<Int32>?
     public var renderPipeline: UIRenderPipelines
-    public var drawData: UIDrawData
+    // The paint list is walked several times for each camera. Share the
+    // immutable storage of the current window or retained layer. A public
+    // mutation detaches only the addressed slice, preserving value semantics.
+    private var items: [UIDrawData]
+    private var index: Int
+    public var drawData: UIDrawData {
+        _read { yield items[index] }
+        set {
+            items = [newValue]
+            index = 0
+        }
+    }
+
     var isWindowOverlay = false
 
     /// Type of UI primitive being rendered.
@@ -1053,6 +1165,26 @@ public struct UITransparentRenderItem: RenderItem {
         self.primitiveType = primitiveType
         self.batchRange = batchRange
         self.renderPipeline = renderPipeline
-        self.drawData = drawData
+        self.items = [drawData]
+        self.index = 0
+    }
+
+    init(
+        sortKey: Float,
+        context: UIGraphicsContext,
+        drawPass: UIDrawPass,
+        renderPipeline: UIRenderPipelines,
+        items: [UIDrawData],
+        index: Int
+    ) {
+        self.sortKey = sortKey
+        self.windowId = context.windowId
+        self.entity = .zero
+        self.drawPass = drawPass
+        self.primitiveType = .quad
+        self.renderPipeline = renderPipeline
+        self.items = items
+        self.index = index
+        self.isWindowOverlay = context.isWindowOverlay
     }
 }

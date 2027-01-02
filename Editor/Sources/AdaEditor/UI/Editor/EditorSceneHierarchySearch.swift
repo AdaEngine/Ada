@@ -41,7 +41,7 @@ struct EditorSceneHierarchySearchBar: View {
         let height = presentation.controlHeight
         let inset = presentation.inset
         return VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { geometry in
+            GeometryReader(projecting: { $0.width < 220 }) { narrow in
                 HStack(spacing: 6) {
                     EditorHierarchySearchField(
                         placeholder: L10n.tr("Entity or component…"),
@@ -53,7 +53,7 @@ struct EditorSceneHierarchySearchBar: View {
                     EditorHierarchyComponentTrigger(
                         isOpen: presentation.showsPicker,
                         isActive: presentation.activeLabel != nil,
-                        iconOnly: !presentation.touch && geometry.size.width < 220,
+                        iconOnly: !presentation.touch && narrow,
                         height: height,
                         restoreFocus: presentation.restoreFocus,
                         onFocusChange: onFocusChange,
@@ -61,7 +61,8 @@ struct EditorSceneHierarchySearchBar: View {
                     )
                     .disabled(!presentation.hasComponents)
                 }
-                .frame(width: geometry.size.width, height: height)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: height)
             }
             .frame(height: height)
             .padding(inset)

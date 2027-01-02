@@ -12,6 +12,17 @@ Cloud credentials are encrypted with an Android Keystore AES-GCM key. Backups
 are disabled for this host so encrypted preferences are not restored without
 their device key.
 
+## Navigate a Community game
+
+In **Community**, choose a native game and tap **Play**. The game opens over the Studio tabs
+in the same window. During loading, look below the cover for the download progress.
+Press Back to cancel the download. From the game, tap the Ada button,
+then **Settings**. Press Back once to return to the menu, again to resume, and once more to
+return to the game page. You can also choose **Leave game** in the menu.
+
+See <doc:StudioMobileWorkspace> for creating your first project, download progress,
+retrying a failed transfer and playing a cached release.
+
 ## Build
 
 Use the matching Swift toolchain, Swift Android SDK, NDK, Android SDK and JDK described in [the engine setup](doc:AndroidApps).
@@ -64,8 +75,8 @@ extracted `ADAENGINE_RESOURCE_ROOT`, instead of SwiftPM's build-machine paths.
   polling. Ada Cloud uses a validated state/PKCE callback and encrypted storage.
 - Existing Cloud subscriptions can be refreshed after sign-in. New Pro purchases
   and purchase restoration through Google Play Billing are not implemented.
-- External AdaPlayer pairing depends on Apple's Network framework and is not
-  provided on Android. Use the embedded mobile Play screen.
+- Use the mobile Play screen for a local project. Install the separate
+  <doc:PlayerPreview> companion to receive a game from desktop Studio.
 - This produces a development-signed APK, not a Play Store AAB.
 
 ## Validation

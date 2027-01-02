@@ -14,7 +14,22 @@ public struct GravityLanguageService: Sendable {
     }
 
     /// Analyzes source without compiling it. Workspace symbols keep imported project names resolvable.
-    public func analyze(text: String, workspaceSymbols: [GravitySymbol] = []) -> GravityDocumentAnalysis {
+    public func analyze(
+        text: String, workspaceSymbols: [GravitySymbol] = [], context: AdaScriptBuildContext = .init()
+    ) -> GravityDocumentAnalysis {
+        do {
+            let selection = try AdaScriptConditionalCompilation(sources: [.init(path: "Editor.ada", source: text)], context: context)
+            var analysis = analyzeSelected(text: selection.sources[0].source, workspaceSymbols: workspaceSymbols)
+            let issues = selection.warnings + AdaScriptAvailability.diagnostics(for: selection.sources, target: context.target)
+            analysis.diagnostics += issues.map(GravityDiagnostic.init)
+            return analysis
+        } catch {
+            return .init(diagnostics: [.init(error)], symbols: [])
+        }
+    }
+
+    /// The workspace has already selected each file and checks API use across the module.
+    func analyzeSelected(text: String, workspaceSymbols: [GravitySymbol]) -> GravityDocumentAnalysis {
         let parsed = GravityDocumentAnalyzer.parse(text, projectTypeChecking: projectTypeChecking)
         var analysis = parsed.analysis
         if text.contains("struct"), text.contains("View") {
@@ -377,5 +392,15 @@ extension String {
             return nil
         }
         return Self.Index(utf16Index, within: self)
+    }
+}
+
+extension GravityDiagnostic {
+    init(_ issue: AdaScriptConditionDiagnostic) {
+        self.init(
+            message: issue.message,
+            range: issue.range.gravityRange,
+            severity: issue.severity == .warning ? .warning : .error
+        )
     }
 }

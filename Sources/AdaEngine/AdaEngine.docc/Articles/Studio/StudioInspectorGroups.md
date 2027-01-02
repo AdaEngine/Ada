@@ -4,6 +4,35 @@ On desktop, **Settings > General > Appearance > Tree size** adjusts the icon,
 label, and row sizes in the scene hierarchy and Project Navigator. Use
 **Larger sidebar icons** to adjust the two tool strips independently.
 
+## Open and edit component cards
+
+Select an object in the scene hierarchy. Each editable component has its own
+card under **Components** in the desktop Inspector. Select a header to open or
+close its properties. You can also focus a header with the keyboard and press
+Enter.
+
+For example, open **Transform**, then edit **Position** to move the object. Add
+a **UI Component** to see a purple header alongside the blue Transform header.
+Camera headers use green and physics headers use amber. The component name and
+disclosure icon remain visible when a card is closed or the panel gets narrower.
+
+A removable component has a trash button in its header. Hover over the button
+to see its action. Use the editor's undo command to recover a removed
+component.
+
+In **Transform**, select an axis field under **Position**, **Rotation**, or
+**Scale** to type a value. Press Enter to apply it. Drag horizontally on a
+field to adjust the value while watching the scene, then release to apply the
+edit. The X, Y, Z and W badges identify the axes. Rotation shows the four
+quaternion components.
+
+Drag the Inspector divider to resize the panel. Axes wrap onto additional
+rows as the panel narrows. You can continue typing in the same field during
+the resize. During Play, a selected live object's Transform shows its
+current values for inspection.
+
+## Group exported fields
+
 Export groups are explicit authoring metadata. Field-name prefixes and nested
 serialization paths do not automatically create inspector sections.
 

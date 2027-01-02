@@ -265,6 +265,9 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
             let viewNode = self.viewTree.rootNode.hitTest(localPoint, with: event)
             self.inspectionLastHitTestNode = viewNode
             self.activeMouseEventNode = viewNode
+            if event.button == .left {
+                viewNode?.notifyPrimaryInteraction()
+            }
             if !(viewNode is ScrollViewNode) {
                 self.updateFocusedNode(with: viewNode)
             }
@@ -487,6 +490,7 @@ public final class UIContainerView<Content: View>: UIView, ViewOwner {
                 node = viewTree.rootNode.hitTest(localPoint, with: touch)
                 if let node {
                     activeTouchEventNodes[touch.contactID] = WeakBox(node)
+                    node.notifyPrimaryInteraction()
                 }
                 // Editors decide between a tap/long press and scrolling before requesting focus.
                 if !(node is TextEditorViewNode) {

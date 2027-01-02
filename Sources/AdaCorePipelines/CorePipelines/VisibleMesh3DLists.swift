@@ -41,11 +41,51 @@ struct FrameDigest3D: Sendable {
 }
 
 public struct VisibleMesh3DLists: Resource {
+    #if DEBUG
+    static let partResolutionObserver = TaskLocal<(@Sendable () -> Void)?>(wrappedValue: nil)
+    #endif
+
     private struct Key: Hashable {
         var view: Entity.ID
         var pass: Int
     }
+
+    private struct MainInputs: Equatable {
+        let revision: RID
+        let device: ObjectIdentifier
+        let view: Transform3D
+        let projection: Transform3D
+        let culling: Transform3D
+        let frustumCulling: Bool
+        let distanceCulling: Bool
+        let lod: Bool
+
+        init?(
+            revision: RID?,
+            device: RenderDevice,
+            view: Transform3D,
+            projection: Transform3D,
+            culling: Transform3D,
+            settings: MeshVisibilitySettings3D
+        ) {
+            // GPU visibility and meshlets may depend on additional per-frame inputs.
+            guard let revision, !settings.gpuOcclusion, settings.meshlets == .disabled else {
+                return nil
+            }
+            self.revision = revision
+            self.device = ObjectIdentifier(device)
+            self.view = view
+            self.projection = projection
+            self.culling = culling
+            frustumCulling = settings.frustumCulling
+            distanceCulling = settings.distanceCulling
+            lod = settings.lod
+        }
+    }
+
     private struct Entry {
+        var mainInputs: MainInputs?
+        var materialRevisions: [UInt64] = []
         var buffers = Opaque3DInstanceBuffers()
         var items: [Opaque3DRenderItem] = []
         var candidates: [GPUVisibilityCandidate] = []
@@ -54,6 +94,87 @@ public struct VisibleMesh3DLists: Resource {
         var order: [Int32] = []
         var digest = FrameDigest3D()
         var isDynamic = false
+
+        func matches(_ inputs: MainInputs) -> Bool {
+            // Live materials can change after extraction. Pipelined snapshots
+            // are independent objects and are checked by the same rule.
+            guard mainInputs == inputs, materialRevisions.count == items.count else {
+                return false
+            }
+            return items.indices.allSatisfy {
+                (items[$0].material as? PBRMaterial)?.stateRevision == materialRevisions[$0]
+            }
+        }
+
+        func refreshMaterials(device: RenderDevice, materials: inout PBR3DUniforms) {
+            for item in items {
+                let part = item.mesh.models[item.modelIndex].parts[item.partIndex]
+                materials.write(material: item.material, descriptor: part.vertexDescriptor, device: device)
+            }
+        }
+
+        /// A plain source has a single placement, no LOD or distance fade.
+        /// The unpermuted records enumerate its parts in source order. Verify
+        /// exactly the same visible sources, including force-visible meshes.
+        func sameVisibility(_ meshes: [Mesh3DRenderSource], inputs: MainInputs) -> Bool {
+            guard meshes.count == count.candidates else {
+                return false
+            }
+            guard inputs.frustumCulling else {
+                return true
+            }
+            let frustum = MeshVisibilityFrustum3D(viewProjection: inputs.culling)
+            var next = 0, visible = 0
+            for index in meshes.indices {
+                if !meshes[index].forceVisible, let bounds = meshes[index].bounds, !frustum.intersects(bounds) {
+                    continue
+                }
+                guard next < records.count, records[next].source == Int32(index) else {
+                    return false
+                }
+                visible += 1
+                repeat { next += 1 } while next < records.count && records[next].source == Int32(index)
+            }
+            return next == records.count && visible == count.visibleMeshes
+        }
+
+        mutating func refreshMotion(
+            _ meshes: [Mesh3DRenderSource], inputs: MainInputs, device: RenderDevice
+        ) -> Bool {
+            guard sameVisibility(meshes, inputs: inputs) else {
+                return false
+            }
+            let records = records, order = order
+            func source(_ slot: Int) -> Int { Int(records[Int(order[slot])].source) }
+            guard buffers.updateTransforms(count: order.count, at: { slot in
+                let i = source(slot)
+                return (meshes[i].transform, meshes[i].previousTransform)
+            }) else { return false }
+            for index in items.indices {
+                let previous = items[index]
+                guard let range = previous.batchRange else { continue }
+                let matrix = meshes[source(Int(range.lowerBound))].transform
+                if previous.worldTransform == matrix { continue }
+                items[index] = Opaque3DRenderItem(
+                    entity: previous.entity,
+                    drawPass: previous.drawPass,
+                    sortKey: previous.sortKey,
+                    modelIndex: previous.modelIndex,
+                    partIndex: previous.partIndex,
+                    mesh: previous.mesh,
+                    material: previous.material,
+                    worldTransform: matrix,
+                    castShadows: previous.castShadows,
+                    receiveShadows: previous.receiveShadows,
+                    batchRange: range,
+                    skinningBuffer: nil,
+                    morphBuffer: nil
+                )
+                items[index].forceVisible = previous.forceVisible
+            }
+            buffers.write(to: device)
+            return true
+        }
     }
 
     private struct SelectionKey: Hashable {
@@ -109,6 +230,27 @@ public struct VisibleMesh3DLists: Resource {
         var batchHash: UInt64 = 0
     }
 
+    /// Identical rigid meshes or meshes sharing one skinning page can share immutable draw metadata.
+    /// The records retain each instance's source, pose offset, fade and transforms.
+    /// Array storage identity is only compared inside this synchronous borrow.
+    private static func shareParts(
+        _ sources: [Mesh3DRenderSource], from previous: Int, to next: Int
+    ) -> Bool {
+        guard sources[previous].skinningBuffer === sources[next].skinningBuffer,
+              sources[next].instances == nil, sources[next].alternatives.isEmpty,
+              sources[next].morphBuffers.isEmpty, sources[next].decals.isEmpty,
+              sources[previous].castShadows == sources[next].castShadows,
+              sources[previous].receiveShadows == sources[next].receiveShadows,
+              sources[previous].mesh.models.count == sources[next].mesh.models.count,
+              sources[previous].materials.elementsEqual(sources[next].materials, by: { $0 === $1 })
+        else { return false }
+        return unsafe sources[previous].mesh.models.withUnsafeBufferPointer { left in
+            unsafe sources[next].mesh.models.withUnsafeBufferPointer { right in
+                unsafe left.baseAddress == right.baseAddress
+            }
+        }
+    }
+
     /// A visible part, kept free of references so building, ordering and reading thousands of them costs no
     /// reference counting.
     private struct Record {
@@ -122,6 +264,15 @@ public struct VisibleMesh3DLists: Resource {
         var fade: Float
     }
 
+    /// Within a single view pass, store indices into the records already
+    /// emitted for this LOD so appending more placements never copies a retained slice.
+    private struct PreparedParts {
+        var lod: Int
+        var records: Range<Int>
+        var triangles: Int
+        var lod0Triangles: Int
+    }
+
     private var entries: [Key: Entry] = [:]
     /// Passes prepared since creation, for tests that check which lists a frame rebuilt.
     private(set) var preparedPassCount = 0
@@ -131,9 +282,62 @@ public struct VisibleMesh3DLists: Resource {
     private(set) var historyReconciliationCount = 0
     public init() {}
 
+    /// Drop the retained draw items and their buffers without disturbing other passes for this view.
+    mutating func discard(view: Entity.ID, pass: Int) {
+        entries.removeValue(forKey: Key(view: view, pass: pass))
+    }
+
     public mutating func retainViews(_ views: [Entity.ID]) {
         for key in entries.keys where !views.contains(key.view) { entries.removeValue(forKey: key) }
         for key in history.keys where !views.contains(key.view) { history.removeValue(forKey: key) }
+    }
+
+    mutating func prepareMain(
+        sources: ExtractedMesh3DSources,
+        view: Entity.ID,
+        viewMatrix: Transform3D,
+        projection: Transform3D,
+        cullingProjection: Transform3D,
+        settings: MeshVisibilitySettings3D,
+        device: RenderDevice,
+        materials: inout PBR3DUniforms
+    ) {
+        let key = Key(view: view, pass: -1)
+        let inputs = MainInputs(
+            revision: sources.batchRevision,
+            device: device,
+            view: viewMatrix,
+            projection: projection,
+            culling: cullingProjection,
+            settings: settings
+        )
+        if let inputs, entries[key]?.matches(inputs) == true, var entry = entries.removeValue(forKey: key) {
+            // Static snapshots keep using the last read-only buffer. Motion
+            // advances its ring and recomputes culling before writing any data.
+            let reusable = sources.transformChanges?.isEmpty == true
+                || entry.refreshMotion(sources.meshes, inputs: inputs, device: device)
+            if reusable { entry.refreshMaterials(device: device, materials: &materials) }
+            entries[key] = entry
+            if reusable {
+                return
+            }
+        }
+        prepare(
+            sources: sources.meshes,
+            view: view,
+            pass: -1,
+            viewMatrix: viewMatrix,
+            projection: projection,
+            cullingProjection: cullingProjection,
+            settings: settings,
+            device: device,
+            materials: &materials
+        )
+        if let inputs, var entry = entries.removeValue(forKey: key) {
+            entry.mainInputs = inputs
+            entry.materialRevisions = entry.items.compactMap { ($0.material as? PBRMaterial)?.stateRevision }
+            entries[key] = entry
+        }
     }
 
     public mutating func prepare(
@@ -152,6 +356,8 @@ public struct VisibleMesh3DLists: Resource {
         preparedPassCount &+= 1
         let key = Key(view: view, pass: pass)
         var entry = entries.removeValue(forKey: key) ?? Entry()
+        entry.mainInputs = nil
+        entry.materialRevisions.removeAll(keepingCapacity: true)
         entry.items.removeAll(keepingCapacity: true)
         entry.buffers.beginFrame()
         entry.records.removeAll(keepingCapacity: true)
@@ -166,6 +372,7 @@ public struct VisibleMesh3DLists: Resource {
         var templateIndex: [BatchKey: Int32] = [:]
         var templates: [BatchTemplate] = []
         var rankCount = 0
+        var adjacent: (source: Int, parts: PreparedParts)?
         var descriptors: [VertexDescriptor] = []
         // The loops read fields straight from the array instead of binding each source: a source is a large value
         // with several references, and copying it for every pass and every mesh dominated this function.
@@ -177,10 +384,13 @@ public struct VisibleMesh3DLists: Resource {
                     prototypeBounds = AABB(min: min(prototypeBounds.min, alternative.bounds.min), max: max(prototypeBounds.max, alternative.bounds.max))
                 }
             }
-            let count = sources[sourceIndex].instances?.count ?? 1
+            let instances = sources[sourceIndex].instances
+            let count = instances?.count ?? 1
+            let parent = sources[sourceIndex].transform
+            var prototype: PreparedParts?
             for ordinal in 0..<count {
-                let placement = sources[sourceIndex].instances == nil ? -1 : ordinal
-                let instanceTransform = Self.transform(sources[sourceIndex], placement: placement)
+                let placement = instances == nil ? -1 : ordinal
+                let instanceTransform = instances.map { parent * $0[ordinal].transform } ?? parent
                 let instanceBounds = placement >= 0 ? MeshVisibility3DMath.transformed(prototypeBounds, by: instanceTransform) : sources[sourceIndex].bounds
                 entry.count.candidates += 1
                 if settings.frustumCulling, !sources[sourceIndex].forceVisible, let bounds = instanceBounds,
@@ -220,6 +430,28 @@ public struct VisibleMesh3DLists: Resource {
                 }
                 entry.count.visibleMeshes += 1
                 entry.count.lodInstances[min(lod, 2)] += 1
+                if let adjacent, prototype == nil, lod == 0,
+                   Self.shareParts(sources, from: adjacent.source, to: sourceIndex) {
+                    prototype = adjacent.parts
+                }
+                if let prototype, prototype.lod == lod {
+                    for index in prototype.records {
+                        var record = entry.records[index]
+                        record.source = Int32(sourceIndex)
+                        record.instance = Int32(placement)
+                        record.fade = fade
+                        entry.records.append(record)
+                    }
+                    entry.count.triangles += prototype.triangles
+                    entry.count.lod0Triangles += prototype.lod0Triangles
+                    continue
+                }
+                let start = entry.records.count
+                let triangles = entry.count.triangles
+                let lod0Triangles = entry.count.lod0Triangles
+                #if DEBUG
+                Self.partResolutionObserver.get()?()
+                #endif
                 let sourceMesh = sources[sourceIndex].mesh
                 for modelIndex in sourceMesh.models.indices {
                     for partIndex in sourceMesh.models[modelIndex].parts.indices {
@@ -311,6 +543,18 @@ public struct VisibleMesh3DLists: Resource {
                         entry.count.triangles += parts[partIndex].indexCount / 3
                     }
                 }
+                let shared = sources[sourceIndex].instances == nil && sources[sourceIndex].alternatives.isEmpty
+                    && sources[sourceIndex].morphBuffers.isEmpty && sources[sourceIndex].decals.isEmpty
+                if count > 1 || shared {
+                    let parts = PreparedParts(
+                        lod: lod,
+                        records: start..<entry.records.count,
+                        triangles: entry.count.triangles - triangles,
+                        lod0Triangles: entry.count.lod0Triangles - lod0Triangles
+                    )
+                    prototype = parts
+                    if shared { adjacent = (sourceIndex, parts) }
+                }
             }
         }
         // Keep opaque buckets adjacent before packing: opaque batches first, each in the order it was first seen and
@@ -337,32 +581,34 @@ public struct VisibleMesh3DLists: Resource {
             let template = templates[Int(record.template)]
             let placement = Int(record.instance)
             let selectedMesh = record.lod == 0 ? sources[sourceIndex].mesh : sources[sourceIndex].alternatives[Int(record.lod) - 1]
-            let transform = Self.transform(sources[sourceIndex], placement: placement)
-            let previousTransform = Self.previousTransform(sources[sourceIndex], placement: placement)
-            let tint = placement >= 0 ? sources[sourceIndex].instances?[placement].color ?? .one : .one
+            let instance = placement >= 0 ? sources[sourceIndex].instances?[placement] : nil
+            let parent = sources[sourceIndex].transform
+            let transform = instance.map { parent * $0.transform } ?? parent
+            let tint = instance?.color ?? .one
             var shadowFlags = template.shadowFlags
             shadowFlags.w = 1 - record.fade
             // Positive Y belongs to atmospheres. Negative values carry an exact
             // joint base without exceeding WebGPU's 16 vertex-attribute limit.
             if sources[sourceIndex].skinningOffset > 0 { shadowFlags.y = -Float(sources[sourceIndex].skinningOffset) }
-            if isShadowPass {
+            if isShadowPass && !entry.isDynamic {
                 // A skinned pose changes without any CPU-visible identity change, so such a face is never reusable.
                 let part = selectedMesh.models[Int(record.model)].parts[Int(record.part)]
                 if sources[sourceIndex].skinningBuffer != nil || !sources[sourceIndex].morphBuffers.isEmpty
                     || part.vertexBuffer.hasUntrackedShadowWrites || part.indexBuffer.hasUntrackedShadowWrites {
                     entry.isDynamic = true
+                } else {
+                    if let revision = part.vertexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
+                    if let revision = part.indexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
+                    entry.digest.combine(template.batchHash)
+                    entry.digest.combine(transform)
+                    entry.digest.combine(tint)
+                    entry.digest.combine((sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial)?.baseColorFactor ?? .one)
+                    if let pbr = sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial,
+                        pbr.effectiveAlphaMode == .mask, let graph = pbr.graphMaterial {
+                        entry.digest.combine(graph.valueRevision)
+                    }
+                    entry.digest.combine(shadowFlags.w)
                 }
-                if let revision = part.vertexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
-                if let revision = part.indexBuffer.shadowRasterRevision { entry.digest.combine(revision) }
-                entry.digest.combine(template.batchHash)
-                entry.digest.combine(transform)
-                entry.digest.combine(tint)
-                entry.digest.combine((sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial)?.baseColorFactor ?? .one)
-                if let pbr = sources[sourceIndex].materials[Int(record.material)] as? PBRMaterial,
-                    pbr.effectiveAlphaMode == .mask, let graph = pbr.graphMaterial {
-                    entry.digest.combine(graph.valueRevision)
-                }
-                entry.digest.combine(shadowFlags.w)
             }
             let instanceIndex = entry.buffers.append(
                 Flat3DInstanceData(
@@ -372,7 +618,12 @@ public struct VisibleMesh3DLists: Resource {
                     material: template.material,
                     textureFlags: template.textureFlags,
                     shadowFlags: shadowFlags,
-                    previousModelMatrix: isShadowPass ? nil : previousTransform
+                    previousModelMatrix: isShadowPass ? nil : Self.previousTransform(
+                        parent: sources[sourceIndex].previousTransform,
+                        instance: instance,
+                        history: sources[sourceIndex].previousInstances,
+                        placement: placement
+                    )
                 )
             )
             if !template.blended, previousTemplate == record.template, let last = entry.items.indices.last {
@@ -483,10 +734,7 @@ public struct VisibleMesh3DLists: Resource {
         guard let entry = entries[Key(view: view, pass: pass)] else {
             return false
         }
-        for item in entry.items {
-            let part = item.mesh.models[item.modelIndex].parts[item.partIndex]
-            materials.write(material: item.material, descriptor: part.vertexDescriptor, device: device)
-        }
+        entry.refreshMaterials(device: device, materials: &materials)
         return true
     }
 
@@ -537,15 +785,14 @@ public struct VisibleMesh3DLists: Resource {
         return source.transform * instances[placement].transform
     }
 
-    private static func previousTransform(_ source: borrowing Mesh3DRenderSource, placement: Int) -> Transform3D {
-        guard placement >= 0, let instances = source.instances else {
-            return source.previousTransform
+    private static func previousTransform(parent: Transform3D, instance: Mesh3DInstance?, history: [Mesh3DInstance]?, placement: Int) -> Transform3D {
+        guard let instance else {
+            return parent
         }
-        let previous = source.previousInstances
-        let local =
-            previous?.indices.contains(placement) == true && previous?[placement].id == instances[placement].id
-            ? previous?[placement].transform ?? instances[placement].transform : instances[placement].transform
-        return source.previousTransform * local
+        if let history, history.indices.contains(placement), history[placement].id == instance.id {
+            return parent * history[placement].transform
+        }
+        return parent * instance.transform
     }
 
     private static func makeTemplate(material: Material, descriptor: VertexDescriptor, shadowReceiver: Float, blended: Bool, shadowOnly: Bool) -> BatchTemplate {

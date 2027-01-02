@@ -1,5 +1,9 @@
 # Build & Export settings
 
+## Install or build for a headset
+
+For a ready APK, select a connected device in the Android destination menu and choose **Install APK…**. To build your own headset game instead, enable **Project → OpenXR**, save the choices and use **Run**. Device tools belong to this computer. The headset profile, hand tracking, hand grab and controller vibration belong to the project. Follow <doc:StudioAndroid> for both workflows.
+
 ## Choose the project build system
 
 In standalone desktop Studio, open **Project Settings → Project** and choose
@@ -19,6 +23,25 @@ If the package has several executables, choose **Executable Product** in
 **Edit Build Targets…**. The optional editor scene is used for scene editing
 and scene Play. AdaScript projects use the configured scene, root view, or
 startup system.
+
+## Select AdaScript code for a build
+
+Set `"adaScriptDefines": ["DEMO"]` inside the active target's `build` object
+in `.ada/project.json` to enable `#if DEMO` blocks. For projects without named
+targets, use the project's `build` object. A build command's configuration
+takes precedence over the target and the operation's default. Studio's own
+Debug setting never turns on `DEBUG` in a Release game.
+
+Use `#if os(iOS)` for iPhone and iPad and `#if os(Web)` for browsers. A
+single-target export omits unselected code from generated sources and copies
+of script assets. To verify a Release build, add a unique string inside a
+`#if DEBUG` block, export, unpack the game and search the scripts and binary
+for that string. It should be absent.
+
+A portable Mirror or Community transfer leaves target decisions to the
+receiving player. Public packages discard Debug code before transfer.
+An editable project archive retains the source. When flags change the layout
+of generated types, rebuild the game before resuming Play.
 
 ## Named build targets
 
@@ -104,6 +127,36 @@ Run `adastudio validate --project <path> --format json` using the installed CLI,
 or build through the editor and read its diagnostics. The CLI `--target` flag is
 an export platform selector, not a named-target selector. Finally run the product
 and verify its startup scene; metadata/build validation alone is not runtime proof.
+
+## Choose a run destination
+
+Open **Run Destination** beside **Play**. In a narrow desktop window, open the
+toolbar's **More Toolbar Actions** menu to reach it. Choose a destination,
+then press **Play** to run the selected build target. The toolbar shows the
+selected device. **Stop** ends that run.
+
+- Windows can discover Android phones and emulators using the native Android
+  tools. The configured WSL worker compiles the game.
+- Linux offers local Play and can discover Android devices with the native
+  tools. The Studio-to-device Linux build and launch path still needs
+  end-to-end verification.
+- Standalone macOS can also discover Apple devices and simulators for AdaScript
+  projects using Xcode. A row labeled **Build only** is available for building.
+- iPhone, iPad and Android Studio Mobile offer **This device** for a local
+  project preview. On visionOS, the local option opens the Play window.
+- Ada Studio Web offers **This browser** for the embedded preview.
+- Choose **Ada Mirror** to send an AdaScript game to the companion app on
+  Android, iPhone or iPad. See <doc:PlayerPreview> for installation and pairing.
+
+Connect a device or start its simulator tools, then choose **Refresh** in the
+picker. If a selected device goes away, reconnect it or explicitly choose a
+different destination. Studio labels devices that are unavailable.
+
+On Windows, try a runnable AdaScript sample with an Android virtual device
+created in Android Studio. After [Android setup](doc:StudioAndroid), open
+**Run Destination**, select the emulator under **Android**, then press
+**Play**. The first run may boot the emulator and compile an APK. Confirm the
+sample appears in the emulator, then press **Stop** in Studio.
 
 ## Run on Apple devices from a Mac
 

@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Foundation
 
 enum EditorAnimationModelMetrics {
@@ -27,21 +28,13 @@ struct EditorAnimationModelWorkspace: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        GeometryReader { geometry in
-            let minimumWidth = EditorAnimationModelMetrics.minimumWidth
-            let maximumWidth = max(minimumWidth, geometry.size.width * 0.45)
-            let width = workspace.timeline.showsModelPanel ? min(maximumWidth, max(minimumWidth, workspace.timeline.modelPanelWidth)) : 0
-            HStack(spacing: 0) {
-                EditorAnimationModelPanel(workspace: workspace, compact: width < 170).frame(width: width)
+        let minimumWidth = EditorAnimationModelMetrics.minimumWidth
+        let preferred = workspace.timeline.showsModelPanel ? max(minimumWidth, workspace.timeline.modelPanelWidth) : 0
+        GeometryReader(projecting: { min(preferred, max(minimumWidth, $0.width * 0.45)) }) { width in
+            HStack(spacing: width > 0 ? 6 : 0) {
+                EditorAnimationModelPanel(workspace: workspace, compact: width < 170)
+                    .frame(width: width)
                     .mask(RectangleShape()).allowsHitTesting(width > 0).disabled(width <= 0)
-                RectangleShape().fill(theme.editorColors.border).frame(width: width > 0 ? 6 : 0)
-                    .gesture(
-                        DragGesture(minimumDistance: 0).onChanged { value in
-                            if startWidth == nil { startWidth = width }
-                            workspace.timeline.modelPanelWidth = max(minimumWidth, min(maximumWidth, (startWidth ?? width) + value.translation.width))
-                        }.onEnded { _ in startWidth = nil }
-                    )
-                    .accessibilityIdentifier("AdaEditor.Model.Hierarchy.Divider")
                 VStack(spacing: 0) {
                     viewportToolbar
                     EditorModelPreviewViewport(
@@ -53,13 +46,34 @@ struct EditorAnimationModelWorkspace: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.frame(width: geometry.size.width, height: geometry.size.height)
-                .overlay(anchor: .topLeading) {
-                    if let hoverHelp {
-                        Text(hoverHelp).font(.system(size: 11)).padding(6).background(theme.editorColors.surfaceElevated)
-                            .offset(x: width + 6, y: EditorAnimationModelMetrics.buttonSize + 10).allowsHitTesting(false)
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .overlay(anchor: .topLeading) {
+                if width > 0 {
+                    GeometryReader { geometry in
+                        let maximumWidth = max(minimumWidth, geometry.size.width * 0.45)
+                        RectangleShape().fill(theme.editorColors.border)
+                            .frame(width: 6, height: geometry.size.height)
+                            .gesture(
+                                DragGesture(minimumDistance: 0).requiringMouseRelease().onChanged { value in
+                                    if startWidth == nil { startWidth = width }
+                                    workspace.timeline.modelPanelWidth = max(minimumWidth, min(maximumWidth, (startWidth ?? width) + value.translation.width))
+                                }.onEnded { value in
+                                    if let startWidth {
+                                        workspace.timeline.modelPanelWidth = max(minimumWidth, min(maximumWidth, startWidth + value.translation.width))
+                                    }
+                                    startWidth = nil
+                                }.onCancelled { startWidth = nil }
+                            )
+                            .offset(x: width)
+                            .accessibilityIdentifier("AdaEditor.Model.Hierarchy.Divider")
                     }
                 }
+                if let hoverHelp {
+                    Text(hoverHelp).font(.system(size: 11)).padding(6).background(theme.editorColors.surfaceElevated)
+                        .offset(x: width + 6, y: EditorAnimationModelMetrics.buttonSize + 10).allowsHitTesting(false)
+                }
+            }
         }
     }
 
@@ -142,10 +156,10 @@ struct EditorAnimationModelPanel: View {
     @State private var modifierHelp: String?
 
     var body: some View {
-        GeometryReader { proxy in
+        GeometryReader(projecting: { $0.height }) { panelHeight in
             VStack(alignment: .leading, spacing: 0) {
                 if let rig = workspace.rigDocument?.value {
-                    let room = max(0, proxy.size.height - EditorAnimationModelMetrics.dividerHeight)
+                    let room = max(0, panelHeight - EditorAnimationModelMetrics.dividerHeight)
                     let height = controlsHeight(room * model.rigControlsPanelFraction, room: room)
                     rigControls(rig).frame(height: height, alignment: .topLeading)
                     splitHandle(height: height, room: room)
@@ -153,7 +167,7 @@ struct EditorAnimationModelPanel: View {
                 EditorAnimationModelHierarchy(workspace: workspace, compact: compact)
                 if workspace.mode != .rig && workspace.mode != .rigKeys { modifierList }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(theme.editorColors.surface)
         .accessibilityIdentifier("AdaEditor.Model.Hierarchy")

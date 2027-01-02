@@ -1,4 +1,4 @@
-#if os(macOS) || os(Windows)
+#if os(macOS) || os(Windows) || os(Linux)
 import AdaEngine
 import Foundation
 
@@ -7,7 +7,10 @@ import Foundation
 final class WindowPlaySession {
     #if os(macOS)
         static let destination = AdaProjectRunDestination.macOS
-        private typealias PlayerProcess = MacPlayProcess
+        private typealias PlayerProcess = DesktopPlayProcess
+    #elseif os(Linux)
+        static let destination = AdaProjectRunDestination.linux
+        private typealias PlayerProcess = DesktopPlayProcess
     #else
         static let destination = AdaProjectRunDestination.windows
         private typealias PlayerProcess = EditorWindowsProcess
@@ -33,17 +36,48 @@ final class WindowPlaySession {
         let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         var environment = ProcessInfo.processInfo.environment
         environment[EditorLocalization.playerLanguageEnvironmentKey] = EditorLocalization.shared.language.rawValue
-        let arguments = ["--ada-window-player", session.uuidString, project.path]
+        let snapshot = EditorNativeExtensions.snapshotDirectory(for: session)
+        let payload: EditorNativeExtensions.Payload
+        if let target = EditorNativeExtensions.Platform.current {
+            payload = try EditorNativeExtensions.payload(in: project, needsApproval: true, platform: target)
+        } else {
+            guard try !EditorNativeExtensions.hasEnabled(in: project) else {
+                throw EditorNativeExtensions.Failure.unsupported
+            }
+            payload = .init(entries: [], managedIDs: [])
+        }
+        let selection = payload.entries.isEmpty ? "empty" : "snapshot"
+        let arguments = ["--ada-window-player", session.uuidString, project.path, selection]
         #if os(macOS)
             let process = try PlayerProcess(executable: executable, arguments: arguments, environment: environment)
         #else
-            let process = try PlayerProcess(
-                executable: executable,
-                arguments: arguments,
-                directory: executable.deletingLastPathComponent(),
-                environment: environment,
-                showsWindow: true
-            )
+            let files = FileManager.default
+            let process: PlayerProcess
+            var directory = executable.deletingLastPathComponent()
+            if !payload.entries.isEmpty {
+                try files.createDirectory(at: snapshot, withIntermediateDirectories: false)
+                do {
+                    _ = try payload.stage(in: snapshot, mode: .windowPlay)
+                    directory = snapshot.appendingPathComponent("work", isDirectory: true)
+                    try files.createDirectory(at: directory, withIntermediateDirectories: false)
+                } catch {
+                    try? files.removeItem(at: snapshot)
+                    throw error
+                }
+            }
+            do {
+                #if os(Windows)
+                process = try PlayerProcess(
+                    executable: executable, arguments: arguments, directory: directory,
+                    environment: environment, showsWindow: true
+                )
+                #else
+                process = try PlayerProcess(executable: executable, arguments: arguments, environment: environment, directory: directory)
+                #endif
+            } catch {
+                if !payload.entries.isEmpty { try? files.removeItem(at: snapshot) }
+                throw error
+            }
         #endif
         self.editor = editor
         self.process = process
@@ -71,7 +105,10 @@ final class WindowPlaySession {
                 }
             }
         }
-        Task { [weak self, exit = process.exit] in
+        Task { [weak self, exit = process.exit, snapshot, hasExtensionSnapshot = !payload.entries.isEmpty] in
+            defer {
+                if hasExtensionSnapshot { try? FileManager.default.removeItem(at: snapshot) }
+            }
             for await code in exit {
                 // A failed startup can exit before the main queue processes its
                 // final error. The pipe reader posts EOF after all prior messages.

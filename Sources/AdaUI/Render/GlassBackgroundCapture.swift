@@ -20,6 +20,8 @@ import Math
 /// conformance mirrors other render resources passed through ECS storage.
 public final class GlassBackgroundTexture: Resource, @unchecked Sendable {
     public var texture: RenderTexture?
+    var horizontalPrefilter = GlassHorizontalPrefilter()
+    var filteredBackground: GlassHorizontalPrefilter.Binding?
 
     // Keep the two most recent sizes for alternating editor and game windows.
     // A resize cannot grow this cache beyond one spare full-size texture.

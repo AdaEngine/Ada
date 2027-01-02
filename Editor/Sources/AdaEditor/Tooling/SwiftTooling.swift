@@ -359,7 +359,7 @@ actor SwiftPMBuildProgressTracker {
             }
 
             do {
-                try process.run()
+                try Self.launch(process)
             } catch {
                 terminationTask.cancel()
                 await terminationTask.value
@@ -392,6 +392,22 @@ actor SwiftPMBuildProgressTracker {
             )
         }
 
+        private static func launch(_ process: Process) throws {
+            #if os(Linux)
+            // Swift workers can have SIGTERM blocked. Inheriting that mask
+            // prevents Process.terminate() from stopping a workspace command.
+            // Restore this worker's mask before the next suspension point.
+            var termination = sigset_t()
+            var original = sigset_t()
+            sigemptyset(&termination)
+            sigaddset(&termination, SIGTERM)
+            let result = pthread_sigmask(SIG_UNBLOCK, &termination, &original)
+            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EINVAL) }
+            defer { pthread_sigmask(SIG_SETMASK, &original, nil) }
+            #endif
+            try process.run()
+        }
+
         nonisolated private static func collectOutput(
             from pipe: Pipe,
             stream: EditorProcessOutputStream,
@@ -400,6 +416,24 @@ actor SwiftPMBuildProgressTracker {
         ) async -> String {
             let handle = pipe.fileHandleForReading
             let chunks = AsyncStream<Data>(bufferingPolicy: captureLimit == nil ? .unbounded : .bufferingNewest(32)) { continuation in
+                #if os(Linux)
+                // A short-lived Git process may already be gone when we begin
+                // reading. Drain through EOF, then close the descriptor before
+                // letting the workspace refresh finish.
+                let queue = DispatchQueue(label: "AdaStudio.processOutput")
+                let channel = DispatchIO(type: .stream, fileDescriptor: handle.fileDescriptor, queue: queue) { _ in
+                    try? handle.close()
+                    continuation.finish()
+                }
+                channel.setLimit(lowWater: 1)
+                channel.setLimit(highWater: 64 * 1024)
+                channel.read(offset: 0, length: Int.max, queue: queue) { done, bytes, error in
+                    if let bytes, !bytes.isEmpty {
+                        continuation.yield(Data(bytes))
+                    }
+                    if done || error != 0 { channel.close() }
+                }
+                #else
                 handle.readabilityHandler = { readableHandle in
                     let data = readableHandle.availableData
                     guard !data.isEmpty else {
@@ -409,8 +443,11 @@ actor SwiftPMBuildProgressTracker {
                     }
                     continuation.yield(data)
                 }
+                #endif
             }
+            #if !os(Linux)
             defer { handle.readabilityHandler = nil }
+            #endif
 
             var collected = Data()
             for await data in chunks {
@@ -486,7 +523,11 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
         #elseif os(Windows)
         [.windows, .web, .android, .player]
         #elseif os(Linux)
-        [.linux]
+        [.linux, .android]
+        #elseif os(iOS)
+        [.iPadOS, .player]
+        #elseif os(visionOS)
+        [.visionOS, .player]
         #elseif !canImport(Network)
         allCases.filter { $0 != .android && $0 != .player && $0 != .windows && $0 != .linux }
         #else
@@ -502,6 +543,40 @@ enum EditorRunDestination: String, CaseIterable, Equatable, Sendable {
         #else
             availableCases.filter { $0 != .visionOS }
         #endif
+    }
+
+    static var local: Self {
+        #if os(Windows)
+        .windows
+        #elseif os(Linux)
+        .linux
+        #elseif os(iOS)
+        .iPadOS
+        #elseif os(visionOS)
+        .visionOS
+        #else
+        .macOS
+        #endif
+    }
+
+    var pickerSymbol: String {
+        switch self {
+        case .iPadOS, .visionOS: "\u{E325}"
+        case .player: "\u{E1B1}"
+        case .web: "\u{E894}"
+        case .android: "\u{E324}"
+        default: "\u{E30C}"
+        }
+    }
+
+    @MainActor var pickerLabel: String {
+        switch self {
+        case .player: "Ada Mirror"
+        case .macOS: L10n.tr("This Mac")
+        case .windows: L10n.tr("This PC")
+        case .iPadOS, .visionOS: self == Self.local ? L10n.tr("This device") : rawValue
+        default: rawValue
+        }
     }
 }
 
@@ -951,6 +1026,12 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
         indexedSwiftWorkspace = nil
         swiftSourceRevision &+= 1
         gravityWorkspace.configure(rootURIs: [root.absoluteString])
+        refreshNativeExtensionDeclarations()
+    }
+
+    private func refreshNativeExtensionDeclarations() {
+        let apis = sourceWorkspaceURL.flatMap { try? EditorNativeExtensions.declarations(in: $0).apis } ?? [:]
+        gravityWorkspace.setNativeExtensions(apis)
     }
 
     func referenceSourceFilesDidChange(_ files: [URL], projectURL: URL) async {
@@ -966,6 +1047,7 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
 
     func semanticTokens(fileURL: URL, language: EditorSourceLanguage, text: String) async -> [EditorSemanticToken] {
         if language == .ada {
+            refreshNativeExtensionDeclarations()
             let diagnostics = EditorGravityLanguageService.diagnostics(workspace: gravityWorkspace, fileURL: fileURL, text: text)
             await diagnosticsHandler?(fileURL.standardizedFileURL.absoluteString, diagnostics)
             return EditorGravityLanguageService.semanticTokens(text: text)
@@ -983,7 +1065,8 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
     }
 
     func adaScriptAnalysis(fileURL: URL, text: String) async -> EditorAdaScriptSourceAnalysis {
-        EditorAdaScriptSourceAnalysis(
+        refreshNativeExtensionDeclarations()
+        return EditorAdaScriptSourceAnalysis(
             diagnostics: EditorGravityLanguageService.diagnostics(workspace: gravityWorkspace, fileURL: fileURL, text: text),
             semanticTokens: EditorGravityLanguageService.semanticTokens(text: text)
         )
@@ -991,6 +1074,7 @@ actor SwiftPMWorkspaceService: SwiftPMWorkspaceServicing {
 
     func completions(fileURL: URL, language: EditorSourceLanguage, text: String, position: EditorSourceLocation) async -> [EditorCompletionItem] {
         if language == .ada {
+            refreshNativeExtensionDeclarations()
             return EditorGravityLanguageService.completions(
                 workspace: gravityWorkspace,
                 uri: fileURL.standardizedFileURL.absoluteString,

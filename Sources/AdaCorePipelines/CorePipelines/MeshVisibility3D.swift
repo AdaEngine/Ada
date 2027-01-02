@@ -77,8 +77,10 @@ public struct Mesh3DRenderSource: Sendable {
     public var skinningBuffer: (any UniformBuffer)?
     /// First joint of this instance inside a packed GPU palette.
     public var skinningOffset: Int
-    /// Morph weight buffers by mesh part (see ``morphKey(model:part:)``); empty for a mesh without morph weights.
+    /// Morph history buffers by part (see ``morphKey(model:part:)``); empty when no part moved away from its rest shape.
     public var morphBuffers: [UInt64: any UniformBuffer]
+    /// Remains true at zero weights, so a supported path cannot change just because a morph starts.
+    package var hasMorphWeights = false
     package var decals: [Decal3DPartKey: Decal3DDraw] = [:]
 
     /// The key of a mesh part in ``morphBuffers``.
@@ -130,13 +132,19 @@ public struct Mesh3DRenderSource: Sendable {
 public struct ExtractedMesh3DSources: Resource {
     /// Meshes drawn by raster passes, including ``PathTracingGeometry3D/rasterOnly`` ones.
     public var meshes: [Mesh3DRenderSource] = [] {
-        didSet { transformChanges = nil }
+        didSet {
+            transformChanges = nil
+            batchRevision = nil
+        }
     }
     /// ``PathTracingGeometry3D/pathTracingOnly`` proxies, intersected by the path tracer only.
     public var pathTracingProxies: [Mesh3DRenderSource] = []
     /// Stable indices changed since the preceding extraction. Nil requires consumers
     /// to reconcile the whole source list, including its membership and material state.
     package var transformChanges: [Int]?
+    /// Consecutive plain snapshots share a token while geometry, materials and
+    /// motion state stay fixed. A nonempty change list still requires new matrices.
+    package var batchRevision: RID?
     public init() {}
 
     /// The meshes the path tracer intersects: raster meshes that are not raster-only, plus the proxies.

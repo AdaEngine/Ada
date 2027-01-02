@@ -9,7 +9,6 @@ import AdaAssets
 import AdaECS
 @_spi(Internal) import AdaRender
 import AdaUtils
-import Foundation
 import Math
 
 /// This render node is responsible for rendering opaque 3D meshes.
@@ -124,14 +123,19 @@ public struct Main3DRenderNode: RenderNode {
         var visibilityCommand: CommandBuffer?
         // Submitted before the main pass when the sky trace is timed on its own.
         var precedingCommands: [any CommandBuffer] = []
-        try query.forEach { entity, camera, target, uniform, source in
-            if entity != view {
-                return
-            }
+
+        func encodeView(
+            _ camera: Camera,
+            _ target: RenderViewTarget,
+            _ uniform: GlobalViewUniform,
+            _ source: ExtractedCameraSource
+        ) throws {
             let showsWireframe = environments.environments[source.entityId]?.debugView.showsWireframe == true
             let tracingRequested = environments.environments[source.entityId]?.pathTracing.isEnabled == true
                 && environments.environments[source.entityId]?.debugView != .meshlets && !showsWireframe
-            if pathTracingOverlaysOnly && !tracingRequested { return }
+            if pathTracingOverlaysOnly && !tracingRequested {
+                return
+            }
             let uniformPass = pathTracingOverlaysOnly ? 1 : 0
             let localPass = pathTracingOverlaysOnly ? 1000 : 0
 
@@ -145,27 +149,16 @@ public struct Main3DRenderNode: RenderNode {
                 return
             }
 
-            let prepareStall = PerformanceStallProbe.begin()
-            if !pathTracingOverlaysOnly { lists.prepare(
-                sources: candidates.meshes,
-                view: source.entityId,
-                pass: -1,
-                viewMatrix: uniform.viewMatrix,
-                projection: uniform.projectionMatrix,
-                cullingProjection: uniform.viewProjectionMatrix,
-                settings: environments.environments[source.entityId]?.meshVisibility ?? MeshVisibilitySettings3D(),
-                device: renderDevice.renderDevice,
-                materials: &_materials.wrappedValue
-            ) }
-            var visibleItems = lists.items(view: source.entityId, pass: -1)
-            PerformanceStallProbe.end("Main3D.PrepareVisible", since: prepareStall, count: visibleItems.count)
+            var visibleItems = prepareVisibleItems(candidates, view: source.entityId, uniform: uniform)
             if tracingRequested {
                 visibleItems.removeAll { item in
                     let overlay = PathTracing3DScene.isRasterOverlay(item.material, castsShadows: item.castShadows)
                     return pathTracingOverlaysOnly ? !overlay : overlay
                 }
             }
-            if pathTracingOverlaysOnly && visibleItems.isEmpty { return }
+            if pathTracingOverlaysOnly && visibleItems.isEmpty {
+                return
+            }
             _activeInstances.wrappedValue = lists.buffers(view: source.entityId, pass: -1)
             if !pathTracingOverlaysOnly { statistics.record(lists.count(view: source.entityId, pass: -1), view: source.entityId, pass: -1) }
 
@@ -223,7 +216,9 @@ public struct Main3DRenderNode: RenderNode {
                         1 / Float(shadow.colorTexture?.size.height ?? 1024),
                         shadow.blendFraction,
                         environments.environments[source.entityId]?.debugView.mainPassMode ?? 0
-                    )
+                    ),
+                    shadowViewProjection3: shadow.viewProjection3,
+                    cascadeStarts: shadow.cascadeStarts
                 ),
                 view: source.entityId,
                 pass: uniformPass,
@@ -234,7 +229,7 @@ public struct Main3DRenderNode: RenderNode {
             let localConstants = localUniforms.write(view: source.entityId, pass: localPass, count: 135, device: renderDevice.renderDevice) {
                 packLocalLighting(_lighting.wrappedValue, view: uniform.viewMatrix, shadows: localShadows, into: &$0)
             }
-            let localMatrices = localUniforms.write(view: source.entityId, pass: localPass+1, count: 97, device: renderDevice.renderDevice) {
+            let localMatrices = localUniforms.write(view: source.entityId, pass: localPass + 1, count: 97, device: renderDevice.renderDevice) {
                 packLocalShadowMatrices(localShadows, into: &$0)
             }
             let localTexture = localShadows?.color ?? Texture2D.whiteTexture
@@ -252,7 +247,7 @@ public struct Main3DRenderNode: RenderNode {
                     layout: tileLayout
                 )
                 : []
-            let tileConstants = localUniforms.write(view: source.entityId, pass: localPass+2, count: 6, device: renderDevice.renderDevice) {
+            let tileConstants = localUniforms.write(view: source.entityId, pass: localPass + 2, count: 6, device: renderDevice.renderDevice) {
                 $0[0] = drawUniform.projectionMatrix.x
                 $0[1] = drawUniform.projectionMatrix.y
                 $0[2] = drawUniform.projectionMatrix.z
@@ -268,11 +263,18 @@ public struct Main3DRenderNode: RenderNode {
                 if showsWireframe { meshletSettings.meshlets = .cpuReference; meshletSettings.gpuOcclusion = false }
                 let meshletStall = PerformanceStallProbe.begin()
                 defer { PerformanceStallProbe.end("Main3D.Meshlets", since: meshletStall, count: visibleItems.count) }
-                let count = meshlets.prepare(items: &visibleItems, view: source.entityId, projection: drawUniform.viewProjectionMatrix,
-                    settings: meshletSettings, command: commandBuffer, device: renderDevice.renderDevice,
+                let count = meshlets.prepare(
+                    items: &visibleItems,
+                    view: source.entityId,
+                    projection: drawUniform.viewProjectionMatrix,
+                    settings: meshletSettings,
+                    command: commandBuffer,
+                    device: renderDevice.renderDevice,
                     map: environments.environments[source.entityId]?.debugView == .meshlets,
-                    viewport: target.outputTexture?.size ?? sceneColor.size, lodProjection: uniform.viewProjectionMatrix,
-                    requiresMotionGuides: target.temporalUpscalingActive)
+                    viewport: target.outputTexture?.size ?? sceneColor.size,
+                    lodProjection: uniform.viewProjectionMatrix,
+                    requiresMotionGuides: target.temporalUpscalingActive
+                )
                 meshletStatistics.record(count, view: source.entityId)
             }
             commandBuffer.label = "Main 3d Render Pass"
@@ -294,15 +296,25 @@ public struct Main3DRenderNode: RenderNode {
                 contactTexture = depth.color
                 let contactStall = PerformanceStallProbe.begin()
                 defer { PerformanceStallProbe.end("Main3D.ContactPrepass", since: contactStall) }
-                let encoder = commandBuffer.beginRenderPass(.init(label: "Contact depth prepass", colorAttachments: [
-                    .init(texture: depth.color, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .white)
-                ], depthStencilAttachment: .init(texture: depth.depth,
+                let encoder = commandBuffer.beginRenderPass(.init(
+                    label: "Contact depth prepass",
+                    colorAttachments: [
+                        .init(texture: depth.color, operation: .init(loadAction: .clear, storeAction: .store), clearColor: .white)
+                    ],
+                    depthStencilAttachment: .init(
+                    texture: depth.depth,
                     depthOperation: .init(loadAction: .clear, storeAction: .dontCare),
-                    stencilOperation: .init(loadAction: .clear, storeAction: .dontCare))))
+                    stencilOperation: .init(loadAction: .clear, storeAction: .dontCare)
+                )
+                ))
                 let constants = surfaceLighting.depthUniforms.write(
-                    DirectionalShadowViewUniform(viewProjection: drawUniform.viewProjectionMatrix,
-                        tileBounds: [0, 0, Float(sceneColor.size.width), Float(sceneColor.size.height)]),
-                    view: source.entityId, device: renderDevice.renderDevice)
+                    DirectionalShadowViewUniform(
+                            viewProjection: drawUniform.viewProjectionMatrix,
+                            tileBounds: [0, 0, Float(sceneColor.size.width), Float(sceneColor.size.height)]
+                        ),
+                    view: source.entityId,
+                    device: renderDevice.renderDevice
+                )
                 encoder.setVertexBuffer(constants, offset: 0, slot: GlobalBufferIndex.viewUniform)
                 let active = context.world.getRefResource(ActiveContactDepth3DPass.self)
                 active.wrappedValue.isEnabled = true
@@ -343,15 +355,23 @@ public struct Main3DRenderNode: RenderNode {
                 )
             }
             let shadowSettings = environmentSettings.shadows
-            let surfaceConstants = surfaceLighting.uniforms.write(SurfaceLighting3DUniform(
-                projection: drawUniform.projectionMatrix, inverseProjection: drawUniform.projectionMatrix.inverse,
-                contact: [contactEnabled ? 1 : 0, contact.rayLength, contact.thickness, contact.bias],
-                quality: [Float(contact.steps), contact.maxDistance, directionalLight.castsShadows ? 1 : 0, 0],
-                shadowFilter: [shadowSettings.filter == .pcss ? 1 : 0,
-                    Math.tanf(finiteRenderValue(shadowSettings.lightAngularRadius, fallback: 0.27, range: 0...10) * .pi / 180),
-                    finiteRenderValue(shadowSettings.maximumPenumbraTexels, fallback: 16, range: 1...32),
-                    finiteRenderValue(shadowSettings.blockerSearchTexels, fallback: 8, range: 1...32)]),
-                view: source.entityId, pass: uniformPass, device: renderDevice.renderDevice)
+            let surfaceConstants = surfaceLighting.uniforms.write(
+                SurfaceLighting3DUniform(
+                    projection: drawUniform.projectionMatrix,
+                    inverseProjection: drawUniform.projectionMatrix.inverse,
+                    contact: [contactEnabled ? 1 : 0, contact.rayLength, contact.thickness, contact.bias],
+                    quality: [Float(contact.steps), contact.maxDistance, directionalLight.castsShadows ? 1 : 0, 0],
+                    shadowFilter: [
+                        shadowSettings.filter == .pcss ? 1 : 0,
+                        Math.tanf(finiteRenderValue(shadowSettings.lightAngularRadius, fallback: 0.27, range: 0...10) * .pi / 180),
+                        finiteRenderValue(shadowSettings.maximumPenumbraTexels, fallback: 16, range: 1...32),
+                        finiteRenderValue(shadowSettings.blockerSearchTexels, fallback: 8, range: 1...32)
+                    ]
+                ),
+                view: source.entityId,
+                pass: uniformPass,
+                device: renderDevice.renderDevice
+            )
 
             let depthAttachment = target.depthTexture.map {
                 DepthStencilAttachmentDescriptor(
@@ -412,8 +432,11 @@ public struct Main3DRenderNode: RenderNode {
             renderPass.setFragmentBuffer(distanceFieldConstants, offset: 0, slot: 30)
             renderPass.setResourceSet(.init(bindings: [
                 .init(binding: 41, shaderStages: .fragment, resource: .texture(contactTexture)),
-                .init(binding: 49, shaderStages: .fragment,
-                    resource: .texture(environmentSettings.distanceField?.asset.asset?.texture ?? Texture2D.whiteTexture))
+                .init(
+                    binding: 49,
+                    shaderStages: .fragment,
+                    resource: .texture(environmentSettings.distanceField?.asset.asset?.texture ?? Texture2D.whiteTexture)
+                )
             ]), index: 0)
             renderPass.setResourceSet(
                 RenderResourceSet(bindings: [
@@ -431,56 +454,24 @@ public struct Main3DRenderNode: RenderNode {
                 ),
                 index: 0
             )
-            let settings = environments.environments[source.entityId]?.imageBasedLighting
-            let environment = settings?.asset.asset
-            let probe = environments.environments[source.entityId]?.localEnvironmentProbe
-            let probeActive = probe?.isValid == true
-            let iblConstants = ibl.cache.write(
-                IBL3DUniform(
-                    inverseView: uniform.viewMatrix.inverse,
-                    parameters: Vector4(environment == nil ? 0 : 1, max(0, settings?.intensity ?? 1), Float(environment?.specularLevels ?? 2), settings?.rotation ?? 0),
-                    probePosition: Vector4(probe?.capturePosition ?? .zero, probeActive ? 1 : 0),
-                    probeMinimum: Vector4(probe?.minimum ?? .zero, 0),
-                    probeMaximum: Vector4(probe?.maximum ?? .zero, 0)
-                ),
+            let usesEnvironmentMap = bindEnvironment(
                 view: source.entityId,
-                pass: uniformPass,
-                device: renderDevice.renderDevice
+                uniform: uniform,
+                world: context.world,
+                environmentSettings: environmentSettings,
+                uniformPass: uniformPass,
+                renderPass: renderPass
             )
-            let diffuse = environment?.irradiance ?? Texture2D.whiteTexture
-            let specular = environment?.specular ?? Texture2D.whiteTexture
-            let lut = environment?.brdf ?? Texture2D.whiteTexture
-            renderPass.setResourceSet(
-                RenderResourceSet(bindings: [
-                    .init(binding: 18, shaderStages: .fragment, resource: .texture(diffuse)),
-                    .init(binding: 19, shaderStages: .fragment, resource: .texture(specular)),
-                    .init(binding: 20, shaderStages: .fragment, resource: .texture(lut)),
-                    .init(binding: 3, shaderStages: .fragment, resource: .sampler(diffuse.sampler)),
-                ]),
-                index: 0
-            )
-            renderPass.setFragmentBuffer(iblConstants, offset: 0, slot: 22)
-            let gridSettings = environmentSettings.irradianceProbes
-            let grid = gridSettings?.asset.asset
-            let dynamic = context.world.getResource(DynamicIrradiance3DViews.self)?.entries[source.entityId]?.output
-            let gridConstants = ibl.probes.write(IrradianceGrid3DUniform(
-                originIntensity: Vector4(grid?.origin ?? .zero, finiteRenderValue(gridSettings?.intensity ?? 1, fallback: 1, range: 0...16)),
-                spacingNormalBias: Vector4(grid?.spacing ?? .one, finiteRenderValue(gridSettings?.normalBias ?? 0.08, fallback: 0.08, range: 0...0.5)),
-                countsVisibilityBias: [Float(grid?.counts[0] ?? 2), Float(grid?.counts[1] ?? 2), Float(grid?.counts[2] ?? 2),
-                    finiteRenderValue(gridSettings?.visibilityBias ?? 0.04, fallback: 0.04, range: 0...1)],
-                quality: [Float(grid?.visibilityResolution ?? 16), grid == nil ? 0 : 1, 3, dynamic == nil ? 0 : 1]),
-                view: source.entityId, pass: uniformPass, device: renderDevice.renderDevice)
-            renderPass.setFragmentBuffer(gridConstants, offset: 0, slot: 45)
-            renderPass.setResourceSet(.init(bindings: [
-                .init(binding: 43, shaderStages: .fragment, resource: .texture(grid?.coefficients ?? Texture2D.whiteTexture)),
-                .init(binding: 44, shaderStages: .fragment, resource: .texture(grid?.visibility ?? Texture2D.whiteTexture)),
-                .init(binding: 48, shaderStages: .fragment, resource: .texture(dynamic ?? Texture2D.whiteTexture))
-            ]), index: 0)
             renderPass.setViewport(camera.viewport.rect)
             meshletMap.isEnabled = environments.environments[source.entityId]?.debugView == .meshlets && !pathTracingOverlaysOnly
-            meshletMap.configureLOD(projection: uniform.viewProjectionMatrix, viewport: target.outputTexture?.size ?? sceneColor.size,
+            meshletMap.configureLOD(
+                projection: uniform.viewProjectionMatrix,
+                viewport: target.outputTexture?.size ?? sceneColor.size,
                 pixelError: environments.environments[source.entityId]?.meshVisibility.meshletLODPixelError ?? 0,
-                requiresMotionGuides: target.temporalUpscalingActive, motionLODIDs: meshlets.preparedMotionLODIDs, view: source.entityId)
+                requiresMotionGuides: target.temporalUpscalingActive,
+                motionLODIDs: meshlets.preparedMotionLODIDs,
+                view: source.entityId
+            )
             defer { meshletMap.isEnabled = false }
             wireframe.isEnabled = showsWireframe && !pathTracingOverlaysOnly
             defer { wireframe.isEnabled = false; wireframe.drawingEdges = false }
@@ -499,7 +490,7 @@ public struct Main3DRenderNode: RenderNode {
                 contact: contactEnabled,
                 distanceField: distanceField.trace.w > 0.5,
                 localShadowSlots: localShadows?.allocator.slots.isEmpty == false,
-                environmentMap: environment != nil
+                environmentMap: usesEnvironmentMap
             )
             defer { activeInstances.supportsDirectPCF = false }
 
@@ -520,6 +511,12 @@ public struct Main3DRenderNode: RenderNode {
             submitted = commandBuffer
         }
 
+        try query.forEach { entity, camera, target, uniform, source in
+            if entity == view {
+                try encodeView(camera, target, uniform, source)
+            }
+        }
+
         if let visibilityCommand {
             if let metrics { await metrics.commit(visibilityCommand) } else { visibilityCommand.commit() }
         }
@@ -532,8 +529,98 @@ public struct Main3DRenderNode: RenderNode {
         return []
     }
 
+    private func prepareVisibleItems(
+        _ candidates: ExtractedMesh3DSources,
+        view: Entity.ID,
+        uniform: GlobalViewUniform
+    ) -> [Opaque3DRenderItem] {
+        let prepareStall = PerformanceStallProbe.begin()
+        if !pathTracingOverlaysOnly {
+            lists.prepareMain(
+                sources: candidates,
+                view: view,
+                viewMatrix: uniform.viewMatrix,
+                projection: uniform.projectionMatrix,
+                cullingProjection: uniform.viewProjectionMatrix,
+                settings: environments.environments[view]?.meshVisibility ?? MeshVisibilitySettings3D(),
+                device: renderDevice.renderDevice,
+                materials: &_materials.wrappedValue
+            )
+        }
+        let visibleItems = lists.items(view: view, pass: -1)
+        PerformanceStallProbe.end("Main3D.PrepareVisible", since: prepareStall, count: visibleItems.count)
+        return visibleItems
+    }
+
     /// Binds the visibility of the directional lights (the sun in alpha), the prepass normals that its upsampling
     /// weighs texels by, and the screen probe light resolved at every pixel that carries the sky and the bounced light.
+    /// Bind the specular environment and irradiance probes for this view.
+    /// Returns whether an environment map participates in forward shading.
+    private func bindEnvironment(
+        view: Entity.ID,
+        uniform: GlobalViewUniform,
+        world: World,
+        environmentSettings: Environment3D,
+        uniformPass: Int,
+        renderPass: RenderCommandEncoder
+    ) -> Bool {
+        let settings = environments.environments[view]?.imageBasedLighting
+        let environment = settings?.asset.asset
+        let probe = environments.environments[view]?.localEnvironmentProbe
+        let probeActive = probe?.isValid == true
+        let iblConstants = ibl.cache.write(
+            IBL3DUniform(
+                inverseView: uniform.viewMatrix.inverse,
+                parameters: Vector4(environment == nil ? 0 : 1, max(0, settings?.intensity ?? 1), Float(environment?.specularLevels ?? 2), settings?.rotation ?? 0),
+                probePosition: Vector4(probe?.capturePosition ?? .zero, probeActive ? 1 : 0),
+                probeMinimum: Vector4(probe?.minimum ?? .zero, 0),
+                probeMaximum: Vector4(probe?.maximum ?? .zero, 0)
+            ),
+            view: view,
+            pass: uniformPass,
+            device: renderDevice.renderDevice
+        )
+        let diffuse = environment?.irradiance ?? Texture2D.whiteTexture
+        let specular = environment?.specular ?? Texture2D.whiteTexture
+        let lut = environment?.brdf ?? Texture2D.whiteTexture
+        renderPass.setResourceSet(
+            RenderResourceSet(bindings: [
+                .init(binding: 18, shaderStages: .fragment, resource: .texture(diffuse)),
+                .init(binding: 19, shaderStages: .fragment, resource: .texture(specular)),
+                .init(binding: 20, shaderStages: .fragment, resource: .texture(lut)),
+                .init(binding: 3, shaderStages: .fragment, resource: .sampler(diffuse.sampler)),
+            ]),
+            index: 0
+        )
+        renderPass.setFragmentBuffer(iblConstants, offset: 0, slot: 22)
+        let gridSettings = environmentSettings.irradianceProbes
+        let grid = gridSettings?.asset.asset
+        let dynamic = world.getResource(DynamicIrradiance3DViews.self)?.entries[view]?.output
+        let gridConstants = ibl.probes.write(
+            IrradianceGrid3DUniform(
+                originIntensity: Vector4(grid?.origin ?? .zero, finiteRenderValue(gridSettings?.intensity ?? 1, fallback: 1, range: 0...16)),
+                spacingNormalBias: Vector4(grid?.spacing ?? .one, finiteRenderValue(gridSettings?.normalBias ?? 0.08, fallback: 0.08, range: 0...0.5)),
+                countsVisibilityBias: [
+                    Float(grid?.counts[0] ?? 2),
+                    Float(grid?.counts[1] ?? 2),
+                    Float(grid?.counts[2] ?? 2),
+                    finiteRenderValue(gridSettings?.visibilityBias ?? 0.04, fallback: 0.04, range: 0...1)
+                ],
+                quality: [Float(grid?.visibilityResolution ?? 16), grid == nil ? 0 : 1, 3, dynamic == nil ? 0 : 1]
+            ),
+            view: view,
+            pass: uniformPass,
+            device: renderDevice.renderDevice
+        )
+        renderPass.setFragmentBuffer(gridConstants, offset: 0, slot: 45)
+        renderPass.setResourceSet(.init(bindings: [
+            .init(binding: 43, shaderStages: .fragment, resource: .texture(grid?.coefficients ?? Texture2D.whiteTexture)),
+            .init(binding: 44, shaderStages: .fragment, resource: .texture(grid?.visibility ?? Texture2D.whiteTexture)),
+            .init(binding: 48, shaderStages: .fragment, resource: .texture(dynamic ?? Texture2D.whiteTexture))
+        ]), index: 0)
+        return environment != nil
+    }
+
     private func bindGlobalIllumination(probes: ScreenProbeSet3D, view: Entity.ID, renderPass: RenderCommandEncoder) {
         renderPass.setResourceSet(.init(bindings: [
             .init(binding: 63, shaderStages: .fragment, resource: .texture(sky.latestDirectionalVisibility(view: view) ?? Self.unblockedLights)),
@@ -552,13 +639,13 @@ public struct Main3DRenderNode: RenderNode {
     }
 
     /// As normals, no surface, so that upsampling falls back to bilinear weights.
-    private static let noSurface = Texture2D(image: Image(width: 1, height: 1, color: .black))
+    private static var noSurface: Texture2D { .fallback(.black) }
 
     /// No probe light: zero harmonics, so no sky and no bounced light, until the probes have resolved a frame.
-    private static let noProbeLight = Texture2D(image: Image(width: 1, height: 1, color: .clear))
+    private static var noProbeLight: Texture2D { .fallback(.clear) }
 
     /// No directional light is blocked.
-    private static let unblockedLights = Texture2D(image: Image(width: 1, height: 1, color: .white))
+    private static var unblockedLights: Texture2D { .whiteTexture }
 
     /// Keep pipeline specialization independent of material ordering and transparent depth order.
     private static func forwardDrawOrder(_ items: [Opaque3DRenderItem], viewMatrix: Transform3D) -> [Opaque3DRenderItem] {
@@ -587,7 +674,9 @@ public struct Main3DRenderNode: RenderNode {
     /// materials and the original order within each material. Consecutive draws then reuse the material bind
     /// group instead of switching it per draw. Order is deterministic for a given input.
     static func groupedByMaterial(_ items: [Opaque3DRenderItem]) -> [Opaque3DRenderItem] {
-        guard items.count > 2 else { return items }
+        guard items.count > 2 else {
+            return items
+        }
         return groupedOrder(items) { $0.material }.map { items[$0] }
     }
 
@@ -608,7 +697,9 @@ public struct Main3DRenderNode: RenderNode {
         groups.reserveCapacity(items.count)
         return items.map { item -> Int in
             let id = ObjectIdentifier(owner(item))
-            if let group = groups[id] { return group }
+            if let group = groups[id] {
+                return group
+            }
             let group = groups.count
             groups[id] = group
             return group

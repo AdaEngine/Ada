@@ -62,6 +62,9 @@ public struct DirectionalLight3DUniform: Sendable {
     public var shadowViewProjection2: Transform3D
     public var cascadeSplits: Vector4
     public var shadowAtlas: Vector4
+    public var shadowViewProjection3: Transform3D
+    /// Start depth for each interval, including the final one used by the distance fade.
+    public var cascadeStarts: Vector4
 
     public init(
         directionIntensity: Vector4,
@@ -71,7 +74,9 @@ public struct DirectionalLight3DUniform: Sendable {
         shadowViewProjection1: Transform3D = .identity,
         shadowViewProjection2: Transform3D = .identity,
         cascadeSplits: Vector4 = [1000, 1000, 1000, 1],
-        shadowAtlas: Vector4 = [1 / 1024, 1 / 1024, 0.1, 0]
+        shadowAtlas: Vector4 = [1 / 1024, 1 / 1024, 0.1, 0],
+        shadowViewProjection3: Transform3D = .identity,
+        cascadeStarts: Vector4? = nil
     ) {
         self.directionIntensity = directionIntensity
         self.radianceAmbient = radianceAmbient
@@ -81,6 +86,8 @@ public struct DirectionalLight3DUniform: Sendable {
         self.shadowViewProjection2 = shadowViewProjection2
         self.cascadeSplits = cascadeSplits
         self.shadowAtlas = shadowAtlas
+        self.shadowViewProjection3 = shadowViewProjection3
+        self.cascadeStarts = cascadeStarts ?? [0, cascadeSplits.x, cascadeSplits.y, cascadeSplits.z]
     }
 }
 
@@ -104,7 +111,10 @@ public struct DirectionalShadow3D: Resource, Sendable {
     public var isEnabled: Bool
     public var viewProjection1: Transform3D = .identity
     public var viewProjection2: Transform3D = .identity
+    public var viewProjection3: Transform3D = .identity
+    /// First two boundaries, shadow distance and number of cascades, as in the original layout.
     public var cascadeSplits: Vector4 = [1000, 1000, 1000, 1]
+    public var cascadeStarts: Vector4 = [0, 1000, 1000, 1000]
     public var blendFraction: Float = 0.1
 
     public init() {

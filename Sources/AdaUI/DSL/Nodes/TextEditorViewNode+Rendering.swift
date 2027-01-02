@@ -192,11 +192,7 @@ extension TextEditorViewNode {
     func drawTextLayout(_ layout: TextLayoutManager, verticalOffset: Float, in context: inout UIGraphicsContext, at point: Point) {
         context.translateBy(x: point.x, y: -(point.y) + verticalOffset)
         for line in layout.textLines {
-            for run in line {
-                for glyph in run {
-                    context.draw(glyph)
-                }
-            }
+            context.draw(line)
         }
         context.translateBy(x: -point.x, y: point.y - verticalOffset)
     }

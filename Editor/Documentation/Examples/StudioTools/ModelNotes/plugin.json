@@ -1,0 +1,13 @@
+{
+  "version": 3,
+  "id": "sample.model-notes",
+  "actions": [],
+  "system": {
+    "entry": "Sources/ModelNotes.ada",
+    "kind": "panel",
+    "roots": [{"id": "notes", "kind": "folder", "access": ["read", "write"]}],
+    "endpoints": [
+      {"id": "local-model", "method": "POST", "operation": "streamJSON", "url": "http://127.0.0.1:11434/api/generate"}
+    ]
+  }
+}

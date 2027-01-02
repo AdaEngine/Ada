@@ -9,6 +9,9 @@ extension EditorViewModel {
         guard let item = projectSidebar.selectedItem else {
             return projectURL
         }
+        guard item.dependency == nil else {
+            return nil
+        }
         let url = projectURL.appendingPathComponent(item.relativePath, isDirectory: item.isFolder)
         return item.isFolder ? url : url.deletingLastPathComponent()
     }
@@ -22,6 +25,7 @@ extension EditorViewModel {
         let destinationPath = destination.resolvingSymlinksInPath().standardizedFileURL.path
         guard
             destinationPath == root || destinationPath.hasPrefix(root + "/"),
+            !EditorProjectDependenciesTree.containsStorage(destination, in: projectURL),
             (try? destination.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         else {
             appendOutput("File import failed: select a directory inside the project.")

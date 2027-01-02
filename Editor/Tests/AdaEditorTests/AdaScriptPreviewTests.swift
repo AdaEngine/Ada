@@ -8,6 +8,45 @@ import Testing
 @Suite("AdaScript preview availability")
 struct AdaScriptPreviewTests {
     @Test
+    func previewSelectsUnsavedAndSiblingSourcesForTheActiveTarget() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Preview-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for folder in ["Sources", ".ada"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try """
+        {"activeBuildTargetID":"demo","buildTargets":[{"id":"demo","run":{"destination":"ipados"},
+          "build":{"configuration":"release","adaScriptDefines":["DEMO"],"excludedFiles":["Sources/Skip.ada"]}}]}
+        """.write(to: root.appendingPathComponent(".ada/project.json"), atomically: true, encoding: .utf8)
+        let content = """
+        #if DEMO && RELEASE && os(iOS)
+        struct HUD: View { var body: some View { Panel() } }
+        #else
+        struct Other: View { var body: some View { Text("Debug") } }
+        #endif
+        """
+        let sibling = """
+        #if DEMO
+        struct Panel: View { var body: some View { Text("Active") } }
+        #else
+        struct Other: View { var body: some View { Text("Debug") } }
+        #endif
+        """
+        for (name, code) in [("HUD", "saved"), ("Panel", sibling), ("Skip", "#if os(Unknown)")] {
+            try code.write(to: root.appendingPathComponent("Sources/\(name).ada"), atomically: true, encoding: .utf8)
+        }
+        let document = EditorTextDocument(id: "hud", title: "HUD.ada", relativePath: "Sources/HUD.ada", language: .ada, content: content)
+        let declaration = EditorPreviewDeclaration(id: "HUD", title: "HUD", typeName: "HUD", line: 2, kind: .adaScript)
+        let request = EditorAdaScriptPreviewBuildRequest(projectURL: root, document: document, packageModel: nil, declaration: declaration)
+        let artifact = try await EditorAdaScriptPreviewBuilder().build(request)
+        #expect(artifact.sources.count == 2)
+        #expect(!artifact.sources.contains { $0.source.contains("#if") || $0.source.contains("Debug") })
+        #expect(artifact.sources.contains { $0.source.contains("Active") })
+        _ = try artifact.snapshot.makeView(project: root, sources: artifact.sources)
+        #expect(try String(contentsOf: root.appendingPathComponent("Sources/HUD.ada"), encoding: .utf8) == "saved")
+    }
+
+    @Test
     func canvasRestoresPresentationWithoutKeepingAnInactiveSession() {
         let canvas = EditorPreviewCanvas()
         canvas.select("a")

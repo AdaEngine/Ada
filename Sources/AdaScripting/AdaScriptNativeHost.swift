@@ -55,11 +55,28 @@ final class NativeQueryHost: NativeHostObject {
     private let cursor: DynamicQueryCursor
     private let scope: NativeCallbackScope
     private let row: NativeQueryRow
+    private let slots: AdaScriptQuerySlots
     init(query: PreparedAnnotatedQuery, scope: NativeCallbackScope) {
         cursor = query.query.wrappedValue.makeCursor()
         self.scope = scope
+        slots = query.slots
         row = NativeQueryRow(cursor: cursor, accesses: query.componentAccesses, scope: scope)
     }
+    // See gravity_aot_try_query. Only a decline before traversal may fall back.
+    func call(_ method: String, arguments: [NativeValue]) throws -> NativeValue? {
+        try scope.check()
+        guard method == "\u{1}query", arguments.count == 2,
+              case let .string(descriptor) = arguments[0],
+              case let .integer(fuel) = arguments[1], fuel > 0, fuel < Int64.max,
+              let plan = slots.bind(descriptor) else { return nil }
+        switch plan.program.run(on: cursor, fuel: fuel) {
+        case .declined: return nil
+        case .finished(let ticks): return .integer(ticks)
+        case .invalid(let ticks, _): return .integer(-ticks)
+        case .exhausted: return .integer(fuel + 1)
+        }
+    }
+
     func next(state: inout UInt64) throws -> NativeValue? {
         try scope.check()
         if state == 0 { cursor.reset() }
@@ -112,7 +129,9 @@ final class NativeQueryComponent: NativeHostObject {
     func call(_ method: String, arguments: [NativeValue]) throws -> NativeValue? {
         try scope.check()
         do {
-            guard let first = arguments.first, case .integer(let rawSlot) = first, let slot = Int(exactly: rawSlot) else { return nil }
+            guard let first = arguments.first, case .integer(let rawSlot) = first, let slot = Int(exactly: rawSlot) else {
+                return nil
+            }
             if method == "shader", arguments.count == 1 {
                 let material = try ShaderGraphScriptComponent.material(cursor: cursor, index: access.componentIndex, slot: slot)
                 let handle = ShaderGraphScriptHandle(material: material, writable: access.isWritable, isActive: { [scope] in scope.isActive })
@@ -159,7 +178,7 @@ struct NativePreparedResource: Sendable {
                 throw AdaScriptError.invalidManifest("Required Input resource is missing")
             }
             return parameter.wrappedValue.map { .host(NativeInputHost(input: $0, scope: scope)) } ?? .null
-        case .reflected(let parameter, let fields):
+        case let .reflected(parameter, fields):
             if !parameter.isAvailable {
                 if optional {
                     return .null
@@ -167,7 +186,7 @@ struct NativePreparedResource: Sendable {
                 throw AdaScriptError.invalidManifest("Required native resource '\(propertyName)' is missing")
             }
             return .host(NativeReflectedResource(parameter: parameter, fields: fields, scope: scope))
-        case .compiled(let parameter, let schema):
+        case let .compiled(parameter, schema):
             if parameter.wrappedValue.values[schema.identifier] == nil {
                 if optional {
                     return .null

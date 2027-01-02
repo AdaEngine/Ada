@@ -112,14 +112,13 @@ extension World {
         guard
             let data = chunk.componentsData[component],
             let base = unsafe data.data.buffer.pointer.baseAddress,
-            let ticks = unsafe data.changeTicks.buffer.pointer.baseAddress?.assumingMemoryBound(to: Tick.self),
             let write = unsafe field.writePointer
         else { return false }
         let pointer = unsafe base.advanced(by: location.chunkRow * data.data.layout.size)
         guard unsafe write(pointer, value) else {
             return false
         }
-        unsafe ticks.advanced(by: location.chunkRow).pointee = currentTick
+        unsafe data.mutableTicks().changed[location.chunkRow] = currentTick
         componentChanges.record(entity: entity, component: component)
         return true
     }

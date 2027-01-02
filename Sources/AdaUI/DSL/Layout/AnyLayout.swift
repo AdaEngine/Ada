@@ -13,6 +13,8 @@ public struct AnyLayout: Layout {
     public typealias AnimatableData = EmptyAnimatableData
 
     let layout: any Layout
+    /// Only built-in layouts with no external state can reuse measurements.
+    let measuresOnlySubviews: Bool
 
     public struct AnyCache {
         @usableFromInline
@@ -20,11 +22,18 @@ public struct AnyLayout: Layout {
     }
 
     public init(erased layout: any Layout) {
-        self.layout = layout
+        // Inherited inputs are often already type-erased. Keep exactly one
+        // dynamic dispatch and one cache wrapper, even in a deep view tree.
+        if let existing = layout as? Self {
+            self = existing
+        } else {
+            self.layout = layout
+            self.measuresOnlySubviews = layout is any SubviewMeasuredLayout
+        }
     }
 
     public init<L: Layout>(_ layout: L) {
-        self.layout = layout
+        self.init(erased: layout)
     }
 
     public func makeCache(subviews: Subviews) -> Cache {
@@ -43,23 +52,12 @@ public struct AnyLayout: Layout {
         layout._placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
     }
 
-    /// The innermost layout; containers built from inherited inputs wrap an already erased layout again.
-    private var unwrappedLayout: any Layout {
-        (layout as? Self)?.unwrappedLayout ?? layout
-    }
-
-    /// Whether the wrapped layout is an engine layout that measures only its subviews and its own stored values.
-    /// A custom layout may read other state, so it is never assumed stable.
-    var measuresOnlySubviews: Bool {
-        unwrappedLayout is any SubviewMeasuredLayout
-    }
-
     /// Whether `other` is the same engine layout with the same values. Custom layouts never match.
     func hasSameValues(as other: Self) -> Bool {
-        guard let layout = unwrappedLayout as? any SubviewMeasuredLayout else {
+        guard let layout = layout as? any SubviewMeasuredLayout else {
             return false
         }
-        return layout.hasSameValues(as: other.unwrappedLayout)
+        return layout.hasSameValues(as: other.layout)
     }
 }
 

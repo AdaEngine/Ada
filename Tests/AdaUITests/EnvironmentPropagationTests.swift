@@ -69,6 +69,21 @@ private struct ObservableEnvironmentView: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var testAction: @Sendable () -> Int = { 0 }
+}
+
+private struct ActionConsumer: View {
+    @Environment(\.testAction) private var action
+    let probe: RenderProbe
+
+    var body: some View {
+        let value = action()
+        probe.record(value)
+        return Text("\(value)")
+    }
+}
+
 // MARK: - Tests
 
 @MainActor
@@ -139,6 +154,29 @@ struct EnvironmentPropagationTests {
     }
 
     // MARK: subscription filtering via hasChangedValues
+
+    @Test("An inherited action rebuilds its subscriber only on a fresh assignment")
+    func inheritedActionSubscription() {
+        let probe = RenderProbe()
+        let tester = ViewTester { ActionConsumer(probe: probe) }
+            .setSize(Size(width: 120, height: 60))
+            .performLayout()
+        let root = tester.containerView.viewTree.rootNode
+        var context = root.environment
+        context.testAction = { 4 }
+        root.updateEnvironment(context)
+        tester.performLayout()
+        #expect(probe.values.last == 4)
+        let before = probe.values.count
+        context.testLabel = "unrelated"
+        root.updateEnvironment(context)
+        tester.performLayout()
+        #expect(probe.values.count == before)
+        context.testAction = { 5 }
+        root.updateEnvironment(context)
+        tester.performLayout()
+        #expect(probe.values.last == 5)
+    }
 
     @Test("storage is skipped when only unsubscribed key changes")
     func storageSkippedForUnsubscribedKeyChange() {

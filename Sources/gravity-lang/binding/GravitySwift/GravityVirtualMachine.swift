@@ -13,11 +13,11 @@ public final class GravityVirtualMachine {
     private var bridgeClassDescriptors: [String: GravityBridgeClassDescriptor] = [:]
     private var optionalClassNameStorage: [UnsafeMutablePointer<CChar>] = []
     private var optionalClassList: UnsafeMutablePointer<UnsafePointer<CChar>?>?
-    
+
     public struct Settings {
         public var reportNullErrors: Bool
         public var disableGarbageCollectorCheck: Bool
-        
+
         public init(
             reportNullErrors: Bool = false,
             disableGarbageCollectorCheck: Bool = false
@@ -26,19 +26,23 @@ public final class GravityVirtualMachine {
             self.disableGarbageCollectorCheck = disableGarbageCollectorCheck
         }
     }
-    
+
     unowned let delegate: GravityVirtualMachineDelegate
-    
+
     internal let vmPtr: OpaquePointer
-    private var vmDelegate: UnsafeMutablePointer<gravity_delegate_t>!
+    var queryIterator: GravityQueryIteratorBindings?
+    private let delegateStorage: UnsafeMutablePointer<gravity_delegate_t>
+
+    let borrowedProperties: (any GravityBorrowedPropertyDelegate.Type)?
 
     public init(settings: Settings, delegate: GravityVirtualMachineDelegate) {
         var vmDelegate = gravity_delegate_t()
         vmDelegate.disable_gccheck_1 = settings.disableGarbageCollectorCheck
         vmDelegate.report_null_errors = settings.reportNullErrors
         vmDelegate.bridge_clone = bridgeClone
-        if delegate is any GravityMemoryControlVMDelegate { vmDelegate.bridge_free = bridgeFree }
-        else {
+        if delegate is any GravityMemoryControlVMDelegate {
+            vmDelegate.bridge_free = bridgeFree
+        } else {
             vmDelegate.bridge_free = bridgeRelease
             vmDelegate.bridge_blacken = bridgeBlacken
         }
@@ -58,26 +62,27 @@ public final class GravityVirtualMachine {
         vmDelegate.log_callback = logCallback
         let delegatePointer = UnsafeMutablePointer<gravity_delegate_t>.allocate(capacity: 1)
         delegatePointer.pointee = vmDelegate
-        self.vmDelegate = delegatePointer
+        self.delegateStorage = delegatePointer
         self.vmPtr = gravity_vm_new(delegatePointer)
         self.delegate = delegate
-        
+        self.borrowedProperties = type(of: delegate) as? any GravityBorrowedPropertyDelegate.Type
+
         Self.register(self)
 
         delegatePointer.pointee.xdata = Unmanaged<AnyObject>.passUnretained(self).toOpaque()
     }
-    
+
     deinit {
         Self.unregister(self)
         gravity_vm_free(self.vmPtr)
         releaseOptionalClassNames()
     }
-    
+
     // MARK: - Public
 
     /// Load Gravity file in memory from source code.
     public func loadGravityFile(from source: String) -> GravityBinary {
-        let compiler = GravityCompiler(delegate: vmDelegate)
+        let compiler = GravityCompiler(delegate: delegateStorage)
         let binary = compiler.compile(source: source, debug: true)
         return binary
     }
@@ -92,7 +97,7 @@ public final class GravityVirtualMachine {
             let result = gravity_vm_result(self.vmPtr)
             return GSValue(value: result, in: self)
         }
-        
+
         return nil
     }
 
@@ -101,7 +106,7 @@ public final class GravityVirtualMachine {
         binary.compiler.transferMem(to: self)
         gravity_vm_loadclosure(self.vmPtr, binary.binary)
     }
-    
+
     @discardableResult
     public func execute(
         closure: UnsafeMutablePointer<gravity_closure_t>!,
@@ -111,12 +116,12 @@ public final class GravityVirtualMachine {
         var args = params.map { $0.value }
         let sender = (sender ?? GSValue(nullIn: self)).value
         let runResult = gravity_vm_runclosure(self.vmPtr, closure, sender, &args, UInt16(args.count))
-        
+
         if runResult {
             let result = gravity_vm_result(self.vmPtr)
             return GSValue(value: result, in: self)
         }
-        
+
         return nil
     }
 
@@ -126,7 +131,7 @@ public final class GravityVirtualMachine {
     ) {
         gravity_vm_loadclosure(self.vmPtr, closure)
     }
-    
+
     /// Off/On Garbage Collector
     public func setGCEnabled(_ isEnabled: Bool) {
         gravity_gc_setenabled(self.vmPtr, isEnabled)
@@ -139,14 +144,26 @@ public final class GravityVirtualMachine {
         gravity_gc_set_allocation_budget(self.vmPtr, maximumAllocations)
     }
 
+    /// Opt in only for hosts that can honor the compiled loop's execution policy.
+    @_spi(Internal)
+    public func enableQueryPrograms() {
+        gravity_vm_set_query_callback(vmPtr, executeQueryProgram)
+    }
+
     /// Builds a list of immediate scalar values without per-element Swift wrappers.
     /// Object references are excluded: a Swift array cannot root them during list allocation.
     @_spi(Internal)
     public func makeScalarList(_ values: [gravity_value_t]) -> GSValue {
+        GSValue(value: makeScalarListValue(values), in: self)
+    }
+
+    /// The caller must root the result in the current VM before any further VM allocation.
+    @_spi(Internal)
+    public func makeScalarListValue(_ values: [gravity_value_t]) -> gravity_value_t {
         precondition(values.allSatisfy { !gravity_value_isobject($0) }, "Scalar lists cannot contain VM objects")
         let list = gravity_list_new(vmPtr, UInt32(values.count))
         for value in values { gravity_list_push_value(list, value) }
-        return GSValue(value: gravity_value_from_object(list), in: self)
+        return gravity_value_from_object(list)
     }
 
     /// Get virtual machine execution time
@@ -158,7 +175,7 @@ public final class GravityVirtualMachine {
     public func reset() {
         gravity_vm_reset(self.vmPtr)
     }
-    
+
     public func getResult() -> GSValue {
         let value = gravity_vm_result(self.vmPtr)
         return GSValue(value: value, in: self)
@@ -200,13 +217,13 @@ public extension GravityVirtualMachine {
 
         let encoder = GravityExportEncoder(vm: self)
         try type.export(in: encoder)
-        
+
         // Collect all descriptors
         let descriptors = encoder.classDescriptors
-        
+
         for descriptor in descriptors {
             assert(bridgeClassDescriptors[descriptor.registredName] == nil, "We have registred class with name - \(descriptor.registredName).")
-            
+
             self.setValue(descriptor.gClass, forKey: descriptor.registredName)
             self.bridgeClassDescriptors[descriptor.registredName] = descriptor
         }
@@ -267,10 +284,9 @@ public extension GravityVirtualMachine {
         let value = key.withCString { ptr in
             return gravity_vm_getvalue(self.vmPtr, ptr, UInt32(key.utf8.count))
         }
-        
+
         return GSValue(value: value, in: self)
     }
-    
 }
 
 // MARK: - Bridging Internal
@@ -280,25 +296,21 @@ extension GravityVirtualMachine {
         return bridgeClassDescriptors[name]
     }
 
-    func registredClasses() -> [String] {
-        return Array(bridgeClassDescriptors.keys)
-    }
-
     func optionalClassNamesPointer() -> UnsafeMutablePointer<UnsafePointer<CChar>?> {
-        if optionalClassList == nil {
-            rebuildOptionalClassNames()
-        }
-        return optionalClassList!
+        optionalClassList ?? rebuildOptionalClassNames()
     }
 
-    private func rebuildOptionalClassNames() {
+    @discardableResult
+    private func rebuildOptionalClassNames() -> UnsafeMutablePointer<UnsafePointer<CChar>?> {
         releaseOptionalClassNames()
 
         optionalClassNameStorage = bridgeClassDescriptors.keys.sorted().map { name in
             let bytes = name.utf8CString
             let pointer = UnsafeMutablePointer<CChar>.allocate(capacity: bytes.count)
             bytes.withUnsafeBufferPointer { buffer in
-                pointer.initialize(from: buffer.baseAddress!, count: buffer.count)
+                if let base = buffer.baseAddress {
+                    pointer.initialize(from: base, count: buffer.count)
+                }
             }
             return pointer
         }
@@ -309,6 +321,7 @@ extension GravityVirtualMachine {
         }
         list[optionalClassNameStorage.count] = nil
         optionalClassList = list
+        return list
     }
 
     private func releaseOptionalClassNames() {
@@ -328,7 +341,10 @@ extension GravityVirtualMachine {
         }
     }
 
+    // All reads and writes to the weak VM map are serialized by the same lock.
     private final class VirtualMachineRegistry: @unchecked Sendable {
+        static let shared = VirtualMachineRegistry()
+
         private let lock = NSLock()
         private var virtualMachines: [OpaquePointer: WeakVirtualMachine] = [:]
 
@@ -351,25 +367,23 @@ extension GravityVirtualMachine {
         }
     }
 
-    private static let registry = VirtualMachineRegistry()
-    
     nonisolated static func getVM(_ pointer: OpaquePointer) -> GravityVirtualMachine? {
-        registry.virtualMachine(for: pointer)
+        VirtualMachineRegistry.shared.virtualMachine(for: pointer)
     }
-    
+
     nonisolated static func register(_ vm: GravityVirtualMachine) {
-        registry.register(vm)
+        VirtualMachineRegistry.shared.register(vm)
     }
-    
+
     nonisolated static func unregister(_ vm: GravityVirtualMachine) {
-        registry.unregister(vm)
+        VirtualMachineRegistry.shared.unregister(vm)
     }
 }
 
 extension GravityVirtualMachine {
     func getOrRegisterClass<T: GSExportable>(_ type: T.Type) -> UnsafeMutablePointer<gravity_class_t> {
         let clazzName = self.getValue(forKey: T.runtimeName)
-        
+
         if clazzName.isClass {
             return clazzName.toGravityClass
         }
@@ -384,9 +398,12 @@ extension GravityVirtualMachine {
             )
         }
 
-//        clazz?.pointee.is_struct = !T.isClass
-
-        return clazz!
+        // gravity_class_new_pair only returns nil for a null identifier,
+        // which cannot be produced by String.withCString.
+        guard let clazz else {
+            preconditionFailure("Missing Gravity class identifier")
+        }
+        return clazz
     }
 }
 

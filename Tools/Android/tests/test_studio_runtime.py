@@ -11,6 +11,24 @@ spec.loader.exec_module(runtime)
 
 
 class StudioRuntimeStagingTests(unittest.TestCase):
+    def test_mobile_runtime_includes_local_dependencies(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = self.packages(root)
+            dependencies = ["../SloppyA2UI", "../SloppyMessageContent",
+                            "../../Vendor/AnyLanguageModel", "../../Vendor/EventSource"]
+            for name in dependencies:
+                package = source / name
+                (package / "Sources").mkdir(parents=True)
+                (package / "Package.swift").write_text("// local package", encoding="utf-8")
+            unrelated = root / "scratch/Vendor/EventSource/keep.txt"
+            unrelated.parent.mkdir(parents=True)
+            unrelated.write_text("unrelated", encoding="utf-8")
+            staged = runtime.prepare_runtime(source, root / "scratch")
+            self.assertTrue(unrelated.is_file())
+            for name in dependencies:
+                self.assertTrue((staged / name / "Package.swift").is_file(), name)
+
     def packages(self, root):
         for name in ("SloppyRuntime", "SloppyComputerControl", "SwiftTiktoken"):
             package = root / "source" / name

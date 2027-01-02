@@ -10,6 +10,92 @@ import Testing
 @Suite(.serialized)
 struct ScriptHUDInvalidationTests {
     @Test
+    func numericHUDGeometryUpdatesWithoutRebuildingTheScene() async throws {
+        if unsafe RenderEngine.shared == nil {
+            unsafe RenderEngine.configurations.preferredBackend = .headless
+            try RenderEngine.setupRenderEngine()
+        }
+        let data = UIScriptBindingData(values: [:], actions: [:])
+        func publish(width: Double, x: Double) {
+            data.synchronize(
+                mappings: [
+                    "width": UIScriptFieldBinding(script: "hud", field: "width"),
+                    "x": UIScriptFieldBinding(script: "hud", field: "x")
+                ],
+                read: { mapping in
+                    UIScriptFieldSnapshot(owner: ObjectIdentifier(data), value: .number(mapping.field == "width" ? width : x))
+                },
+                write: { _, _ in }
+            )
+        }
+        publish(width: 40, x: 0)
+        let document = UISceneDocument(root: .init(type: "FreeLayout", children: [
+            .init(id: "bar", type: "Rectangle", modifiers: [
+                .init(type: "frame", arguments: ["width": .init(binding: "width"), "height": .init(value: .number(12))]),
+                .init(type: "offset", arguments: ["x": .init(binding: "x")])
+            ])
+        ]))
+        // The game host extends the built-in catalog with its script view.
+        let catalog = try UICatalog.standard.adding(views: [
+            .init(signature: .init(id: "ExtraView", name: "ExtraView")) { _ in AnyView(EmptyView()) }
+        ])
+        let session = try UISceneInstance(document: document, context: data.context, catalog: catalog)
+        let container = UIContainerView(rootView: UISceneView(session: session))
+        container.frame = Rect(x: 0, y: 0, width: 800, height: 600)
+        container.layoutSubviews()
+        func find(_ nodes: [UINodeSnapshot]) -> UINodeSnapshot? {
+            for node in nodes {
+                if node.sceneNodeID == "bar" {
+                    return node
+                }
+                if let child = find(node.children) {
+                    return child
+                }
+            }
+            return nil
+        }
+        let before = try #require(find(container.uiTreeRoots())).absoluteFrame
+        let revision = data.context.revision
+        let rebuilt = Atomic(false)
+        _ = withObservationTracking {
+            session.render()
+        } onChange: {
+            rebuilt.store(true, ordering: .relaxed)
+        }
+        publish(width: 80, x: 15)
+        for _ in 0..<12 {
+            await Task.yield()
+            container.updateHierarchy(1.0 / 60)
+        }
+        container.layoutSubviews()
+        let after = try #require(find(container.uiTreeRoots())).absoluteFrame
+        #expect(before.width == 40)
+        #expect(after.width == 80)
+        func offset(_ node: ViewNode) -> OffsetViewNodeModifier? {
+            if let node = node as? OffsetViewNodeModifier {
+                return node
+            }
+            return node.transientEnvironmentChildren.lazy.compactMap(offset).first
+        }
+        let first = try #require(offset(container.viewTree.rootNode))
+        let initialX = first.frame.minX
+        #expect(first.offsetByX == 15)
+        publish(width: 80, x: 30)
+        for _ in 0..<12 {
+            await Task.yield()
+            container.updateHierarchy(1.0 / 60)
+        }
+        container.layoutSubviews()
+        let moved = try #require(offset(container.viewTree.rootNode))
+        #expect(moved.offsetByX == 30)
+        #expect(moved.frame.minX == initialX + 15)
+        #expect(moved.frame.width == 80)
+        #expect(data.context.revision > revision)
+        let fullRebuild = rebuilt.load(ordering: .relaxed)
+        #expect(!fullRebuild, "A numeric HUD modifier invalidated the entire scene")
+    }
+
+    @Test
     func changingCounterUpdatesOnlyItsLabel() async throws {
         if unsafe RenderEngine.shared == nil {
             unsafe RenderEngine.configurations.preferredBackend = .headless

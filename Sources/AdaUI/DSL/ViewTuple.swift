@@ -46,15 +46,20 @@ public struct ViewTuple<Content>: View {
 
     @MainActor
     private static func makeView<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
-        let inputs = inputs.resolveStorages(in: view)
         return V._makeView(_ViewGraphNode(value: view), inputs: inputs)
     }
 }
 
 @MainActor
-protocol AnyViewTuple {}
+protocol AnyViewTuple {
+    var firstElementType: Any.Type? { get }
+}
 
-extension ViewTuple: AnyViewTuple {}
+extension ViewTuple: AnyViewTuple {
+    var firstElementType: Any.Type? {
+        Mirror(reflecting: value).children.first.map { type(of: $0.value) }
+    }
+}
 
 extension Array {
     static func fromTuple<Tuple>(_ tuple: Tuple) -> [Element] {

@@ -14,9 +14,13 @@ public protocol GravityGCTraceable: AnyObject {
 }
 
 func bridgeBlacken(_ vmPointer: OpaquePointer?, xdata: UnsafeMutableRawPointer?) {
-    guard let vmPointer, let xdata else { return }
+    guard let vmPointer, let xdata else {
+        return
+    }
     let box = Unmanaged<_ValueBox>.fromOpaque(xdata).takeUnretainedValue()
-    guard let object = box.value as? any GravityGCTraceable else { return }
+    guard let object = box.value as? any GravityGCTraceable else {
+        return
+    }
     object.traceGravityValues { value in
         if value.isObject, let pointer = value.toGravityObject { gravity_gray_object(vmPointer, pointer) }
     }
@@ -31,12 +35,19 @@ func bridgeOptionalClasses(_ xdata: UnsafeMutableRawPointer?) -> UnsafeMutablePo
 }
 
 func logCallback(_ vmPointer: OpaquePointer?, message: UnsafePointer<CChar>?, xdata: UnsafeMutableRawPointer?) {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
-    vm.delegate.virtualMachineDidReciveLog(vm, message: String(cString: message!))
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
+    guard let message else {
+        return
+    }
+    vm.delegate.virtualMachineDidReciveLog(vm, message: String(cString: message))
 }
 
 func logClear(_ vmPointer: OpaquePointer?, xdata: UnsafeMutableRawPointer?) {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
     vm.delegate.virtualMachineDidClearLog(vm)
 }
 
@@ -77,12 +88,16 @@ func bridgeFree(_ vmPointer: OpaquePointer?, objptr: UnsafeMutablePointer<gravit
 /// The default delegate needs only ARC release, with no VM lookup or temporary
 /// Swift script-value allocation for every object reclaimed by the collector.
 func bridgeRelease(_ vmPointer: OpaquePointer?, objptr: UnsafeMutablePointer<gravity_object_t>?) {
-    guard let objptr, let xData = gravity_value_xdata(gravity_value_from_object(objptr)) else { return }
+    guard let objptr, let xData = gravity_value_xdata(gravity_value_from_object(objptr)) else {
+        return
+    }
     Unmanaged<AnyObject>.fromOpaque(xData).release()
 }
 
 func bridgeSize(_ vmPointer: OpaquePointer?, objptr: UnsafeMutablePointer<gravity_object_t>?) -> UInt32 {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
     if let delegate = vm.delegate as? GravityMemoryControlVMDelegate {
         return delegate.virtualMachine(vm, didRequestSizeFor: GSValue(object: objptr, in: vm))
     }
@@ -110,8 +125,11 @@ func bridgeString(
     length: UnsafeMutablePointer<UInt32>?
 ) -> UnsafePointer<CChar>? {
     guard let vm = GravityVirtualMachine.getVM(vmPointer) else { fatalError("Cannot found Virtual Machine") }
-    let string = vm.delegate.virtualMachine(vm, didRequestStringWith: length!.pointee)
-    length?.pointee = UInt32(string.utf8.count)
+    guard let length else {
+        return nil
+    }
+    let string = vm.delegate.virtualMachine(vm, didRequestStringWith: length.pointee)
+    length.pointee = UInt32(string.utf8.count)
     return string.toPointer()
 }
 
@@ -134,9 +152,12 @@ func bridgeInitInstance(
 ) -> Bool {
     guard let vm = GravityVirtualMachine.getVM(vmPointer) else { fatalError("Cannot found Virtual Machine") }
 
-    // first arg
+    // The first argument is the receiver.
     let arguments: [GSValue] = (1..<argsCount).map { index in
-        let arg = args![Int(index)]
+        guard let args else {
+            preconditionFailure("Missing Gravity initializer arguments")
+        }
+        let arg = args[Int(index)]
         return GSValue(object: arg, in: vm)
     }
 
@@ -151,7 +172,10 @@ func bridgeInitInstance(
         )
     }
 
-    let method = Unmanaged<MethodDescriptor>.fromOpaque(xdata!).takeUnretainedValue()
+    guard let xdata else {
+        return GravityReturn.error("Missing Gravity initializer descriptor", vm: vm)
+    }
+    let method = Unmanaged<MethodDescriptor>.fromOpaque(xdata).takeUnretainedValue()
 
     if arguments.count > method.argsCount {
         return GravityReturn.error("Passed more arguments, then expected. Method \(method.name) expected \(method.argsCount) arguments, but passed \(arguments.count) arguments.", vm: vm)
@@ -175,7 +199,9 @@ func bridgeExecute(
     argsCount: Int16,
     rIndex: UInt32
 ) -> Bool {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
 
     guard let methodDescRef = data else {
         return GravityReturn.error("Required xdata not passed", vm: vm)
@@ -258,7 +284,6 @@ func bridgeLoadFileCallback(
     return source.toPointer()
 }
 
-
 func bridgeSetValue(
     vmPointer: OpaquePointer!,
     xdata: UnsafeMutableRawPointer?,
@@ -266,7 +291,9 @@ func bridgeSetValue(
     key: UnsafePointer<CChar>?,
     value: gravity_value_t
 ) -> Bool {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
 
     guard let xdata = xdata else {
         return GravityReturn.error("Extra data for bridging not passed!", vm: vm)
@@ -286,6 +313,28 @@ func bridgeSetValue(
     return GravityReturn.noValue()
 }
 
+// Property callbacks run synchronously inside the VM that owns this delegate.
+// Its context is installed by GravityVirtualMachine.init. Keep the registry
+// fallback for calls before that context has been attached.
+private func propertyMachine(_ pointer: OpaquePointer?) -> GravityVirtualMachine? {
+    guard let pointer else {
+        return nil
+    }
+    guard let owner = gravity_vm_delegate(pointer)?.pointee.xdata else {
+        return GravityVirtualMachine.getVM(pointer)
+    }
+    return Unmanaged<GravityVirtualMachine>.fromOpaque(owner).takeUnretainedValue()
+}
+
+/// Opt-in for Swift-backed instances in a synchronous property callback.
+/// The receiver and VM values are borrowed for this call only. Return nil to
+/// defer to the ordinary delegate. A handled failed write returns false.
+@_spi(Internal)
+public protocol GravityBorrowedPropertyDelegate: GravityVirtualMachineDelegate {
+    static func readProperty(_ key: String, on receiver: Any) -> gravity_value_t?
+    static func writeProperty(_ key: String, on receiver: Any, value: gravity_value_t) -> Bool?
+}
+
 func bridgeSetUndefValue(
     vmPointer: OpaquePointer!,
     xdata: UnsafeMutableRawPointer?,
@@ -293,12 +342,21 @@ func bridgeSetUndefValue(
     key: UnsafePointer<CChar>?,
     value: gravity_value_t
 ) -> Bool {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vm = propertyMachine(vmPointer), let key else {
+        return false
+    }
+    let name = String(cString: key)
+    if let properties = vm.borrowedProperties, gravity_value_isa_instance(target), let xdata,
+        let result = properties.writeProperty(
+            name, on: Unmanaged<_ValueBox>.fromOpaque(xdata).takeUnretainedValue().value, value: value
+        ) {
+        return result
+    }
 
-    let value = GSValue(object: value, in: vm)
-    let target = GSValue(object: target, in: vm)
+    let value = GSValue(value: value, in: vm)
+    let target = GSValue(value: target, in: vm)
 
-    return vm.delegate.virtualMachine(vm, didSetUndefValue: value, in: target, forKey: String(cString: key!))
+    return vm.delegate.virtualMachine(vm, didSetUndefValue: value, in: target, forKey: name)
 }
 
 func bridgeGetValue(
@@ -308,7 +366,9 @@ func bridgeGetValue(
     key: UnsafePointer<CChar>?,
     rIndex: UInt32
 ) -> Bool {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
+    guard let vmPointer, let vm = GravityVirtualMachine.getVM(vmPointer) else {
+        preconditionFailure("Missing Gravity virtual machine")
+    }
 
     guard let xdata = xdata else {
         return GravityReturn.error("Extra data for bridging not passed!", vm: vm)
@@ -329,10 +389,19 @@ func bridgeGetUndefValue(
     key: UnsafePointer<CChar>?,
     vindex: UInt32
 ) -> Bool {
-    guard let vm = GravityVirtualMachine.getVM(vmPointer!) else { fatalError("Cannot found Virtual Machine") }
-    let target = GSValue(object: target, in: vm)
+    guard let vm = propertyMachine(vmPointer), let key else {
+        return false
+    }
+    let name = String(cString: key)
+    if let properties = vm.borrowedProperties, gravity_value_isa_instance(target), let xdata,
+        let value = properties.readProperty(
+            name, on: Unmanaged<_ValueBox>.fromOpaque(xdata).takeUnretainedValue().value
+        ) {
+        return gravity_return_value(vmPointer, value, Int32(vindex))
+    }
+    let target = GSValue(value: target, in: vm)
     do {
-        if let value = try vm.delegate.virtualMachine(vm, didGetUndefValueFrom: target, forKey: String(cString: key!)) {
+        if let value = try vm.delegate.virtualMachine(vm, didGetUndefValueFrom: target, forKey: name) {
             return GravityReturn.value(value, rIndex: Int32(vindex), vm: vm)
         }
         return GravityReturn.noValue()

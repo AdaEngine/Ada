@@ -9,7 +9,7 @@
   enum EditorAndroidSwiftPackage {
     static func prepare(
       at stage: URL, originalRoot: URL, engineRoot: URL, model: SwiftPackageModel, product: String,
-      compilerRoot: URL? = nil
+      compilerRoot: URL? = nil, immersive: Bool = false
     ) throws {
       guard let targetName = model.executableTargetName(forProductNamed: product),
         let target = model.targets.first(where: { $0.name == targetName })
@@ -33,7 +33,7 @@
         sourceRoot.appendingPathComponent($0)
       }
       let sources = try files.map { try String(contentsOf: $0, encoding: .utf8) }
-      let bootstrapped = try EditorAndroidAppBootstrap.prepare(sources)
+      let bootstrapped = try EditorAndroidAppBootstrap.prepare(sources, immersive: immersive)
       for (file, source) in zip(files, bootstrapped) {
         let rewrite = AndroidSourceRewriter(bundle: model.name + "_" + targetName)
         let rewritten = rewrite.rewrite(Parser.parse(source: source)).description

@@ -48,6 +48,53 @@ struct Render3DLightTilesMathTests {
         #expect(masks.filter { $0 != 0 }.count < Self.layout.count / 4)
     }
 
+    @Test func anUnreachableBoxCornerDoesNotExpandTheLightMask() {
+        let masks = Self.masks([(center: [0, 0, 10], range: 5)])
+        // The tangent of this sphere projects 240 pixels left of center.
+        // The corner of its enclosing cube would reach the left viewport edge.
+        #expect(masks[Self.tile(x: 48, y: 240)] == 0)
+        #expect(masks[Self.tile(x: 81, y: 240)] == 1)
+    }
+
+    @Test func aLargeOffAxisLightNearTheCameraPlaneStillCoversTheCenter() {
+        let projection = Transform3D.perspective(fieldOfView: .degrees(90), aspectRatio: 1, zNear: 0.1, zFar: 1_000)
+        let layout = LightTiles3DMath.layout(width: 1024, height: 1024)
+        let masks = LightTiles3DMath.masks(
+            spheres: [([240, 0, 300.0625], 300)], projection: projection,
+            viewport: Rect(x: 0, y: 0, width: 1024, height: 1024), layout: layout
+        )
+        // The point on the center ray at the light's depth is just 240 units away.
+        #expect(masks[16 * layout.columns + 16] == 1)
+    }
+
+    @Test func offAxisBoundsKeepEveryVisibleSampleInsideTheMask() {
+        let center = Vector3(3, -1, 8)
+        let radius: Float = 3
+        var projection = Self.projection
+        projection.z.x = -0.15
+        projection.z.y = 0.1
+        let viewport = Rect(x: 32, y: 16, width: 560, height: 420)
+        let masks = LightTiles3DMath.masks(
+            spheres: [(center, radius)], projection: projection, viewport: viewport, layout: Self.layout
+        )
+        for i in -5...5 {
+            for j in -5...5 {
+                for axis in [-5, 5] {
+                    for direction in [Vector3(Float(i), Float(j), Float(axis)), Vector3(Float(axis), Float(i), Float(j)),
+                                      Vector3(Float(j), Float(axis), Float(i))] {
+                        let point = center + direction * (radius / direction.length)
+                        let clip = projection * Vector4(point, 1)
+                        let x = Int(viewport.origin.x + (clip.x / clip.w * 0.5 + 0.5) * viewport.size.width)
+                        let y = Int(viewport.origin.y + (0.5 - clip.y / clip.w * 0.5) * viewport.size.height)
+                        if (0..<Self.width).contains(x), (0..<Self.height).contains(y) {
+                            #expect(masks[Self.tile(x: x, y: y)] == 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test func lightsBehindTheCameraOrOffToTheSideReachNothing() {
         let behind = Self.masks([(center: [0, 0, -10], range: 2)])
         #expect(behind.allSatisfy { $0 == 0 })

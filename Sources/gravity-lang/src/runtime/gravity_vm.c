@@ -53,6 +53,7 @@ static gravity_delegate_t empty_delegate;
 struct gravity_vm {
     gravity_hash_t      *context;                       // context hash table
     gravity_delegate_t  *delegate;                      // registered runtime delegate
+    vm_query_cb         query_callback;                 // optional host lowering for annotated iterators
     gravity_fiber_t     *fiber;                         // current fiber
     void                *data;                          // custom data optionally set by the user
     uint32_t            pc;                             // program counter
@@ -67,7 +68,7 @@ struct gravity_vm {
 
     // stack limit
     uint32_t            maxstacksize;                   // maximum fiber stack size (in slots) to prevent OOM from unbounded recursion
-    
+
     // anonymous names
     uint32_t            nanon;                          // counter for anonymous classes (used in object_bind)
     char                temp[64];                       // temporary buffer used for anonymous names generator
@@ -133,15 +134,15 @@ static void gravity_callframe_dump (gravity_fiber_t *fiber) {
 static uint32_t gravity_vm_lineno (gravity_vm *vm) {
     // get current fiber
     gravity_fiber_t *fiber = vm->fiber;
-    
+
     // get current call frame
     gravity_callframe_t *frame = (fiber->nframes) ? &fiber->frames[fiber->nframes-1] : NULL;
     if (!frame) return 0;
-    
+
     // get current executing function
     gravity_function_t *func = (frame->closure) ? frame->closure->f : NULL;
     if (!func) return 0;
-    
+
     // sanity check about function type and included debug information
     if (func->tag == EXEC_TYPE_NATIVE && func->lineno) {
         uint32_t nindex = 0;
@@ -149,10 +150,10 @@ static uint32_t gravity_vm_lineno (gravity_vm *vm) {
             // -1 because frame->ip points to the next instruction to execute
             nindex = (uint32_t)(frame->ip - func->bytecode) - 1;
         }
-        
+
         return func->lineno[nindex];
     }
-    
+
     return 0;
 }
 
@@ -184,7 +185,7 @@ static void report_runtime_error (gravity_vm *vm, error_type_t error_type, const
         printf("%s\n", buffer);
         fflush(stdout);
     }
-    
+
     // gravity_callframe_dump(vm->fiber);
 }
 
@@ -296,7 +297,7 @@ static bool gravity_check_stack (gravity_vm *vm, gravity_fiber_t *fiber, uint32_
         report_runtime_error(vm, GRAVITY_ERROR_RUNTIME, "Out of memory: fiber stack reallocation failed.");
         return false;
     }
-    
+
     fiber->stack = (gravity_value_t *)ptr;
     fiber->stackalloc = new_size;
     STAT_STACK_REALLOCATED(vm);
@@ -363,7 +364,7 @@ static gravity_upvalue_t *gravity_capture_upvalue (gravity_vm *vm, gravity_fiber
 
     // returns newly created upvalue
     newvalue->next = upvalue;
-    
+
     return newvalue;
 }
 
@@ -448,27 +449,27 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                 SETVALUE(r1, STACK_GET(r2));
                 DISPATCH();
             }
-            
+
             // MARK: LOADS
             CASE_CODE(LOADS): {
                 OPCODE_GET_TWO8bit_ONE10bit(inst, const uint32_t r1, const uint32_t r2, const uint32_t r3);
                 DEBUG_VM("LOADS %d %d %d", r1, r2, r3);
-                
+
                 // r1 result
                 // r2 superclass to lookup (target implicit to self)
                 // r3 key
-                
+
                 DEFINE_STACK_VARIABLE(v2,r2);
                 DEFINE_INDEX_VARIABLE(v3,r3);
-                
+
                 gravity_value_t target = STACK_GET(0);
                 gravity_class_t *target_class = gravity_value_getclass(target);
                 gravity_class_t *super_target = gravity_class_lookup_class_identifier(target_class, VALUE_AS_CSTRING(v2));
                 if (!super_target) RUNTIME_ERROR("Unable to find superclass %s in self object", VALUE_AS_CSTRING(v2));
-                
+
                 gravity_object_t *result = gravity_class_lookup(super_target, v3);
                 if (!result) RUNTIME_ERROR("Unable to find %s in superclass %s", VALUE_AS_CSTRING(v3), (super_target->identifier) ? super_target->identifier : "N/A");
-                
+
                 SETVALUE(r1, VALUE_FROM_OBJECT(result));
                 DISPATCH();
             }
@@ -492,7 +493,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
 
                 // save currently executing fiber (that can change!)
                 gravity_fiber_t *current_fiber = fiber;
-                
+
                 // call closure (do not use a macro here because we want to handle both the bridged and special cases)
                 STORE_FRAME();
                 execute_load_function:
@@ -631,14 +632,14 @@ static bool gravity_vm_exec (gravity_vm *vm) {
 
                 // save currently executing fiber (that can change!)
                 gravity_fiber_t *current_fiber = fiber;
-                
+
                 // in case of computed property what happens is that EXEC_TYPE_INTERNAL returns false
                 // and the initial closure variable is overwritten by the closure to be executed returned
                 // in the r1 registed. The goto execute_store_function take cares of re-executing the code
                 // with the updated closure (that contains the computed property code) but the r1 register
                 // must be re-set with its initial value backed-up in the r1copy variable
                 bool reset_r1 = false;
-                
+
                 // call function f (do not use a macro here because we want to handle both the bridged and special cases)
                 STORE_FRAME();
                 execute_store_function:
@@ -1331,7 +1332,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                     SETVALUE(rwin+r3, VALUE_FROM_UNDEFINED);
                     ++r3;
                 }
-                
+
                 if (VALUE_ISA_CLASS(v)) {
                     // set self as class for class_exec()
                     SETVALUE(rwin, v);
@@ -1339,12 +1340,12 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                     // check for closure autocaptured self context (or custom self set by the user)
                     SETVALUE(rwin, VALUE_FROM_OBJECT(closure->context));
                 }
-                
+
                 DEBUG_STACK();
 
                 // save currently executing fiber (that can change!)
                 gravity_fiber_t *current_fiber = fiber;
-                
+
                 // execute function
                 STORE_FRAME();
                 execute_call_function:
@@ -1361,7 +1362,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                             }
                         }
                         PUSH_FRAME(closure, &stackstart[rwin], r1, r3);
-                        
+
                         // max depth recursion check
                         if (vm->maxrecursion != 0) {
                             if (func != closure->f) vm->recursioncount = 0;
@@ -1391,7 +1392,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
 
                             // reset current fiber that could be changed during the call
                             fiber = vm->fiber;
-                            
+
                             // check for special fiber error
                             if (fiber == NULL) return true;
                             if (fiber->error) RUNTIME_FIBER_ERROR(fiber->error);
@@ -1419,7 +1420,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                         RUNTIME_ERROR("Unable to handle a special function in current context");
                         break;
                 }
-                
+
                 LOAD_FRAME();
                 SYNC_STACKTOP(current_fiber, fiber, stacktopdelta);
 
@@ -1575,16 +1576,16 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                 gravity_value_t v = gravity_function_cpool_get(func, index);
                 if (!VALUE_ISA_FUNCTION(v)) RUNTIME_ERROR("Unable to create a closure from a non function object.");
                 gravity_function_t *f = VALUE_AS_FUNCTION(v);
-                
+
                 gravity_gc_setenabled(vm, false);
-                
+
                 // create closure (outside GC)
                 gravity_closure_t *closure = gravity_closure_new(vm, f);
 
                 // save current context (only if class or instance)
                 if ((VALUE_ISA_CLASS(STACK_GET(0))) || (VALUE_ISA_INSTANCE(STACK_GET(0))))
                     closure->context = VALUE_AS_OBJECT(STACK_GET(0)) ;
-                
+
                 // loop for each upvalue setup instruction
                 for (uint16_t i=0; i<f->nupvalues; ++i) {
                     // code is generated by the compiler so op must be MOVE
@@ -1596,7 +1597,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                     if (op != MOVE) RUNTIME_ERROR("Wrong OPCODE in CLOSURE statement");
                     closure->upvalue[i] = (p2) ? gravity_capture_upvalue (vm, fiber, &stackstart[p1]) : frame->closure->upvalue[p1];
                 }
-                
+
                 SETVALUE(r1, VALUE_FROM_OBJECT(closure));
                 gravity_gc_setenabled(vm, true);
                 DISPATCH();
@@ -1611,23 +1612,40 @@ static bool gravity_vm_exec (gravity_vm *vm) {
                 gravity_close_upvalues(fiber, &stackstart[r1]);
                 DISPATCH();
             }
-            
+
             // MARK: CHECK
             CASE_CODE(CHECK): {
                 OPCODE_GET_ONE8bit(inst, const uint32_t r1);
                 DEBUG_VM("CHECK %d", r1);
-                
+
                 gravity_value_t value = STACK_GET(r1);
                 if (VALUE_ISA_INSTANCE(value) && (gravity_instance_isstruct(VALUE_AS_INSTANCE(value)))) {
                     gravity_instance_t *instance = gravity_instance_clone(vm, VALUE_AS_INSTANCE(value));
                     SETVALUE(r1, VALUE_FROM_OBJECT(instance));
                 }
-                
+
                 DISPATCH();
             }
-            
+
+            CASE_CODE(TRYQUERY): {
+                OPCODE_GET_ONE8bit_ONE18bit(inst, const uint32_t program, const uint32_t iterable);
+                if (iterable >= MAX_REGISTERS) RUNTIME_ERROR("Invalid query register.");
+                gravity_value_t receiver = STACK_GET(iterable);
+                gravity_value_t metadata = STACK_GET(program);
+                int32_t handled = 0;
+                if (vm->query_callback && VALUE_ISA_INSTANCE(receiver) && VALUE_ISA_LIST(metadata)) {
+                    gravity_list_t *list = VALUE_AS_LIST(metadata);
+                    if (marray_size(list->array) == 1) {
+                        gravity_value_t descriptor = marray_get(list->array, 0);
+                        if (VALUE_ISA_STRING(descriptor)) handled = vm->query_callback(vm, receiver, descriptor);
+                    }
+                }
+                if (handled < 0) RUNTIME_ERROR("Invalid query field update.");
+                SETVALUE_BOOL(program, handled == 0);
+                DISPATCH();
+            }
+
             // MARK: - RESERVED
-            CASE_CODE(RESERVED3):
             CASE_CODE(RESERVED4):
             CASE_CODE(RESERVED5):
             CASE_CODE(RESERVED6):{
@@ -1646,7 +1664,7 @@ static bool gravity_vm_exec (gravity_vm *vm) {
 
 gravity_vm *gravity_vm_new (gravity_delegate_t *delegate) {
     gravity_core_init();
-    
+
     gravity_vm *vm = mem_alloc(NULL, sizeof(gravity_vm));
     if (!vm) return NULL;
 
@@ -1814,11 +1832,11 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
     gravity_value_t     *stackstart = NULL;
     uint32_t            rwin = 0;
 	uint32_t			stacktopdelta = 0;
-    
+
     // current frame and current instruction pointer
     gravity_callframe_t *frame;
     uint32_t            *ip;
-	
+
     DEBUG_STACK();
 
     // self value is default to the context where the closure has been created (or set by the user)
@@ -1827,9 +1845,9 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
     // MSVC bug: designated initializer was prematurely evaluated
     if (closure->context) selfvalue = VALUE_FROM_OBJECT(closure->context);
     else selfvalue = sender;
-    
+
     // we need a way to give user the ability to access the sender value from a closure
-    
+
     // if fiber->nframes is not zero it means that this event has been recursively called
     // from somewhere inside the main function so we need to protect and correctly setup
     // the new activation frame
@@ -1852,7 +1870,7 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
         if (!gravity_check_stack(vm, vm->fiber, stacktopdelta, &stackstart)) {
             RUNTIME_ERROR("Infinite loop detected. Current execution must be aborted.");
         }
-		
+
         // setup params (first param is self)
         SETVALUE(rwin, selfvalue);
         for (uint16_t i=0; i<nparams; ++i) {
@@ -1867,7 +1885,7 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
         gravity_fiber_reassign(vm->fiber, closure, nparams+1);
         stackstart = vm->fiber->stack;
 		stacktopdelta = FN_COUNTREG(closure->f, nparams+1);
-		
+
         // setup params (first param is self)
         SETVALUE(rwin, selfvalue);
         for (uint16_t i=0; i<nparams; ++i) {
@@ -1915,13 +1933,13 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
             result = false;
             break;
     }
-    
+
     if (fiber == vm->fiber) {
         // fix pointers ONLY if fiber remains the same
         if (f->tag != EXEC_TYPE_NATIVE) --fiber->nframes;
         fiber->stacktop -= stacktopdelta;
     }
-	
+
     DEBUG_STACK();
     return result;
 }
@@ -1992,6 +2010,10 @@ void gravity_vm_setdata (gravity_vm *vm, void *data) {
 
 void *gravity_vm_getdata (gravity_vm *vm) {
     return vm->data;
+}
+
+void gravity_vm_set_query_callback (gravity_vm *vm, vm_query_cb callback) {
+    vm->query_callback = callback;
 }
 
 void gravity_vm_set_callbacks (gravity_vm *vm, vm_transfer_cb vm_transfer, vm_cleanup_cb vm_cleanup) {
@@ -2472,10 +2494,10 @@ void gravity_gc_start (gravity_vm *vm) {
     // dynamically update gcthreshold
     vm->gcthreshold = (gravity_int_t)(vm->memallocated + (vm->memallocated * vm->gcratio / 100));
     if (vm->gcthreshold < vm->gcminthreshold) vm->gcthreshold = vm->gcminthreshold;
-    
+
     // this line prevents GC to run more than needed
     if (vm->gcthreshold < vm->gcthreshold_original) vm->gcthreshold = vm->gcthreshold_original;
-    
+
     if (timing_callback) timing_callback(millitime(timing_start, nanotime()));
     if (statistics_callback) {
         statistics_callback(millitime(timing_start, nanotime()), millitime(timing_start, mark_end), millitime(mark_end, sweep_end),
@@ -2534,7 +2556,7 @@ static void gravity_gc_cleanup (gravity_vm *vm) {
         }
         return;
     }
-    
+
     // no filter so free all GC objects
     // step 1:
     // execute all deinit methods (if any)
@@ -2544,7 +2566,7 @@ static void gravity_gc_cleanup (gravity_vm *vm) {
         if (OBJECT_ISA_INSTANCE(obj)) gravity_instance_deinit(vm, (gravity_instance_t *)obj);
         obj = next;
     }
-    
+
     // step2:
     // free all memory
     obj = vm->gchead;
@@ -2566,7 +2588,7 @@ static void gravity_gc_cleanup (gravity_vm *vm) {
 void gravity_gc_setenabled (gravity_vm *vm, bool enabled) {
     if (!vm) return;
     (enabled) ? ++vm->gcenabled : --vm->gcenabled ;
-    
+
 	if (vm->gcenabled > 0 && (!vm->delegate->disable_gccheck_1)) gravity_gc_check(vm);
 }
 

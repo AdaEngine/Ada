@@ -25,8 +25,12 @@ enum MobileAdaScriptProjectService {
         try MobileEditorProjectStore(directory: projectsDirectory()).delete(id: id)
     }
 
+    /// Only creation (including simulator fixture creation) may seed project files.
     static func prepare(_ project: MobileEditorProject) throws -> URL {
         let directory = try projectURL(for: project.id)
+        guard !FileManager.default.fileExists(atPath: directory.path) else {
+            return directory
+        }
         let sourceDirectory = directory.appendingPathComponent("Sources", isDirectory: true)
         let sceneDirectory = directory.appendingPathComponent("Assets/Scenes", isDirectory: true)
         try FileManager.default.createDirectory(at: sourceDirectory, withIntermediateDirectories: true)
@@ -59,12 +63,23 @@ enum MobileAdaScriptProjectService {
         return directory
     }
 
-    static func build(at directory: URL) throws -> EditorAdaScriptProjectBuildArtifact {
-        try EditorMobileAgentToolService(projectURL: directory).buildArtifact()
+    static func build(at directory: URL) async throws -> EditorAdaScriptProjectBuildArtifact {
+        let artifact = try await EditorMobileAgentToolService(projectURL: directory).buildForPlay()
+        #if os(Android)
+        // Play can start from chat before a scene canvas has mounted. Join the
+        // same preparation inside the cancellable build, before creating a world.
+        try Task.checkCancellation()
+        await AndroidStudioScenePreparation.pending(for: artifact)?.value
+        try Task.checkCancellation()
+        #endif
+        return artifact
     }
 
-    static func buildForAgent(at directory: URL) -> SloppyBuildResult {
-        let result = EditorMobileAgentToolService(projectURL: directory).build()
+    static func buildForAgent(using service: EditorMobileAgentToolService) async -> SloppyBuildResult {
+        guard !Task.isCancelled else {
+            return SloppyBuildResult(ok: false, summary: "Agent stopped.")
+        }
+        let result = await service.buildForAgent()
         return SloppyBuildResult(ok: result.ok, summary: result.payload)
     }
 

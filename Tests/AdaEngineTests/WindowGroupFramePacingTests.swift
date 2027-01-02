@@ -1,10 +1,46 @@
 import AdaECS
 import Foundation
 import Testing
+#if os(Windows)
+    @testable import AdaPlatform
+#endif
 @testable import AdaEngine
 
 @MainActor
 struct WindowGroupFramePacingTests {
+    #if os(Windows)
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["ADAENGINE_WINDOWS_FRAME_TIMING"] == "1"))
+        func shortFrameWaitsDoNotLoseARefreshInterval() async throws {
+            let wake = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            var iterator = wake.stream.makeAsyncIterator()
+            let timer = WindowsFrameTimer(wake: wake.continuation)
+            defer {
+                timer.close()
+                wake.continuation.finish()
+            }
+            let timeout = Task {
+                try await Task.sleep(for: .seconds(3))
+                wake.continuation.finish()
+            }
+            defer { timeout.cancel() }
+            var waits = [Duration]()
+            for _ in 0..<31 {
+                let start = ContinuousClock.now
+                let deadline = start + .milliseconds(1)
+                repeat {
+                    timer.arm(until: deadline)
+                    let signal: Void? = await iterator.next(isolation: MainActor.shared)
+                    timer.disarm()
+                    try #require(signal != nil)
+                } while ContinuousClock.now < deadline
+                waits.append(start.duration(to: .now))
+            }
+            let median = waits.sorted()[waits.count / 2]
+            print("Windows frame timer median for a 1 ms wait", median)
+            #expect(median < .milliseconds(8), "A short Windows frame wait lost most of a refresh interval")
+        }
+    #endif
+
     @Test
     func adaptiveUIRestoresInteractionRateAndCapsThermalPressure() throws {
         let pacing = ApplicationFramePacing.adaptiveUI()
@@ -28,6 +64,23 @@ struct WindowGroupFramePacingTests {
         #expect(editor.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 120) == 120...120)
         #expect(player.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 120, isIdle: true) == 120...120)
         #expect(player.resolvedFrameRateRange(forDisplayMaximumFramesPerSecond: 60) == 60...60)
+    }
+
+    @Test
+    func nativeUIWindowLeavesTheProjectUpscalingModeAlone() throws {
+        func windowCamera(native: Bool) throws -> Camera {
+            let app = AppWorlds(main: World())
+            WindowGroupPlugin(content: EmptyView(), usesNativeWindowResolution: native).setup(in: app)
+            app.main.flush()
+            return try #require(app.main.getEntities().compactMap { $0.components[Camera.self] }.first)
+        }
+
+        let projectMode = RenderUpscalingMode.spatial(renderScale: 0.75)
+        let host = try windowCamera(native: true)
+        let regular = try windowCamera(native: false)
+        #expect(host.resolvedUpscaling(default: projectMode) == .disabled)
+        #expect(regular.resolvedUpscaling(default: projectMode) == projectMode)
+        #expect(Camera().resolvedUpscaling(default: projectMode) == projectMode)
     }
 
     @Test
@@ -69,7 +122,7 @@ struct WindowGroupFramePacingTests {
 
     @Test
     func legacyFramePacingPayloadKeepsFixedRateBehavior() throws {
-        let data = try #require(#"{"maximumFramesPerSecond":30}"#.data(using: .utf8))
+        let data = Data(#"{"maximumFramesPerSecond":30}"#.utf8)
         let framePacing = try JSONDecoder().decode(ApplicationFramePacing.self, from: data)
 
         #expect(framePacing.maximumFramesPerSecond == 30)

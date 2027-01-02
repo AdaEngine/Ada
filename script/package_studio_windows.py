@@ -210,7 +210,7 @@ def package(binary_directory, compiler, output, version, smoke_test=True, *, sta
             "Ada Studio for Windows x64\n\nExtract the entire ZIP, then run install_studio_windows.cmd.\n"
             "Installs to %LOCALAPPDATA%\\Programs\\Ada Studio with a Start menu shortcut; no administrator rights required.\n"
             "For portable use, open AdaEditor.exe directly.\n"
-            "AdaPlayer: AdaEditor.exe --ada-player\n\n"
+            "Ada Mirror: AdaEditor.exe --ada-player\n\n"
             "CLI: adastudio.exe --help\n"
             "     adastudio.exe validate --project D:\\Games\\MyGame --format json\n\n"
             "The Swift runtime, graphics DLLs, shader compiler and AdaScript source SDK are included.\n"

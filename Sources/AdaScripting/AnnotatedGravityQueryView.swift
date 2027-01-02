@@ -1,5 +1,14 @@
 @_spi(Scripting) import AdaECS
-import Gravity
+@_spi(Internal) import Gravity
+
+extension AnnotatedGravityRuntimeDelegate: GravityQueryProgramDelegate {
+    func executeQuery(_ descriptor: String, on receiver: GSValue) -> GravityQueryResult {
+        guard receiver.hasOriginalQueryIterator(on: AnnotatedGravityQueryBridge.runtimeName) else {
+            return .declined
+        }
+        return receiver.toObjectOf(AnnotatedGravityQueryBridge.self)?.execute(descriptor) ?? .declined
+    }
+}
 
 /// Access is serialized by AdaScriptRuntimeCoordinator while a callback is active.
 final class AnnotatedGravityQueryLease: @unchecked Sendable {
@@ -11,8 +20,11 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     private let cursor: DynamicQueryCursor
     private var fallbackRow: GSValue?
     private let componentAccesses: [AnnotatedComponentAccess]
-    private let virtualMachine: GravityVirtualMachine
+    private let slots: AdaScriptQuerySlots
+    // Like a GSValue, this bridge is accessed by its owning VM.
+    private unowned let virtualMachine: GravityVirtualMachine
     private var nextIteratorID = 0
+    private var primary: Iteration?
     private var iterations: [Int: Iteration] = [:]
     @GSExportableIgnore
     private(set) var isIterating = false
@@ -20,90 +32,156 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     private let reportDiagnostic: @Sendable (String) -> Void
 
     private struct Iteration {
+        let token: Int
         let cursor: DynamicQueryCursor
         let row: GSValue
     }
 
     @GSExportableIgnore
     static func make(
-        cursor: DynamicQueryCursor,
-        componentAccesses: [AnnotatedComponentAccess],
+        query: PreparedAnnotatedQuery,
         reportDiagnostic: @escaping @Sendable (String) -> Void,
         virtualMachine: GravityVirtualMachine
     ) -> AnnotatedGravityQueryBridge {
         AnnotatedGravityQueryBridge(
-            cursor: cursor,
-            componentAccesses: componentAccesses,
+            query: query,
             reportDiagnostic: reportDiagnostic,
             virtualMachine: virtualMachine
         )
     }
 
     private init(
-        cursor: DynamicQueryCursor,
-        componentAccesses: [AnnotatedComponentAccess],
+        query: PreparedAnnotatedQuery,
         reportDiagnostic: @escaping @Sendable (String) -> Void,
         virtualMachine: GravityVirtualMachine
     ) {
-        self.cursor = cursor
-        self.componentAccesses = componentAccesses
+        self.cursor = query.query.wrappedValue.makeCursor()
+        self.componentAccesses = query.componentAccesses
+        self.slots = query.slots
         self.virtualMachine = virtualMachine
         self.lease = AnnotatedGravityQueryLease()
         self.reportDiagnostic = reportDiagnostic
     }
 
+    @GSExportableIgnore
+    func execute(_ descriptor: String) -> GravityQueryResult {
+        // object_load / object_store consult the actual VM class hierarchy
+        // before asking the bridge for an undefined property. Keep that order.
+        guard lease.isActive, !isIterating, let plan = slots.bind(descriptor),
+              !virtualMachine.hasBridgeMember(in: plan.aliases, on: AnnotatedGravityQueryRow.runtimeName),
+              !virtualMachine.hasBridgeMember(in: plan.fields, on: AnnotatedGravityComponentView.runtimeName) else {
+            return .declined
+        }
+        isIterating = true
+        defer { isIterating = false }
+        // Gravity's Float.cmp returns -1 for unordered values. Native exports
+        // use C's ordered comparisons instead. Preserve each backend's NaN rules.
+        switch plan.program.run(on: cursor, unorderedIsLess: true) {
+        case .declined: return .declined
+        case .finished:
+            // Preserve the token sequence observed by later manual iterations.
+            nextIteratorID += 1
+            return .finished
+        case .invalid(_, let index):
+            reportDiagnostic(index.map { "Invalid value for '\(plan.destinations[$0])'" } ?? "Unreadable field in query condition")
+            return .failed
+        case .exhausted: return .failed
+        }
+    }
+
     func iterate(_ previous: GSValue) -> GSValue {
-        guard lease.isActive else {
-            reportDiagnostic("Query capability is no longer valid")
+        let token: Int?
+        if previous.isNull || previous.isUndefined {
+            token = nil
+        } else if previous.isInteger, let identifier = Int(exactly: previous.toInteger) {
+            token = identifier
+        } else {
+            reportDiagnostic(lease.isActive ? "Invalid query iterator" : "Query capability is no longer valid")
             return GSValue(boolean: false, in: virtualMachine)
         }
-        let iteratorID: Int
-        if previous.isNull || previous.isUndefined {
+        guard let result = advance(token) else {
+            return GSValue(boolean: false, in: virtualMachine)
+        }
+        return GSValue(integer: result, in: virtualMachine)
+    }
+
+    @GSExportableIgnore
+    func advance(_ token: Int?) -> Int? {
+        guard lease.isActive else {
+            reportDiagnostic("Query capability is no longer valid")
+            return nil
+        }
+        guard let iteratorID = token else {
             nextIteratorID += 1
-            iteratorID = nextIteratorID
+            let iteratorID = nextIteratorID
             let independent = cursor.makeIndependentCursor()
             // Empty optional queries need no foreign row or component wrappers.
             guard independent.advance() else {
-                isIterating = !iterations.isEmpty
-                return GSValue(boolean: false, in: virtualMachine)
+                return nil
             }
-            iterations[iteratorID] = Iteration(
+            let iteration = Iteration(
+                token: iteratorID,
                 cursor: independent,
                 row: GSValue(object: AnnotatedGravityQueryRow.make(
-                    cursor: independent, componentAccesses: componentAccesses, lease: lease,
-                    reportDiagnostic: reportDiagnostic, virtualMachine: virtualMachine
+                    cursor: independent,
+                    componentAccesses: componentAccesses,
+                    lease: lease,
+                    reportDiagnostic: reportDiagnostic,
+                    virtualMachine: virtualMachine
                 ), in: virtualMachine)
             )
+            if primary == nil {
+                primary = iteration
+            } else {
+                iterations[iteratorID] = iteration
+            }
             isIterating = true
-            return GSValue(integer: iteratorID, in: virtualMachine)
-        } else if previous.isInteger, let identifier = Int(exactly: previous.toInteger) {
-            iteratorID = identifier
-        } else {
-            reportDiagnostic("Invalid query iterator")
-            return GSValue(boolean: false, in: virtualMachine)
+            return iteratorID
+        }
+        // The common traversal needs no hash table access. Nested traversals
+        // continue to own independent rows and cursors until the lease ends.
+        if let primary, primary.token == iteratorID {
+            guard primary.cursor.advance() else {
+                self.primary = nil
+                isIterating = !iterations.isEmpty
+                return nil
+            }
+            return iteratorID
         }
         guard let iteration = iterations[iteratorID], iteration.cursor.advance() else {
             iterations.removeValue(forKey: iteratorID)
-            isIterating = !iterations.isEmpty
-            return GSValue(boolean: false, in: virtualMachine)
+            isIterating = primary != nil || !iterations.isEmpty
+            return nil
         }
-        isIterating = true
         // This token identifies the traversal, not its row number. A nested loop
         // (including one exited with break) cannot overwrite the outer cursor.
-        return GSValue(integer: iteratorID, in: virtualMachine)
+        return iteratorID
     }
 
     func next(_ iteratorID: Int) -> GSValue {
-        if let row = iterations[iteratorID]?.row { return row }
-        if let fallbackRow { return fallbackRow }
-        let row = GSValue(object: AnnotatedGravityQueryRow.make(cursor: cursor, componentAccesses: componentAccesses,
-                                              lease: lease, reportDiagnostic: reportDiagnostic, virtualMachine: virtualMachine), in: virtualMachine)
+        if let primary, primary.token == iteratorID {
+            return primary.row
+        }
+        if let row = iterations[iteratorID]?.row {
+            return row
+        }
+        if let fallbackRow {
+            return fallbackRow
+        }
+        let row = GSValue(object: AnnotatedGravityQueryRow.make(
+            cursor: cursor,
+            componentAccesses: componentAccesses,
+            lease: lease,
+            reportDiagnostic: reportDiagnostic,
+            virtualMachine: virtualMachine
+        ), in: virtualMachine)
         fallbackRow = row
         return row
     }
 
     @GSExportableIgnore
     func traceGravityValues(_ visit: (GSValue) -> Void) {
+        if let primary { visit(primary.row) }
         for iteration in iterations.values { visit(iteration.row) }
         if let fallbackRow { visit(fallbackRow) }
     }
@@ -111,6 +189,7 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     @GSExportableIgnore
     func invalidate() {
         lease.isActive = false
+        primary = nil
         iterations.removeAll(keepingCapacity: true)
         isIterating = false
     }
@@ -130,7 +209,7 @@ final class AnnotatedGravityQueryRow: @unchecked Sendable, AdaScriptNonSendableB
     private let componentViews: [String: AnnotatedGravityComponentView]
     private let cursor: DynamicQueryCursor
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    private unowned let virtualMachine: GravityVirtualMachine
     private let lease: AnnotatedGravityQueryLease
 
     @GSExportableIgnore
@@ -216,8 +295,12 @@ final class AnnotatedGravityQueryRow: @unchecked Sendable, AdaScriptNonSendableB
         guard let view = component(named: alias) else {
             return nil
         }
-        guard view.isPresent else { return GSValue(nullIn: virtualMachine) }
-        if let cached = componentValues[alias] { return cached }
+        guard view.isPresent else {
+            return GSValue(nullIn: virtualMachine)
+        }
+        if let cached = componentValues[alias] {
+            return cached
+        }
         let value = GSValue(object: view, in: virtualMachine)
         componentValues[alias] = value
         return value
@@ -234,7 +317,7 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
     private let access: AnnotatedComponentAccess
     private let cursor: DynamicQueryCursor
     private let reportDiagnostic: @Sendable (String) -> Void
-    private let virtualMachine: GravityVirtualMachine
+    private unowned let virtualMachine: GravityVirtualMachine
     private let lease: AnnotatedGravityQueryLease
 
     @GSExportableIgnore
@@ -289,18 +372,23 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
     }
 
     func get(_ fieldName: String) -> GSValue {
+        unsafe GSValue(value: readField(fieldName), in: virtualMachine)
+    }
+
+    @GSExportableIgnore
+    func readField(_ fieldName: String) -> gravity_value_t {
         guard lease.isActive else {
             reportDiagnostic("Component view is no longer valid")
-            return GSValue(nullIn: virtualMachine)
+            return unsafe gravity_value_from_null()
         }
         guard
             let field = access.fields[fieldName],
             let value = cursor.read(componentAt: access.componentIndex, field: field)
         else {
             reportDiagnostic("Unknown or unreadable field '\(access.alias).\(fieldName)'")
-            return GSValue(nullIn: virtualMachine)
+            return unsafe gravity_value_from_null()
         }
-        return AnnotatedGravityValueBridge.makeGravityValue(
+        return unsafe AnnotatedGravityValueBridge.makeRawValue(
             value,
             virtualMachine: virtualMachine
         )
@@ -308,6 +396,11 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
 
     @discardableResult
     func set(_ fieldName: String, _ value: GSValue) -> Bool {
+        unsafe writeField(fieldName, value.value)
+    }
+
+    @GSExportableIgnore
+    func writeField(_ fieldName: String, _ value: gravity_value_t) -> Bool {
         guard lease.isActive else {
             reportDiagnostic("Component view is no longer valid")
             return false
@@ -321,7 +414,7 @@ final class AnnotatedGravityComponentView: @unchecked Sendable, AdaScriptNonSend
             return false
         }
         guard
-            let fieldValue = AnnotatedGravityValueBridge.makeReflectedFieldValue(value),
+            let fieldValue = unsafe AnnotatedGravityValueBridge.makeReflectedFieldValue(value),
             cursor.write(componentAt: access.componentIndex, field: field, value: fieldValue)
         else {
             reportDiagnostic("Invalid value for '\(access.alias).\(fieldName)'")

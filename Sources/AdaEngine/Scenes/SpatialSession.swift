@@ -69,6 +69,7 @@ package final class SpatialSession {
     private let sources = ScenePanelSources()
     private var pointers: [InputPointerID: SpatialGrip] = [:]
     private var nextPointer = 0
+    private let rendersThroughCamera: Bool
     private let view: SpatialView
     private var mounted: [AnyHashable: Panel] = [:]
     private var ordered: [Panel] = []
@@ -80,7 +81,8 @@ package final class SpatialSession {
     private var invalid = true
     private var revision = 0
 
-    package init(_ view: SpatialView, in world: World) {
+    package init(_ view: SpatialView, in world: World, rendersThroughCamera: Bool = false) {
+        self.rendersThroughCamera = rendersThroughCamera
         self.view = view
         self.world = world
     }
@@ -176,7 +178,7 @@ package final class SpatialSession {
             let surface = panel.surface
             frame.active.insert(surface.id)
             guard panel.visible(in: world) else { continue }
-            if camera != nil {
+            if camera != nil || rendersThroughCamera {
                 frame.draws.append(.init(texture: surface.texture, matrix: panel.matrix, depth: panel.spec.testsDepth))
             }
             if let contexts = surface.redraw(after: delta) {
@@ -315,7 +317,8 @@ package final class SpatialSession {
             foreground = ignoresDepth
             best = Capture(target: .panel(panel), start: .zero, hand: grip.pose.origin, grip: grip, point: point)
         }
-        if !foreground, case .panel = best?.target, obstructed(grip, before: depth) {
+        if !foreground, case .panel(let panel) = best?.target,
+           panelIsObstructed(panel, grip: grip, depth: depth) {
             suppressed.insert(grip.interactor)
             return nil
         }
@@ -438,6 +441,24 @@ extension Entity {
 }
 
 private extension SpatialSession {
+    private func panelIsObstructed(_ panel: Panel, grip: SpatialGrip, depth: Float) -> Bool {
+        guard rendersThroughCamera, grip.ray == nil, let viewer = panel.viewer else {
+            return obstructed(grip, before: depth)
+        }
+        // Direct contacts select by proximity. Test visibility up to the actual panel plane.
+        let matrix = panel.matrix
+        var local = matrix.inverse * Vector4(grip.pose.origin, 1)
+        local.z = 0
+        let offset = (matrix * local).xyz - viewer
+        let distance = offset.length
+        guard distance.isFinite, distance > 0 else {
+            return true
+        }
+        var sight = grip
+        sight.ray = Ray(origin: viewer, direction: offset / distance)
+        return obstructed(sight, before: distance)
+    }
+
     // Match opaque scene depth for system selections. Only inspect triangles on
     // press/release, and only for bounds between the ray origin and the control.
     func obstructed(_ grip: SpatialGrip, before depth: Float) -> Bool {

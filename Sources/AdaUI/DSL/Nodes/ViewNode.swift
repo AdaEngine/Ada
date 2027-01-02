@@ -5,12 +5,9 @@
 //  Created by Vladislav Prusakov on 07.06.2024.
 //
 
-import AdaAnimation
 import AdaInput
 @_spi(Internal) import AdaUtils
-import Logging
 import Math
-import Observation
 
 @MainActor
 enum UILayoutDebugCounters {
@@ -108,6 +105,11 @@ enum UILayoutDebugCounters {
     }
 }
 
+private protocol StructuralViewContent {}
+extension ModifiedContent: StructuralViewContent {}
+extension _ConditionalContent: StructuralViewContent {}
+extension ViewTuple: StructuralViewContent {}
+
 // TODO: Add texture for drawing, to avoid rendering each time.
 
 /// Build block for all system Views in AdaEngine.
@@ -120,6 +122,18 @@ class ViewNode: Identifiable {
     private static var suppressedLayoutPropagationDepth = 0
     private static var layoutMutationRevision: UInt64 = 0
     private static var suppressedInheritedFrameController: UIAnimationController?
+
+    /// A placement is synchronous. Children can contribute local rectangles
+    /// until this node returns to its parent, including overflow beyond its bounds.
+    private struct PlacementDamage {
+        var area: Rect?
+
+        mutating func add(_ rect: Rect) {
+            area = area.map { $0.union(rect) } ?? rect
+        }
+    }
+
+    private var childPlacementDamage: PlacementDamage?
 
     nonisolated var id: ObjectIdentifier {
         ObjectIdentifier(self)
@@ -137,11 +151,14 @@ class ViewNode: Identifiable {
             }
 
             willMove(to: newValue)
+            _parent?.invalidateCaptionContainment()
+            newValue?.invalidateCaptionContainment()
             // Ancestors count the per-frame updating nodes below them.
             let updatingNodes = updatingSubtreeCount
             if updatingNodes != 0 {
                 _parent?.adjustUpdatingSubtreeCount(by: -updatingNodes)
             }
+            invalidatePropagatedPath()
             _parent = newValue
             if updatingNodes != 0 {
                 newValue?.adjustUpdatingSubtreeCount(by: updatingNodes)
@@ -192,6 +209,9 @@ class ViewNode: Identifiable {
     /// hold storages that can invalidate that view node.
     var storages: WeakSet<UpdatablePropertyStorage> = []
     var stateContainer: ViewStateContainer?
+    // Evidence from construction of this value. Never infer it from the
+    // subscriptions of the previous value or from the view type alone.
+    var resolvedWithoutProperties = false
 
     private var isAttached: Bool {
         return owner != nil
@@ -210,16 +230,37 @@ class ViewNode: Identifiable {
     var transactionTransform: ((inout Transaction) -> Void)?
 
     /// Contains position and size relative to parent view.
-    private(set) var frame: Rect = .zero
+    private(set) var frame: Rect = .zero {
+        didSet {
+            if oldValue.minY >= 0 && !(frame.minY >= 0) {
+                parent?.invalidateCaptionContainment()
+            }
+        }
+    }
+
+    /// Set by the caption walk only after it has verified every child.
+    var captionDescendantsBelowOrigin = false
+
+    func invalidateCaptionContainment() {
+        guard captionDescendantsBelowOrigin else {
+            return
+        }
+        captionDescendantsBelowOrigin = false
+        parent?.invalidateCaptionContainment()
+    }
+
     private weak var frameAnimationController: UIAnimationController?
     private var frameAnimationTarget: Rect?
     // Outer nil means layout-only work; inner nil explicitly requests a snap.
     private var pendingLayoutAnimation: UIAnimationController??
     private(set) var lastLayoutProposal: ProposedViewSize = .unspecified
-    var transform: Transform3D = .identity
     private(set) var layoutProperties = LayoutProperties()
     private var isPerformingAnimatedLayout = false
     private(set) var needsLayoutPass = true
+    // A dirty node may have been marked locally or kept under a clean
+    // ancestor. Only reuse a path that we actually walked to the root.
+    private static var propagationGeneration: UInt64 = 1
+    private var propagatedGeneration: UInt64 = 0
     private var inspectionRedrawRevision: UInt64 = 0
     /// Advances whenever a node caches a measurement, so a later mutation stamp is never older than it.
     private static var measurementClock: UInt64 = 0
@@ -269,6 +310,7 @@ class ViewNode: Identifiable {
     /// - Note: This method don't call ``invalidateContent()`` method
     func setContent<Content: View>(_ content: Content, marksLayout: Bool = true) {
         self.content = content
+        resolvedWithoutProperties = false
         self.shouldNotifyAboutChanges = ViewGraph.shouldNotifyAboutChanges(type(of: content))
         if marksLayout {
             self.markNeedsLayout()
@@ -309,12 +351,11 @@ class ViewNode: Identifiable {
     func updateEnvironment(_ parentEnvironment: EnvironmentValues) {
         var env = parentEnvironment
         environmentTransform?(&env)
-        env.viewProxy = ViewProxy(target: self)
         let previousEnvironment = self.environment
-        let didChangeEnvironment = !env.hasEquivalentValues(as: previousEnvironment)
-        guard didChangeEnvironment else {
+        guard needsEnvironmentUpdate(env) else {
             return
         }
+        env.viewProxy = ViewProxy(target: self)
         UILayoutDebugCounters.recordEnvironmentInvalidation()
         env.ensureVersionDiffers(from: previousEnvironment.version)
         self.environment = env
@@ -347,16 +388,21 @@ class ViewNode: Identifiable {
         }
     }
 
+    // Both installation paths replace the inherited proxy with this node's
+    // own proxy. Compare before writing it to avoid a dictionary copy on a hit.
+    private func needsEnvironmentUpdate(_ incoming: EnvironmentValues) -> Bool {
+        environment.version == 0 || !incoming.hasEquivalentValues(as: environment, ignoringKeyID: EnvironmentValues.viewProxyKeyID)
+    }
+
     /// Stores an already-resolved environment and syncs VCS values without triggering re-renders.
     /// Used during reconciliation (update(from:)) where `newNode.environment` already contains
     /// all inherited and transformed values.
     func applyResolvedEnvironmentSilently(_ environment: EnvironmentValues) {
         let previousEnvironment = self.environment
-        var environment = environment
-        environment.viewProxy = ViewProxy(target: self)
-        let didChangeEnvironment = !environment.hasEquivalentValues(as: previousEnvironment)
         // An equal environment keeps the previous one and its version, which version checks compare.
-        if didChangeEnvironment {
+        if needsEnvironmentUpdate(environment) {
+            var environment = environment
+            environment.viewProxy = ViewProxy(target: self)
             environment.ensureVersionDiffers(from: previousEnvironment.version)
             self.environment = environment
             if Self.environmentChangeAffectsLayout(environment, from: previousEnvironment) {
@@ -457,6 +503,9 @@ class ViewNode: Identifiable {
         )
 
         let newFrame = Rect(origin: offset, size: size)
+        if frame == newFrame, !needsLayoutPass, pendingLayoutAnimation == nil, frameAnimationController == nil {
+            return
+        }
         let updateAnimation = pendingLayoutAnimation
         pendingLayoutAnimation = nil
         let inheritedController = environment.animationController
@@ -469,14 +518,14 @@ class ViewNode: Identifiable {
         }
         let oldFrame = self.frame
         let shouldPerformLayout = oldFrame != newFrame || needsLayoutPass
-        let isNestedAnimatedLayout = isInsideAnimatedLayoutPass()
-        let canAnimateInNestedLayout = canAnimateNestedFrameChange(from: oldFrame, to: newFrame)
+        var damage = PlacementDamage()
+        if oldFrame != newFrame { damage.add(oldFrame.union(newFrame)) }
 
         if participatesInFrameAnimation,
             let animationController = layoutController,
             self.frame != .zero,
             oldFrame != newFrame,
-            !isNestedAnimatedLayout || canAnimateInNestedLayout {
+            !isInsideAnimatedLayoutPass() || canAnimateNestedFrameChange(from: oldFrame, to: newFrame) {
             if frameAnimationController !== animationController {
                 frameAnimationController?.removeAnimation(label: "frame-\(self.id)")
                 frameAnimationController = animationController
@@ -513,15 +562,32 @@ class ViewNode: Identifiable {
             self.frame = newFrame
             if shouldPerformLayout {
                 UILayoutDebugCounters.recordPerformLayout()
+                let previous = childPlacementDamage
+                childPlacementDamage = PlacementDamage()
                 self.performLayout()
+                if var children = childPlacementDamage?.area {
+                    if let scroll = self as? ScrollViewNode {
+                        children.origin -= scroll.contentOffset
+                    }
+                    children.origin += newFrame.origin
+                    damage.add(children)
+                    if oldFrame.origin != newFrame.origin {
+                        children.origin += oldFrame.origin - newFrame.origin
+                        damage.add(children)
+                    }
+                }
+                childPlacementDamage = previous
                 self.markLayoutClean()
             }
         }
 
-        if oldFrame != newFrame, let containerView = self.owner?.containerView {
-            let oldAbsolute = absoluteFrame(using: oldFrame)
-            let newAbsolute = absoluteFrame(using: newFrame)
-            containerView.setNeedsDisplay(in: oldAbsolute.union(newAbsolute))
+        guard let rect = damage.area else {
+            return
+        }
+        if let parent, parent.childPlacementDamage != nil, parent.owner === owner {
+            parent.childPlacementDamage?.add(rect)
+        } else if let container = owner?.containerView {
+            container.setNeedsDisplay(in: visualAbsoluteFrame(using: rect))
         }
     }
 
@@ -559,18 +625,6 @@ class ViewNode: Identifiable {
 
     func canAnimateNestedFrameChange(from oldFrame: Rect, to newFrame: Rect) -> Bool {
         allowsNestedFrameAnimation && oldFrame.size != newFrame.size
-    }
-
-    func nearestAnimationController() -> UIAnimationController? {
-        var current: ViewNode? = self
-        while let node = current {
-            if let provider = node as? _AnimationControllerProvider,
-                let animationController = provider.providedAnimationController {
-                return animationController
-            }
-            current = node.parent
-        }
-        return nil
     }
 
     func canUpdate(_ node: ViewNode) -> Bool {
@@ -611,6 +665,7 @@ class ViewNode: Identifiable {
             self.applyResolvedEnvironmentSilently(newNode.environment)
         }
         self.setContent(newNode.content, marksLayout: requiresLayoutOnEveryUpdate)
+        resolvedWithoutProperties = newNode.resolvedWithoutProperties
         if !requiresLayoutOnEveryUpdate {
             // Values that only affect drawing still change; a cached layer must redraw them.
             self.layer?.invalidate()
@@ -634,7 +689,14 @@ class ViewNode: Identifiable {
     }
 
     private func rebindStorages() {
-        var inputs = _ViewInputs(parentNode: self.parent, environment: self.environment)
+        // These wrappers only carry the structure of the view tree. Their
+        // children own the bindings. An empty subscription set alone cannot
+        // prove this, since a new content value may introduce an environment.
+        if resolvedWithoutProperties || content is any StructuralViewContent {
+            storages = []
+            return
+        }
+        var inputs = _ViewInputs(parentNode: self)
         inputs = inputs.resolveStorages(in: self.content, stateContainer: self.stateContainer)
         self.storages = []
         inputs.registerNodeForStorages(self)
@@ -661,23 +723,32 @@ class ViewNode: Identifiable {
     }
 
     func markNeedsLayout(propagateToParent: Bool = true) {
-        UILayoutDebugCounters.recordLayoutInvalidation()
-        stampLayoutMutation()
         let shouldPropagate = propagateToParent && Self.suppressedLayoutPropagationDepth == 0
-        guard !needsLayoutPass else {
-            if shouldPropagate {
-                parent?.markNeedsLayout()
+        var node: ViewNode? = self
+        while let current = node {
+            UILayoutDebugCounters.recordLayoutInvalidation()
+            // A measurement may have been cached while this path was dirty.
+            current.stampLayoutMutation()
+            current.needsLayoutPass = true
+            guard shouldPropagate else {
+                return
             }
-            return
+            if current.propagatedGeneration == Self.propagationGeneration, current.owner != nil {
+                return
+            }
+            current.propagatedGeneration = Self.propagationGeneration
+            node = current.parent
         }
+    }
 
-        needsLayoutPass = true
-        if shouldPropagate {
-            parent?.markNeedsLayout()
+    private func invalidatePropagatedPath() {
+        if propagatedGeneration == Self.propagationGeneration {
+            Self.propagationGeneration &+= 1
         }
     }
 
     func markLayoutClean() {
+        invalidatePropagatedPath()
         needsLayoutPass = false
     }
 
@@ -719,11 +790,11 @@ class ViewNode: Identifiable {
 
     func invalidateLayerIfNeeded() {
         if let layer = self.layer {
-            if layer.frame.size != self.frame.size {
+            if layer.frame.size != self.frame.size && self.frame != .zero {
                 layer.setFrame(self.frame)
+            } else {
+                layer.invalidate()
             }
-
-            layer.invalidate()
         } else if self.isAttached {
             self.layer = self.createLayer()
             self.layer?.parent = self.parent?.layer
@@ -1016,28 +1087,7 @@ class ViewNode: Identifiable {
 
     func onMouseLeave() {}
 
-    func findFirstResponder(for event: any InputEvent) -> ViewNode? {
-        let responder: ViewNode?
-
-        switch event {
-        case let event as MouseEvent:
-            let point = event.mousePosition
-            responder = self.hitTest(point, with: event)
-        case let event as TouchEvent:
-            let point = event.location
-            responder = self.hitTest(point, with: event)
-        default:
-            return nil
-        }
-
-        return responder
-    }
-
     // MARK: - Debug
-
-    func _printDebugNode() {
-        Logger(label: "org.adaengine.AdaUI").error("\(self.debugDescription(hierarchy: 0))")
-    }
 
     func debugDescription(hierarchy: Int = 0, identation: Int = 2) -> String {
         let identation = String(repeating: " ", count: hierarchy * identation)

@@ -1,0 +1,48 @@
+#showcase, #restore, #showcase-error {
+    font-family: system-ui, sans-serif; color: #f2f6ff; position: fixed; z-index: 20;
+    font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none;
+}
+#showcase { inset: 0; pointer-events: none; --accent: #73f9df; text-shadow: 0 2px 9px #000b; }
+#showcase.foundry { --accent: #ffba78; }
+#showcase header { display:flex; justify-content:space-between; align-items:start; padding: clamp(18px, 3vw, 48px);
+    background: linear-gradient(#050917aa, transparent); }
+#showcase p { display:flex; align-items:center; gap:9px; font-size:11px; font-weight:700; letter-spacing:2px; margin:0; }
+#showcase i { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 13px var(--accent); }
+#showcase p span { opacity:.5; }
+#showcase h1 { font-size:clamp(24px, 3vw, 46px); font-weight:600; letter-spacing:-.04em; margin:6px 0 5px; line-height:1.15; }
+#showcase .detail { color:#cad7ec; font-size:14px; }
+#showcase .numbers { text-align:right; color:var(--accent); line-height:1; }
+#showcase .numbers b { font-size:clamp(34px, 4vw, 54px); font-weight:600; letter-spacing:-.04em; color:white; }
+#showcase .numbers strong { font-size:14px; }
+#showcase .numbers svg { display:block; width:128px; margin:4px 0 6px auto; }
+#showcase footer { position:absolute; bottom:0; width:100%; text-align:center; padding:56px 0 max(22px,env(safe-area-inset-bottom));
+    background:linear-gradient(transparent, #030619bb); }
+#showcase .hint { margin:0 12px 14px; font-size:14px; color:#e4ecfc; }
+#showcase nav { display:inline-flex; align-items:center; gap:4px; background:#080f1ef0; border:1px solid #fff3;
+    box-shadow:0 6px 25px #0005; padding:6px; border-radius:16px; pointer-events:auto; }
+#showcase :is(a,button), #restore { font:600 14px system-ui; color:#d5dfef; text-decoration:none; align-items:center; border-radius:10px;
+    justify-content:center; padding:0 14px; min-height:44px; cursor:pointer; background:transparent; border:1px solid transparent; }
+#showcase :is(a,button) { display:inline-flex; gap:8px; }
+#showcase a { color:#899bb4; font-size:12px; }
+#showcase a span { color:white; font-size:14px; }
+#showcase a[aria-current] { color:var(--accent); background:#253349; border-color:#ffffff30; }
+#showcase .divide { width:1px; background:#ffffff36; height:22px; }
+#showcase button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#showcase #load span { color:var(--accent); }
+#showcase :is(a,button):hover, #restore:hover { background:#344260; }
+#showcase :focus-visible, #restore:focus-visible { outline:2px solid white; }
+#showcase :is(a,button):active { background:#435477; }
+#restore { right:12px; bottom:12px; background:#090e1ddb; opacity:0; }
+#restore:is(:hover,:focus-visible) { opacity:1; }
+#showcase-error:not(:empty) { inset:42% 10% auto; padding:18px; border-radius:12px; background:#461329; z-index:2147483647; }
+@media (max-width:680px) {
+    #showcase :is(a,button) { padding:0 8px; gap:3px; }
+    #showcase a span, #showcase .divide { display:none; }
+    #showcase a { min-width:28px; }
+    #showcase p { font-size:9px; letter-spacing:1px; gap:5px; }
+    #showcase .numbers svg { width:82px; }
+    #showcase .detail, #showcase .hint { font-size:12px; }
+    #showcase #load { font-size:0; }
+    #showcase #load span { font-size:14px; }
+}
+@media (max-height:440px) { #showcase .hint { display:none; } #showcase footer { padding-bottom:7px; } }

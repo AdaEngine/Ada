@@ -21,6 +21,7 @@ import { installNavigation } from "./navigation.js";
 import { CloudPanel } from "./ui/cloud-panel.jsx";
 import { JoinButton, SessionButton, SessionLayer } from "./ui/session.jsx";
 import { SceneSelect } from "./ui/scene-select.jsx";
+import { ProjectRunControls } from "./ui/run-destination.jsx";
 import { CreditsChip } from "./ui/credits-chip.jsx";
 import { OpenRepository, RepositoryControls } from "./ui/repository.jsx";
 import { finishGitHubAuthorization } from "./repository-auth.js";
@@ -190,13 +191,11 @@ function App() {
                     <span>{t("Annotate")}</span>
                   </Button>
                 )}
-                <Button
-                  className="primary"
-                  icon={s.playing ? "stop" : "play"}
-                  onClick={act(() => (s.playing ? s.stop() : s.play()))}
-                >
-                  {s.playing ? t("Stop") : t("Run")}
-                </Button>
+                <ProjectRunControls
+                  playing={s.playing}
+                  onRun={act(() => s.play())}
+                  onStop={act(() => s.stop())}
+                />
                 {!repository && !guest && (
                   <Button
                     icon="history"

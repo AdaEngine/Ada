@@ -44,6 +44,38 @@ struct AnimationLibraryTests {
     }
 
     @Test
+    func equivalentNodeSpellingsCannotWriteTheSameChannelTwice() {
+        var library = Self.library()
+        let node = "caf\u{e9}"
+        let equivalent = "cafe\u{301}"
+        library.binding.nodes[0].id = node
+        library.clips[0].tracks[0].nodeID = node
+        var other = library.clips[0].tracks[0]
+        other.id = "second"
+        other.nodeID = equivalent
+        library.clips[0].tracks.append(other)
+        #expect(throws: AnimationAuthoringError.self) { try library.validate() }
+    }
+
+    @Test(arguments: ["", "\t \n", "\u{a0}\u{2003}", String(repeating: "a", count: 257)])
+    func rejectsBlankOrOversizedKeyIDs(_ value: String) {
+        var library = Self.library()
+        library.clips[0].tracks[0].keys[0].id = value
+        #expect(throws: AnimationAuthoringError.self) { try library.validate() }
+    }
+
+    @Test
+    func denseKeyValidationPreservesUnicodeAndRejectsLateDuplicates() throws {
+        var library = Self.library()
+        var keys = (0..<4096).map { AnimationLibraryKey(id: "key-\($0)", time: Double($0) / 4096, value: [1, 2, 3]) }
+        keys[0].id = "  caf\u{e9} "
+        library.clips[0].tracks[0].keys = keys
+        try library.validate()
+        library.clips[0].tracks[0].keys[4095].id = "  cafe\u{301} "
+        #expect(throws: AnimationAuthoringError.self) { try library.validate() }
+    }
+
+    @Test
     func validLibraryRoundTripsWithStableIdentities() throws {
         let library = Self.library()
         try library.validate()

@@ -10,8 +10,6 @@ import AdaUtils
 import Foundation
 import Synchronization
 
-// TODO: (Vlad) I think that `MaterialStorage` isn't great solution.
-
 /// A type that describes the material aspects of a mesh, like color and texture.
 ///
 /// In AdaEngine, a material defines the surface properties of a 3D and 2D model. It specifies how AdaEngine renders the entity,
@@ -31,6 +29,12 @@ public class Material: Asset, Hashable, @unchecked Sendable {
     typealias VariantModuleFactory = @Sendable ([ShaderDefine]) throws -> ShaderModule
     private let variantModuleFactory: VariantModuleFactory?
     private let variantModules = Mutex<[[ShaderDefine]: ShaderModule]>([:])
+
+    // A material can be shared by the editor and a player. Keep its GPU data
+    // alive only for the lifetime of the owner.
+    private let renderLock = NSRecursiveLock()
+    private var renderData: MaterialStorageData?
+    private var renderPipelines: [AnyHashable: RenderPipeline] = [:]
 
     /// Create a new material from shader source.
     public init(shaderSource: ShaderSource) {
@@ -66,22 +70,22 @@ public class Material: Asset, Hashable, @unchecked Sendable {
 
     /// Set the new value for material.
     public func setValue<T>(_ value: T, for name: String) {
-        unsafe MaterialStorage.shared.setValue(value, for: name, in: self)
+        MaterialStorage.shared.setValue(value, for: name, in: self)
     }
 
     /// Get value from material.
     public func getValue<T>(for name: String, type _: T.Type) -> T? {
-        return unsafe MaterialStorage.shared.getValue(for: name, in: self)
+        return MaterialStorage.shared.getValue(for: name, in: self)
     }
 
     /// Set one or more textures for material.
     public func setTexture(_ texture: MaterialTexture, for name: String) {
-        unsafe MaterialStorage.shared.setTexture(texture, for: name, in: self)
+        MaterialStorage.shared.setTexture(texture, for: name, in: self)
     }
 
     /// Get textures from material.
     public func getTexture(for name: String) -> MaterialTexture? {
-        return unsafe MaterialStorage.shared.getTexture(for: name, in: self)
+        return MaterialStorage.shared.getTexture(for: name, in: self)
     }
 
     /// Updates material values.
@@ -91,7 +95,9 @@ public class Material: Asset, Hashable, @unchecked Sendable {
     open func makeShaderModule(defines: [ShaderDefine]) throws -> ShaderModule {
         if let variantModuleFactory {
             let key = defines.sorted { $0.name < $1.name }
-            if let cached = variantModules.withLock({ $0[key] }) { return cached }
+            if let cached = variantModules.withLock({ $0[key] }) {
+                return cached
+            }
             let module = try variantModuleFactory(key)
             variantModules.withLock { $0[key] = module }
             return module
@@ -138,5 +144,65 @@ public class Material: Asset, Hashable, @unchecked Sendable {
         shaderModule _: ShaderModule
     ) -> RenderPipelineDescriptor? {
         fatalErrorMethodNotImplemented()
+    }
+}
+
+extension Material {
+    // Updating a freshly installed pipeline re-enters this lock via the material's setters.
+    func withRenderData<Value>(_ body: (MaterialStorageData?) -> Value) -> Value {
+        renderLock.withLock { body(renderData) }
+    }
+
+    func replaceRenderData(_ value: MaterialStorageData) {
+        renderLock.withLock {
+            if renderData !== value {
+                renderPipelines.removeAll()
+                renderData = value
+            }
+        }
+    }
+
+    package struct Bindings {
+        package let reflectionData: ShaderReflectionData
+        package let uniformBufferSet: [String: UniformBuffer]
+        package let textures: [String: MaterialTexture]
+    }
+
+    /// Take one consistent snapshot before encoding. The dictionaries stay
+    /// copy-on-write and the render encoder never runs under the material lock.
+    package func renderBindings() -> Bindings? {
+        renderLock.withLock {
+            guard let data = renderData else {
+                return nil
+            }
+            return Bindings(
+                reflectionData: data.reflectionData,
+                uniformBufferSet: data.uniformBufferSet,
+                textures: data.textures
+            )
+        }
+    }
+
+    /// Variants can share mutable shader state. Serialize first use on this
+    /// material, including compilation, without blocking unrelated materials.
+    package func materialPipeline<Key: Hashable>(
+        for key: Key,
+        makeStorage: () -> MaterialStorageData = { MaterialStorageData() },
+        create: () -> (RenderPipeline, ShaderModule)?
+    ) -> RenderPipeline? {
+        renderLock.withLock {
+            if let cached = renderPipelines[key] {
+                return cached
+            }
+            guard let (pipeline, module) = create() else {
+                return nil
+            }
+            let data = renderData ?? makeStorage()
+            data.updateUniformBuffers(from: module)
+            renderData = data
+            renderPipelines[key] = pipeline
+            update()
+            return pipeline
+        }
     }
 }

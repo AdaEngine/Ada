@@ -137,7 +137,7 @@ extension EditorViewModel {
         }
 
         let selectedItem = projectSidebar.selectedItem
-        if let selectedItem {
+        if let selectedItem, selectedItem.dependency == nil {
             newFileDestinationRelativePath =
                 selectedItem.isFolder
                 ? selectedItem.relativePath
@@ -237,6 +237,10 @@ extension EditorViewModel {
             newFileErrorMessage = "The selected folder is outside the project."
             return false
         }
+        guard !EditorProjectDependenciesTree.containsStorage(resolvedDirectoryURL, in: projectURL) else {
+            newFileErrorMessage = L10n.tr("Read-only library source")
+            return false
+        }
 
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: resolvedDirectoryURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -296,11 +300,25 @@ extension EditorViewModel {
         Binding(get: { self.projectRunArgumentsText }, set: { self.projectRunArgumentsText = $0 })
     }
 
+    var pickerDestinations: [EditorRunDestination] {
+        EditorRunDestination.toolbarDestinations.filter { destination in
+            if destination == .android {
+                return supportsAndroidDestinations
+            }
+            #if os(macOS)
+            if destination == .iPadOS || destination == .visionOS {
+                return false
+            }
+            #endif
+            return true
+        }
+    }
+
     func selectRunDestination(_ destination: EditorRunDestination) {
-        #if os(macOS) && canImport(GravityAOT)
-        guard !appleBuildActive else {
+        guard canChangeBuildTarget, pickerDestinations.contains(destination) else {
             return
         }
+        #if os(macOS) && canImport(GravityAOT)
         if supportsAppleDestinations { appleDestinations.choose(nil) }
         #endif
         selectedRunDestination = destination
@@ -391,18 +409,12 @@ extension EditorViewModel {
             if let adaScriptTypeChecking {
                 settings.build.adaScriptTypeChecking = adaScriptTypeChecking
             }
+            settings.openXR = projectXR
             settings.project.displayName = Self.optionalText(from: projectDisplayNameText)
             settings.project.bundleIdentifier = Self.optionalText(from: projectBundleIdentifierText)
             settings.paths.resourceRoots = Self.pathList(from: projectResourceRootsText)
             settings.build.includedFiles = projectIncludedFiles
             settings.build.excludedFiles = projectExcludedFiles
-            #if os(macOS) && canImport(GravityAOT)
-            if appleDestinations.selected == nil {
-                settings.run.destination = selectedRunDestination.adaProjectDestination
-            }
-            #else
-            settings.run.destination = selectedRunDestination.adaProjectDestination
-            #endif
             settings.run.arguments = Self.lineList(from: projectRunArgumentsText)
             if let runtime {
                 settings.runtime = runtime
@@ -566,6 +578,26 @@ extension EditorViewModel {
     static func optionalText(from text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    static func restoredRunDestination(from settings: AdaProject?) -> EditorRunDestination {
+        guard let settings else {
+            return .local
+        }
+        let destination = editorRunDestination(from: settings.run.destination)
+        guard EditorRunDestination.availableCases.contains(destination) else {
+            return .local
+        }
+        #if os(macOS)
+        if destination == .iPadOS || destination == .visionOS {
+            #if canImport(GravityAOT)
+            return EditorDistribution.current == .standalone && settings.build.system.isAdaScript ? destination : .local
+            #else
+            return .local
+            #endif
+        }
+        #endif
+        return destination
     }
 
     static func editorRunDestination(from destination: AdaProjectRunDestination) -> EditorRunDestination {

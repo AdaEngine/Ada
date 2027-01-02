@@ -37,6 +37,13 @@ struct EditorTopToolbarRegion: View {
         )
     }
     private var destinationLabel: (String?, String?) {
+        if viewModel.selectedRunDestination == .android {
+            let item = viewModel.selectedAndroidTarget
+            return (
+                item?.name ?? viewModel.lastSelectedAndroidTarget?.name ?? L10n.tr("Choose Device"),
+                item?.isAvailable == true ? item?.pickerSymbol : "\u{E002}"
+            )
+        }
         #if os(macOS) && canImport(GravityAOT)
         if viewModel.supportsAppleDestinations {
             let item = viewModel.appleDestinations.selected ?? (viewModel.selectedRunDestination == .macOS ? .mac : nil)
@@ -49,7 +56,7 @@ struct EditorTopToolbarRegion: View {
             }
         }
         #endif
-        return (nil, nil)
+        return (viewModel.selectedRunDestination.pickerLabel, nil)
     }
 
     private var canShowCinematic: Bool {
@@ -75,6 +82,9 @@ struct EditorTopToolbarRegion: View {
     }
 
     private var debugAction: (() -> Void)? {
+        #if os(iOS)
+        return nil
+        #else
         #if os(macOS) && canImport(GravityAOT)
         if viewModel.usesAppleBuild {
             return nil
@@ -84,6 +94,7 @@ struct EditorTopToolbarRegion: View {
             return nil
         }
         return { viewModel.debugSelectedTarget() }
+        #endif
     }
 }
 
@@ -98,6 +109,9 @@ struct EditorRunDestinationOverlay: View {
     var androidStatus = ""
     var onSelectAndroid: ((EditorAndroidTarget) -> Void)?
     var onRefreshAndroid: (() -> Void)?
+    var canInstallAPK = false
+    var onInstallAPK: (() -> Void)?
+    var onOpenXRSettings: (() -> Void)?
     var onAndroidSettings: (() -> Void)?
     var editor: EditorViewModel?
     @Environment(\.metrics) private var metrics
@@ -125,7 +139,7 @@ struct EditorRunDestinationOverlay: View {
     }
 
     private var standardMenu: some View {
-        EditorRunDestinationMenu(
+        let menu = EditorRunDestinationMenu(
             selectedDestination: selectedDestination,
             onSelect: { destination in
                 onDismiss()
@@ -134,13 +148,43 @@ struct EditorRunDestinationOverlay: View {
             androidTargets: androidTargets,
             selectedAndroidTargetID: selectedAndroidTargetID,
             androidStatus: androidStatus,
-            onSelectAndroid: { target in onDismiss(); onSelectAndroid?(target) },
+            onSelectAndroid: selectAndroid,
             onRefreshAndroid: onRefreshAndroid,
-            onAndroidSettings: { onDismiss(); onAndroidSettings?() }
+            onAndroidSettings: androidSettingsAction,
+            destinations: editor?.pickerDestinations ?? EditorRunDestination.toolbarDestinations,
+            canSelect: editor?.canChangeBuildTarget ?? true,
+            onDismiss: onDismiss,
+            availableSize: metrics.size.width > 0 ? metrics.size : nil,
+            toolbarHeight: toolbarHeight,
+            onForgetAndroidRun: forgetAndroidRunAction,
+            canInstallAPK: canInstallAPK,
+            onInstallAPK: dismissing(onInstallAPK),
+            onOpenXRSettings: dismissing(onOpenXRSettings)
         )
-        .offset(
-            x: -EditorRunDestinationMenuLayout.trailingOffset,
-            y: EditorRunDestinationMenuLayout.topOffset(toolbarHeight: toolbarHeight)
-        )
+        return menu.offset(x: -8, y: toolbarHeight)
+    }
+
+    private func selectAndroid(_ target: EditorAndroidTarget) {
+        onDismiss()
+        onSelectAndroid?(target)
+    }
+
+    private var androidSettingsAction: (() -> Void)? {
+        dismissing(onAndroidSettings)
+    }
+
+    private func dismissing(_ action: (() -> Void)?) -> (() -> Void)? {
+        guard let action else { return nil }
+        return {
+            onDismiss()
+            action()
+        }
+    }
+
+    private var forgetAndroidRunAction: (() -> Void)? {
+        guard let editor, editor.androidStopNeedsRecovery, editor.workspaceTask == nil else {
+            return nil
+        }
+        return { editor.forgetAndroidRun() }
     }
 }

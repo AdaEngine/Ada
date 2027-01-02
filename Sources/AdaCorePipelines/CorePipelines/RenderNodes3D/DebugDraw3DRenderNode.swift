@@ -58,16 +58,16 @@ public struct DebugDraw3DRenderNode: RenderNode {
             pass.setVertexBuffer(resources.vertices, offset: 0, slot: 0)
             pass.setIndexBuffer(resources.indices, indexFormat: .uInt32)
             if ranges.testedCount > 0 {
-                pass.setRenderPipelineState(resources.pipeline(depthTested: true, device: device.renderDevice))
+                pass.setRenderPipelineState(resources.pipeline(depthTested: true, device: device.renderDevice, format: color.pixelFormat))
                 pass.drawIndexed(indexCount: ranges.testedCount * 2, indexBufferOffset: 0, instanceCount: 1)
             }
             if ranges.overlayCount > 0 {
-                pass.setRenderPipelineState(resources.pipeline(depthTested: false, device: device.renderDevice))
+                pass.setRenderPipelineState(resources.pipeline(depthTested: false, device: device.renderDevice, format: color.pixelFormat))
                 pass.drawIndexed(indexCount: ranges.overlayCount * 2, indexBufferOffset: ranges.testedCount * 2 * MemoryLayout<UInt32>.stride, instanceCount: 1)
             }
             pass.endRenderPass()
             if notifiesCompletion, let output = target.outputTexture, output === color {
-                command.addCompletedHandler { [output] in output.notifyRenderCompleted() }
+                output.scheduleRenderCompletion(on: command)
             }
             if let metrics {
                 command.addCompletedTimingHandler { metrics.record(pass: "debugDraw", seconds: $0) }
@@ -116,11 +116,12 @@ struct DebugDraw3DResources: Resource {
         return counts
     }
 
-    mutating func pipeline(depthTested: Bool, device: RenderDevice) -> RenderPipeline {
-        if let cached = depthTested ? tested : overlay {
+    mutating func pipeline(depthTested: Bool, device: RenderDevice, format: PixelFormat = .bgra8) -> RenderPipeline {
+        if let cached = depthTested ? tested : overlay, cached.descriptor.colorAttachments.first?.format == format {
             return cached
         }
         var descriptor = lines.pipeline(device: device).descriptor
+        descriptor.colorAttachments[0].format = format
         descriptor.debugName = depthTested ? "Debug Draw 3D (depth tested)" : "Debug Draw 3D (overlay)"
         descriptor.depthPixelFormat = .depth_32f_stencil8
         // Backends read only the compare operator, not `isDepthTestEnabled`, so overlay lines use `.always`.

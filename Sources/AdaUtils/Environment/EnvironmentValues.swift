@@ -111,8 +111,59 @@ package final class EnvironmentKeyAccessRecorder: @unchecked Sendable {
 /// }
 /// ```
 public struct EnvironmentValues: Sendable {
-    private var values: [ObjectIdentifier: any Sendable] = [:]
-    private var valueFingerprints: [ObjectIdentifier: Int] = [:]
+    /// A copied assignment can be compared without unboxing its value, even
+    /// when other keys changed. An independent assignment must still use ==.
+    private struct StoredValue: Sendable {
+        let payload: Payload
+        let fingerprint: Int
+        let assignment: UInt64
+
+        func matches(_ other: Self) -> Bool {
+            assignment == other.assignment
+                || (fingerprint == other.fingerprint && payload.matches(other.payload))
+        }
+    }
+
+    /// Each view replaces the same inherited key (its view proxy). Keeping
+    /// the last write separate lets all those descendants share the map.
+    /// A new leaf belongs to a single map snapshot, even after a merge.
+    private final class Leaf: Sendable {
+        let key: ObjectIdentifier
+        let entry: StoredValue
+
+        init(_ entry: StoredValue, for key: ObjectIdentifier) {
+            self.key = key
+            self.entry = entry
+        }
+    }
+
+    private var values: [ObjectIdentifier: StoredValue] = [:]
+    private var leaf: Leaf?
+    private var keyCount: Int { values.count + (leaf == nil ? 0 : 1) }
+
+    @inline(__always)
+    private func entry(for key: ObjectIdentifier) -> StoredValue? {
+        if let stored = values[key] {
+            return stored
+        }
+        guard let leaf, leaf.key == key else {
+            return nil
+        }
+        return leaf.entry
+    }
+
+    private func fingerprint(for key: ObjectIdentifier) -> Int? {
+        if let leaf, leaf.key == key {
+            return leaf.entry.fingerprint
+        }
+        return values[key]?.fingerprint
+    }
+
+    private static let assignmentCounter = Atomic<UInt64>(0)
+
+    private static func nextAssignment() -> UInt64 {
+        assignmentCounter.add(1, ordering: .relaxed).newValue
+    }
 
     /// Monotonically increasing counter — bumped on every mutation.
     /// Used by nodes to detect stale caches without comparing dictionaries.
@@ -138,38 +189,50 @@ public struct EnvironmentValues: Sendable {
     public subscript<K: EnvironmentKey>(_ type: K.Type) -> K.Value {
         get {
             Self._recordKeyAccess?.record(ObjectIdentifier(type))
-            return (self.values[ObjectIdentifier(type)] as? K.Value) ?? K.defaultValue
+            return (entry(for: ObjectIdentifier(type))?.payload.value as? K.Value) ?? K.defaultValue
         }
         set {
             let id = ObjectIdentifier(type)
-            let existing = values[id]
-            let actuallyChanged = !Self.areEquivalent(existing, newValue)
-            values[id] = newValue
-            if actuallyChanged {
-                replaceFingerprint(for: id, with: Self.makeFingerprint(for: id, value: newValue))
-                version &+= 1
-                changedKeys.insert(id)
-            } else if valueFingerprints[id] == nil {
-                replaceFingerprint(for: id, with: Self.makeFingerprint(for: id, value: newValue))
-            }
+            let payload = Payload(newValue)
+            let assignment = Self.nextAssignment()
+            let fingerprint = payload.fingerprint(for: id, assignment: assignment)
+            store(StoredValue(payload: payload, fingerprint: fingerprint, assignment: assignment), for: id)
         }
     }
 
     @_spi(Internal)
     public mutating func merge(_ newValue: Self) {
-        for (key, value) in newValue.values {
-            let existing = self.values[key]
-            let actuallyChanged = !Self.areEquivalent(existing, value)
-            self.values[key] = value
-            if actuallyChanged {
-                let fingerprint = newValue.valueFingerprints[key] ?? Self.makeFingerprint(for: key, value: value)
-                replaceFingerprint(for: key, with: fingerprint)
-                self.version &+= 1
-                self.changedKeys.insert(key)
-            } else if valueFingerprints[key] == nil {
-                let fingerprint = newValue.valueFingerprints[key] ?? Self.makeFingerprint(for: key, value: value)
-                replaceFingerprint(for: key, with: fingerprint)
+        if leaf === newValue.leaf {
+            return
+        }
+        for (key, entry) in newValue.values {
+            store(entry, for: key)
+        }
+        if let last = newValue.leaf {
+            store(last.entry, for: last.key)
+        }
+    }
+
+    private mutating func store(_ entry: StoredValue, for key: ObjectIdentifier) {
+        let old: StoredValue?
+        if let leaf, leaf.key == key {
+            old = leaf.entry
+        } else {
+            old = values.removeValue(forKey: key)
+            if let leaf {
+                values[leaf.key] = leaf.entry
             }
+        }
+
+        // A fresh assignment can be equal yet carry a different concrete value.
+        leaf = Leaf(entry, for: key)
+        if let old, old.matches(entry) {
+            return
+        }
+        environmentHash ^= (old?.fingerprint ?? 0) ^ entry.fingerprint
+        version &+= 1
+        if !changedKeys.contains(key) {
+            changedKeys.insert(key)
         }
     }
 
@@ -177,20 +240,23 @@ public struct EnvironmentValues: Sendable {
     /// Used by subscription filtering in `ViewNode.updateEnvironment` to skip rebuilds
     /// when none of the keys a storage subscribes to actually changed.
     package func hasChangedValues(forKeyIDs ids: Set<ObjectIdentifier>, comparedTo old: Self) -> Bool {
+        if leaf === old.leaf {
+            return false
+        }
         for id in ids {
-            let newVal = values[id]
-            let oldVal = old.values[id]
-            if !Self.areEquivalent(newVal, oldVal) {
-                return true
+            switch (entry(for: id), old.entry(for: id)) {
+            case (nil, nil): continue
+            case let (current?, previous?) where current.matches(previous): continue
+            default: return true
             }
         }
         return false
     }
 
-    /// Whether both environments are the same snapshot: the same version and value fingerprint.
+    /// Checks the local version and the values, including values with partial hashes.
     /// Draw caches use this strict form.
     package func hasSameSnapshot(as other: Self) -> Bool {
-        version == other.version && environmentHash == other.environmentHash
+        version == other.version && hasEquivalentValues(as: other)
     }
 
     /// Whether both environments hold the same values, by the rules the setter uses to detect a change.
@@ -199,50 +265,51 @@ public struct EnvironmentValues: Sendable {
     /// views, are equivalent even though their versions differ. Hashable values compare with `==`,
     /// references by identity, and any other value only as a copy of the same assignment: it gets a new
     /// fingerprint each time it is assigned. Reassigning the same reference is not a change.
-
     package func hasEquivalentValues(as other: Self) -> Bool {
-        guard environmentHash == other.environmentHash else {
-            return false
-        }
-        if version == other.version {
+        if leaf === other.leaf {
             return true
         }
-        guard valueFingerprints == other.valueFingerprints else {
+        guard environmentHash == other.environmentHash, keyCount == other.keyCount else {
             return false
         }
-        // A hash may ignore state that `==` compares; confirm Hashable values.
-        for (key, value) in values {
-            if let hashable = value as? AnyHashable, other.values[key].flatMap({ $0 as? AnyHashable }) != hashable {
+        return matches(other, ignoring: nil)
+    }
+
+    /// Compare without copying and mutating either dictionary. A missing
+    /// value and a stored value for the excluded key are equivalent.
+    package func hasEquivalentValues(as other: Self, ignoringKeyID id: ObjectIdentifier) -> Bool {
+        if leaf === other.leaf {
+            return true
+        }
+        let lhs = fingerprint(for: id)
+        let rhs = other.fingerprint(for: id)
+        guard environmentHash ^ (lhs ?? 0) == other.environmentHash ^ (rhs ?? 0),
+            keyCount - (lhs == nil ? 0 : 1) == other.keyCount - (rhs == nil ? 0 : 1) else {
+            return false
+        }
+        return matches(other, ignoring: id)
+    }
+
+    private func matches(_ other: Self, ignoring ignored: ObjectIdentifier?) -> Bool {
+        if let leaf, leaf.key != ignored {
+            guard let candidate = other.entry(for: leaf.key), leaf.entry.matches(candidate) else {
                 return false
             }
         }
-        return true
-    }
-
-    /// Whether both environments hold the same values once the value stored for `ignoredKeyID` is left out.
-    /// A key that is absent and a key that was assigned count as the same once ignored.
-    package func hasEquivalentValues(as other: Self, ignoringKeyID ignoredKeyID: ObjectIdentifier) -> Bool {
-        var lhs = self
-        var rhs = other
-        lhs.removeStoredValue(forKeyID: ignoredKeyID)
-        rhs.removeStoredValue(forKeyID: ignoredKeyID)
-        // Removal keeps versions, so equal versions no longer imply equal values.
-        guard lhs.environmentHash == rhs.environmentHash, lhs.valueFingerprints == rhs.valueFingerprints else {
-            return false
-        }
-        for (key, value) in lhs.values {
-            if let hashable = value as? AnyHashable, rhs.values[key].flatMap({ $0 as? AnyHashable }) != hashable {
-                return false
+        for (key, entry) in values where key != ignored {
+            // Most keys live in both maps. An override can be stored in
+            // different positions when the two branches wrote keys in a different order.
+            if let candidate = other.values[key] {
+                guard entry.matches(candidate) else {
+                    return false
+                }
+            } else {
+                guard let last = other.leaf, last.key == key, entry.matches(last.entry) else {
+                    return false
+                }
             }
         }
         return true
-    }
-
-    private mutating func removeStoredValue(forKeyID id: ObjectIdentifier) {
-        if let fingerprint = valueFingerprints.removeValue(forKey: id) {
-            environmentHash ^= fingerprint
-        }
-        values.removeValue(forKey: id)
     }
 
     package mutating func ensureVersionDiffers(from oldVersion: UInt64) {
@@ -250,58 +317,68 @@ public struct EnvironmentValues: Sendable {
             version &+= 1
         }
     }
-
-    private mutating func replaceFingerprint(for id: ObjectIdentifier, with newFingerprint: Int) {
-        if let oldFingerprint = valueFingerprints[id] {
-            environmentHash ^= oldFingerprint
-        }
-
-        valueFingerprints[id] = newFingerprint
-        environmentHash ^= newFingerprint
-    }
 }
 
 extension EnvironmentValues {
-    private static func makeFingerprint(for id: ObjectIdentifier, value: some Sendable) -> Int {
-        var hasher = Hasher()
-        hasher.combine(id)
+    /// Classify once, even when a value is compared by many descendants.
+    /// Keep the original value and its Sendable constraint through type erasure.
+    private enum Payload: Sendable {
+        case hashable(any Hashable & Sendable)
+        case erased(any Sendable)
+        case other(any Sendable, ObjectIdentifier?)
 
-        if let hashable = value as? AnyHashable {
-            hasher.combine(0)
-            hasher.combine(hashable)
-        } else if let objectID = objectIdentifierIfReference(value) {
-            hasher.combine(1)
-            hasher.combine(objectID)
-        } else {
-            // A value that is neither Hashable nor a reference, such as a closure, cannot be compared.
-            // Each assignment gets its own fingerprint, which copies of the environment keep.
-            hasher.combine(2)
-            hasher.combine(opaqueAssignmentCounter.add(1, ordering: .relaxed).newValue)
+        init(_ value: some Sendable) {
+            if let probe = HashableProbe(value: value) as? any HashableProjection {
+                self = .hashable(probe.projected)
+            } else if value is AnyHashable {
+                // The declared type of an existential key can erase Hashable.
+                self = .erased(value)
+            } else {
+                self = .other(value, EnvironmentValues.objectIdentifierIfReference(value))
+            }
         }
 
-        return hasher.finalize()
-    }
-
-    private static let opaqueAssignmentCounter = Atomic<UInt64>(0)
-
-    private static func areEquivalent(_ lhs: (any Sendable)?, _ rhs: (any Sendable)?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil):
-            return true
-        case (nil, _),
-            (_, nil):
-            return false
-        case let (lhs?, rhs?):
-            if let lhsHash = lhs as? AnyHashable, let rhsHash = rhs as? AnyHashable {
-                return lhsHash == rhsHash
+        var value: any Sendable {
+            switch self {
+            case .hashable(let value): value
+            case .erased(let value), .other(let value, _): value
             }
+        }
 
-            if let lhsObjectID = objectIdentifierIfReference(lhs),
-                let rhsObjectID = objectIdentifierIfReference(rhs) {
-                return lhsObjectID == rhsObjectID
+        func matches(_ other: Self) -> Bool {
+            switch (self, other) {
+            case let (.hashable(lhs), .hashable(rhs)):
+                lhs.matchesEnvironmentValue(rhs)
+            case (.erased, .erased), (.erased, .hashable), (.hashable, .erased):
+                (value as? AnyHashable) == (other.value as? AnyHashable)
+            case let (.other(_, lhs?), .other(_, rhs?)):
+                lhs == rhs
+            default:
+                false
             }
+        }
 
-            return false
+        func fingerprint(for id: ObjectIdentifier, assignment: UInt64) -> Int {
+            var hasher = Hasher()
+            hasher.combine(id)
+            switch self {
+            case .hashable(let value):
+                hasher.combine(0)
+                hasher.combine(AnyHashable(value))
+            case .erased(let value):
+                hasher.combine(0)
+                if let hashable = value as? AnyHashable {
+                    hasher.combine(hashable)
+                }
+            case .other(_, let objectID?):
+                hasher.combine(1)
+                hasher.combine(objectID)
+            case .other:
+                // A closure or opaque value can only match a copy of this assignment.
+                hasher.combine(2)
+                hasher.combine(assignment)
+            }
+            return hasher.finalize()
         }
     }
 
@@ -323,6 +400,30 @@ extension EnvironmentValues {
         }
 
         return ObjectIdentifier(value as AnyObject)
+    }
+}
+
+// Swift cannot test a marker protocol such as Sendable in a dynamic cast.
+// The conditional conformance tests only Hashable on an already Sendable value.
+private struct HashableProbe<Value: Sendable> {
+    let value: Value
+}
+
+private protocol HashableProjection {
+    var projected: any Hashable & Sendable { get }
+}
+
+extension HashableProbe: HashableProjection where Value: Hashable {
+    var projected: any Hashable & Sendable { value }
+}
+
+private extension Hashable {
+    func matchesEnvironmentValue(_ other: any Hashable) -> Bool {
+        if type(of: other) == Self.self, let typed = other as? Self {
+            return self == typed
+        }
+        // An existential key can contain different but equivalent numeric types.
+        return AnyHashable(self) == AnyHashable(other)
     }
 }
 

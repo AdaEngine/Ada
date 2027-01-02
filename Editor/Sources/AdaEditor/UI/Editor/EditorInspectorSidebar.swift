@@ -1,4 +1,5 @@
 @_spi(AdaEngine) import AdaEngine
+@_spi(Internal) import AdaUI
 import Math
 
 struct EditorInspectorSidebar: View {
@@ -21,6 +22,12 @@ struct EditorInspectorSidebar: View {
     private var vectorFieldHeight: Float { AdaEngineStyleLayoutSpec.usesCompactWorkspace ? 26 : 32 }
 
     var body: some View {
+        GeometryReader(projecting: { $0.width < 286 }) { narrow in
+            inspector(narrowUIComponent: narrow)
+        }
+    }
+
+    private func inspector(narrowUIComponent: Bool) -> some View {
         ZStack(anchor: .topTrailing) {
             VStack(alignment: .leading, spacing: 0) {
                 if showsTitle { adaEditorInspectorTitle(theme: theme) }
@@ -37,17 +44,7 @@ struct EditorInspectorSidebar: View {
                             }
                             inspectorSection("COMPONENTS") {
                                 ForEach(runtimeSelection.components, id: \.name) { component in
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(component.name)
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundColor(theme.editorColors.text)
-                                        Text(component.value)
-                                            .font(.system(size: 11))
-                                            .foregroundColor(theme.editorColors.muted)
-                                            .lineLimit(3)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                    .padding(.vertical, 4)
+                                    runtimeComponentFields(component)
                                 }
                             }
                         } else if viewModel.isInspectingPlayMode {
@@ -73,14 +70,19 @@ struct EditorInspectorSidebar: View {
                                 ForEach(selectedEntity.components, id: \.typeName) { component in
                                     if component.typeName == String(reflecting: MeshTerrain3DBinding.self) {
                                         if let state = viewModel.terrainEditing {
-                                            EditorMeshTerrainDetachButton(
+                                            let detach = EditorMeshTerrainDetachButton(
                                                 state: state,
                                                 accessibilityID: "AdaEditor.Inspector.DetachTerrain",
                                                 action: viewModel.detachTerrainRequested
                                             )
+                                            if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+                                                terrainBindingCard(component) { detach }
+                                            } else {
+                                                detach
+                                            }
                                         }
                                     } else if component.typeName != String(reflecting: MeshTerrain3DIdentity.self) {
-                                        componentEditor(component)
+                                        componentEditor(component, narrow: narrowUIComponent)
                                     }
                                 }
                                 if selectedEntity.csg?.selectedBoxID == nil {
@@ -143,6 +145,40 @@ struct EditorInspectorSidebar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private func runtimeComponentFields(_ component: EditorPlayInspectionModel.ComponentValue) -> some View {
+        let transform = AdaEngineStyleLayoutSpec.usesCompactWorkspace ? component.transform : nil
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(transform == nil ? component.name : L10n.tr("Transform"))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(theme.editorColors.text)
+            if let transform {
+                runtimeTransformRow("Position", key: "position", values: transform.position)
+                runtimeTransformRow("Rotation", key: "rotation", values: transform.rotation)
+                runtimeTransformRow("Scale", key: "scale", values: transform.scale)
+            } else {
+                Text(component.value)
+                    .font(.system(size: 11))
+                    .foregroundColor(theme.editorColors.muted)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func runtimeTransformRow(_ title: String, key: String, values: [String]) -> some View {
+        let axes = ["X", "Y", "Z", "W"]
+        return VStack(alignment: .leading, spacing: 6) {
+            fieldLabel(title, isTransformAxisGroup: true)
+            EditorTransformAxesLayout {
+                ForEach(Array(values.indices.prefix(axes.count)), id: \.self) { index in
+                    readOnlyTransformAxis(title: title, axis: axes[index], value: values[index])
+                        .accessibilityIdentifier("AdaEditor.Inspector.LiveTransform.\(key).\(axes[index])")
+                }
+            }
+        }
+    }
+
     private func inspectorSection<Content: View>(
         _ title: String,
         @ViewBuilder content: @escaping () -> Content
@@ -154,16 +190,97 @@ struct EditorInspectorSidebar: View {
         .padding(12)
     }
 
-    private func componentEditor(_ component: EditorInspectorSidebarViewModel.ComponentSection) -> some View {
-        let isCollapsed = collapsedComponentTypeNames.contains(component.typeName)
-        var fields = colorCorrectionVisibleFields(component)
-        if component.typeName == EditorBuiltInComponentType.uiComponent,
-           fields.first(where: { $0.field.key == "behaviour" })?.value != "worldSpace" {
-            fields.removeAll { item in EditorComponentRegistry.worldUIFields.contains { $0.key == item.field.key } }
+    @ViewBuilder
+    private func componentEditor(_ component: EditorInspectorSidebarViewModel.ComponentSection, narrow: Bool) -> some View {
+        if AdaEngineStyleLayoutSpec.usesCompactWorkspace, component.typeName == EditorBuiltInComponentType.uiComponent {
+            EditorUIComponentInspector(
+                model: viewModel,
+                component: component,
+                narrow: narrow,
+                isCollapsed: collapsedComponentTypeNames.contains(component.typeName),
+                toggle: { toggleComponentCollapsed(component.typeName) }
+            ) {
+                let physicalFields = component.fields.filter { field in
+                    EditorComponentRegistry.worldUIFields.contains { $0.key == field.field.key }
+                }
+                ForEach(physicalFields, id: \.field.key) { field in
+                    componentFieldRow(field)
+                }
+            }
+            .id(viewModel.selectedEntity?.editorID)
+        } else if AdaEngineStyleLayoutSpec.usesCompactWorkspace {
+            componentCard(component) { standardComponentContents(component) }
+        } else {
+            touchComponentEditor(component)
         }
-        let height = component.typeName == EditorBuiltInComponentType.uiComponent
-            ? fields.first(where: { $0.field.key == "height" }) : nil
-        let visibleFields = height == nil ? fields : fields.filter { $0.field.key != "height" }
+    }
+
+    private func terrainBindingCard<Content: View>(
+        _ component: EditorInspectorSidebarViewModel.ComponentSection,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        var binding = component
+        binding.canRemove = false
+        return componentCard(binding, content: content)
+    }
+
+    private func componentCard<Content: View>(
+        _ component: EditorInspectorSidebarViewModel.ComponentSection,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        EditorInspectorComponentCard(
+            component: component,
+            isCollapsed: collapsedComponentTypeNames.contains(component.typeName),
+            toggle: { toggleComponentCollapsed(component.typeName) },
+            remove: { viewModel.removeComponentRequested(component.typeName) },
+            content: content
+        )
+    }
+
+    @ViewBuilder
+    private func standardComponentContents(_ component: EditorInspectorSidebarViewModel.ComponentSection) -> some View {
+        if component.typeName == EditorBuiltInComponentType.locomotion3D {
+            locomotionFields(component)
+        } else {
+            let allFields = colorCorrectionVisibleFields(component)
+            let usesOverlayUI = component.typeName == EditorBuiltInComponentType.uiComponent
+                && allFields.first(where: { $0.field.key == "behaviour" })?.value != "worldSpace"
+            let fields = usesOverlayUI ? allFields.filter { item in
+                !EditorComponentRegistry.worldUIFields.contains { $0.key == item.field.key }
+            } : allFields
+            let height = component.typeName == EditorBuiltInComponentType.uiComponent
+                ? fields.first(where: { $0.field.key == "height" }) : nil
+            let visibleFields = height == nil ? fields : fields.filter { $0.field.key != "height" }
+            if component.typeName == EditorBuiltInComponentType.environment3D {
+                environmentLookPresetRow(component)
+            }
+            if viewModel.requiresTerrainTransformSubmission(component.typeName) {
+                Text(L10n.tr(viewModel.terrainEditing?.sourceFailure ?? "Press Enter to apply the transform."))
+                    .font(.system(size: 11))
+                    .foregroundColor(viewModel.terrainEditing?.sourceFailure == nil ? theme.editorColors.muted : .red)
+            }
+            ForEach(EditorInspectorFieldLayout.rows(fields: visibleFields.map(\.field), collapsed: collapsedFieldGroups[component.typeName] ?? [])) { row in
+                if let index = row.fieldIndex {
+                    if let height, visibleFields[index].field.key == "width" {
+                        HStack(spacing: 8) {
+                            componentFieldRow(visibleFields[index])
+                            componentFieldRow(height)
+                        }
+                    } else {
+                        componentFieldRow(visibleFields[index])
+                            .padding(.leading, Float(row.level) * 10)
+                            .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
+                    }
+                } else {
+                    fieldGroupHeader(row, namespace: component.typeName)
+                        .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
+                }
+            }
+        }
+    }
+
+    private func touchComponentEditor(_ component: EditorInspectorSidebarViewModel.ComponentSection) -> some View {
+        let isCollapsed = collapsedComponentTypeNames.contains(component.typeName)
         return VStack(alignment: .leading, spacing: 8) {
             // Stacked rather than in an HStack, which measures its children at their one-line width:
             // a long (often Russian) name then wraps onto more lines and the row grows to fit it.
@@ -202,35 +319,7 @@ struct EditorInspectorSidebar: View {
                 .padding(.trailing, component.canRemove ? 30 : 0)
             }
 
-            if !isCollapsed && component.typeName == EditorBuiltInComponentType.locomotion3D {
-                locomotionFields(component)
-            } else if !isCollapsed {
-                if component.typeName == EditorBuiltInComponentType.environment3D {
-                    environmentLookPresetRow(component)
-                }
-                if viewModel.requiresTerrainTransformSubmission(component.typeName) {
-                    Text(L10n.tr(viewModel.terrainEditing?.sourceFailure ?? "Press Enter to apply the transform."))
-                        .font(.system(size: 11))
-                        .foregroundColor(viewModel.terrainEditing?.sourceFailure == nil ? theme.editorColors.muted : .red)
-                }
-                ForEach(EditorInspectorFieldLayout.rows(fields: visibleFields.map(\.field), collapsed: collapsedFieldGroups[component.typeName] ?? [])) { row in
-                    if let index = row.fieldIndex {
-                        if let height, visibleFields[index].field.key == "width" {
-                            HStack(spacing: 8) {
-                                componentFieldRow(visibleFields[index])
-                                componentFieldRow(height)
-                            }
-                        } else {
-                            componentFieldRow(visibleFields[index])
-                                .padding(.leading, Float(row.level) * 10)
-                                .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
-                        }
-                    } else {
-                        fieldGroupHeader(row, namespace: component.typeName)
-                            .drawingGroup(cullingOutsideScrollViewWithOutset: 12)
-                    }
-                }
-            }
+            if !isCollapsed { standardComponentContents(component) }
 
             RectangleShape()
                 .fill(theme.editorColors.border.opacity(0.7))
@@ -249,8 +338,15 @@ struct EditorInspectorSidebar: View {
     }
 
     private func componentFieldRow(_ field: EditorInspectorSidebarViewModel.ComponentField) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            fieldLabel(field.field.label, verbatim: field.field.key.hasPrefix("shaderValue:") || field.field.key.hasPrefix("graphValue:") || field.field.key.hasPrefix("graphTexture:"))
+        let usesDesktopTransformStyle = AdaEngineStyleLayoutSpec.usesCompactWorkspace
+            && field.typeName == EditorBuiltInComponentType.transform
+            && ["position", "rotation", "scale"].contains(field.field.key)
+        return VStack(alignment: .leading, spacing: 6) {
+            fieldLabel(
+                field.field.label,
+                verbatim: field.field.key.hasPrefix("shaderValue:") || field.field.key.hasPrefix("graphValue:") || field.field.key.hasPrefix("graphTexture:"),
+                isTransformAxisGroup: usesDesktopTransformStyle
+            )
             if field.typeName == EditorBuiltInComponentType.environment3D, field.field.key == "postProcess.colorGrading.lut" {
                 Text(L10n.text("Use a horizontal strip LUT (256 × 16 or 1024 × 32). Import as Data / Linear."))
                     .font(.system(size: 10)).foregroundColor(theme.editorColors.muted).lineLimit(3)
@@ -287,6 +383,10 @@ struct EditorInspectorSidebar: View {
             } else if field.typeName == EditorBuiltInComponentType.environment3D, field.field.key == "postProcess.colorGrading.curves" {
                 EditorColorCurvesField(text: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field))
                     .id(viewModel.selectedEntity?.editorID)
+            } else if field.typeName == EditorBuiltInComponentType.audioSource, field.field.key == "bus", let sceneAuthor {
+                EditorAudioBusPicker(binding: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field),
+                                     configuration: sceneAuthor.audioMixer.configuration)
+                    .onAppear { try? sceneAuthor.audioMixer.load(in: sceneAuthor) }
             } else if case let .path(camera)? = field.field.shaderRole {
                 shaderReference(field, camera: camera)
             } else if field.field.shaderRole == .reset {
@@ -309,6 +409,7 @@ struct EditorInspectorSidebar: View {
                     field: field.field,
                     scalarBinding: viewModel.componentFieldBinding(typeName: field.typeName, field: field.field),
                     axisBinding: { viewModel.componentVectorAxisBinding(typeName: field.typeName, field: field.field, axisIndex: $0) },
+                    axisAppearance: usesDesktopTransformStyle ? .desktopTransform : .standard,
                     previewAxis: field.typeName == EditorBuiltInComponentType.transform && !submitsTerrainTransform
                         ? transformPreview(field.field) : nil,
                     activateVector: { submitsTerrainTransform && viewModel.submitTerrainTransformIfStaged(field.field) },
@@ -319,10 +420,10 @@ struct EditorInspectorSidebar: View {
         }
     }
 
-    func fieldLabel(_ label: String, verbatim: Bool = false) -> some View {
+    func fieldLabel(_ label: String, verbatim: Bool = false, isTransformAxisGroup: Bool = false) -> some View {
         Text(verbatim: verbatim ? label : L10n.tr(label))
-            .font(.system(size: 11))
-            .foregroundColor(theme.editorColors.muted)
+            .font(isTransformAxisGroup ? .system(size: 12, weight: .semibold) : .system(size: 11))
+            .foregroundColor(isTransformAxisGroup ? theme.editorColors.text : theme.editorColors.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -349,6 +450,7 @@ struct EditorInspectorSidebar: View {
         field: EditorComponentField,
         scalarBinding: Binding<String>,
         axisBinding: @escaping (Int) -> Binding<String>,
+        axisAppearance: EditorNumericField.Appearance = .standard,
         previewAxis: ((Int, String?) -> String?)? = nil,
         activateVector: @escaping () -> Bool = { false },
         onVectorSubmit: (() -> Void)? = nil
@@ -363,6 +465,7 @@ struct EditorInspectorSidebar: View {
                 value: value,
                 isEditable: isEditable,
                 axisBinding: axisBinding,
+                appearance: axisAppearance,
                 previewAxis: previewAxis,
                 activate: activateVector,
                 onSubmit: onVectorSubmit
@@ -395,6 +498,7 @@ struct EditorInspectorSidebar: View {
         }
     }
 
+    @ViewBuilder
     private func vectorField(
         fieldID: String,
         title: String,
@@ -402,30 +506,45 @@ struct EditorInspectorSidebar: View {
         value: String,
         isEditable: Bool,
         axisBinding: @escaping (Int) -> Binding<String>,
+        appearance: EditorNumericField.Appearance,
         previewAxis: ((Int, String?) -> String?)?,
         activate: @escaping () -> Bool,
         onSubmit: (() -> Void)?
     ) -> some View {
-        HStack(spacing: 4) {
-            ForEach(Array(axes.indices), id: \.self) { index in
-                if isEditable {
-                    EditorNumericField.bound(
-                        title,
-                        text: axisBinding(index),
-                        axis: axes[index],
-                        context: { numericSelection },
-                        preview: previewAxis.map { preview in { preview(index, $0) } },
-                        activate: activate,
-                        onSubmit: onSubmit
-                    )
-                    .accessibilityIdentifier("AdaEditor.Inspector.Axis.\(fieldID).\(axes[index])")
-                } else {
-                    readOnlyVectorAxis(label: axes[index], value: vectorDisplayValue(from: value, index: index))
-                        .accessibilityIdentifier("AdaEditor.Inspector.Axis.\(fieldID).\(axes[index])")
-                }
+        let fields = ForEach(Array(axes.indices), id: \.self) { index in
+            let axis = axes[index]
+            let identifier = "AdaEditor.Inspector.Axis.\(fieldID).\(axis)"
+            if isEditable {
+                EditorNumericField.bound(
+                    title,
+                    text: axisBinding(index),
+                    axis: axis,
+                    context: { numericSelection },
+                    appearance: appearance,
+                    preview: previewAxis.map { preview in { preview(index, $0) } },
+                    activate: activate,
+                    onSubmit: onSubmit
+                )
+                .accessibilityIdentifier(identifier)
+            } else if appearance == .desktopTransform {
+                readOnlyTransformAxis(title: title, axis: axis, value: vectorDisplayValue(from: value, index: index))
+                    .accessibilityIdentifier(identifier)
+            } else {
+                readOnlyVectorAxis(label: axis, value: vectorDisplayValue(from: value, index: index))
+                    .accessibilityIdentifier(identifier)
             }
         }
-        .frame(maxWidth: .infinity)
+        if appearance == .desktopTransform {
+            EditorTransformAxesLayout { fields }
+        } else {
+            HStack(spacing: 4) { fields }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func readOnlyTransformAxis(title: String, axis: String, value: String) -> some View {
+        EditorNumericField.bound(title, text: .constant(value), axis: axis, appearance: .desktopTransform)
+            .disabled(true)
     }
 
     private func readOnlyVectorAxis(label: String, value: String) -> some View {
@@ -603,6 +722,33 @@ struct EditorInspectorSidebar: View {
     }
 }
 
+/// Reflows the existing axis nodes so an edit keeps its field when the panel resizes.
+private struct EditorTransformAxesLayout: Layout {
+    private let spacing: Float = 5
+    // Reserve room for the badge, the text inset, and a signed decimal value.
+    private let minimumCellWidth: Float = 80
+
+    func sizeThatFits(_ proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> Size {
+        grid(width: proposal.width, count: subviews.count)
+            .sizeThatFits(proposal, subviews: subviews, cache: &cache)
+    }
+
+    func placeSubviews(in bounds: Rect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        grid(width: bounds.width, count: subviews.count)
+            .placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
+    }
+
+    private func grid(width: Float?, count: Int) -> GridLayout {
+        var columns = count
+        if let width, width.isFinite {
+            let fitting = ((width + spacing) / (minimumCellWidth + spacing)).rounded(.down)
+            columns = Int(max(1, min(Float(count), fitting)))
+        }
+        if count == 4, columns == 3 { columns = 2 }
+        return GridLayout(columns: columns, horizontalSpacing: spacing, verticalSpacing: spacing)
+    }
+}
+
 extension EditorInspectorSidebar {
     private func authorButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -735,8 +881,13 @@ extension EditorInspectorSidebar {
         HStack {
             Text(L10n.tr(title)).font(.system(size: 12))
             Spacer()
-            EditorNumericField.bound(title, text: Binding(get: { String(value) }, set: { if let number = Double($0) { commit(number) } }),
-                rule: .init(minimum: 0, maximum: maximum), height: 26).frame(width: 92)
+            EditorNumericField.bound(
+                title,
+                text: Binding(get: { String(value) }, set: { if let number = Double($0) { commit(number) } }),
+                rule: .init(minimum: 0, maximum: maximum),
+                height: 26
+            )
+            .frame(width: 92)
         }
     }
 
@@ -797,11 +948,15 @@ private struct EditorCameraKeyFields: View {
             HStack {
                 Text(L10n.tr("Interpolation"))
                 Spacer()
-                EditorEnumField(cases: EditorCinematicSequence.Interpolation.allCases.map(\.rawValue),
+                EditorEnumField(
+                    cases: EditorCinematicSequence.Interpolation.allCases.map(\.rawValue),
                     selection: Binding(get: { pose.interpolation?.rawValue ?? "linear" }, set: { value in
                         update { $0.interpolation = .init(rawValue: value) }
-                    }), accessibilityID: "AdaEditor.Cinematic.Interpolation",
-                    labels: ["linear": "Linear", "smooth": "Smooth", "hold": "Hold"]).frame(width: 128)
+                    }),
+                    accessibilityID: "AdaEditor.Cinematic.Interpolation",
+                    labels: ["linear": "Linear", "smooth": "Smooth", "hold": "Hold"]
+                )
+                .frame(width: 128)
             }
             axes(rotation: false)
             axes(rotation: true)
@@ -829,13 +984,20 @@ private struct EditorCameraKeyFields: View {
             HStack(spacing: 4) {
                 ForEach(Array(values.indices), id: \.self) { i in
                     number(title, String(values[i]), axis: ["X", "Y", "Z"][i]) { key, text in
-                        guard let value = Float(text), value.isFinite else { return }
+                        guard let value = Float(text), value.isFinite else {
+                            return
+                        }
                         var current = components(key, rotation)
-                        guard current.indices.contains(i) else { return }
+                        guard current.indices.contains(i) else {
+                            return
+                        }
                         current[i] = value
                         let vector = Vector3(current[0], current[1], current[2])
-                        if rotation { key.rotation = Quat.euler(vector * (Float.pi / 180)) }
-                        else { key.position = vector }
+                        if rotation {
+                            key.rotation = Quat.euler(vector * (Float.pi / 180))
+                        } else {
+                            key.position = vector
+                        }
                     }
                 }
             }
@@ -847,10 +1009,21 @@ private struct EditorCameraKeyFields: View {
         return rotation ? EditorAnimationTimelineModel.eulerDegrees([q.x, q.y, q.z, q.w]) : [key.position.x, key.position.y, key.position.z]
     }
 
-    private func number(_ title: String, _ text: String, axis: String? = nil, rule: EditorNumericField.Rule = .init(),
-                        change: @escaping (inout Pose, String) -> Void) -> some View {
-        EditorNumericField.bound(title, text: Binding(get: { text }, set: { value in update { change(&$0, value) } }),
-            axis: axis, rule: rule, context: { pose.id }, height: 26)
+    private func number(
+        _ title: String,
+        _ text: String,
+        axis: String? = nil,
+        rule: EditorNumericField.Rule = .init(),
+        change: @escaping (inout Pose, String) -> Void
+    ) -> some View {
+        EditorNumericField.bound(
+            title,
+            text: Binding(get: { text }, set: { value in update { change(&$0, value) } }),
+            axis: axis,
+            rule: rule,
+            context: { pose.id },
+            height: 26
+        )
     }
 
     private func update(_ change: (inout Pose) -> Void) {

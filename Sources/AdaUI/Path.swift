@@ -14,8 +14,44 @@ public struct Path: Sendable {
         return elements.isEmpty
     }
 
+    /// The bounds of the line and Bézier segments, or zero when no segment was drawn.
     public var boundingRect: Rect {
-        fatalError("Unreachable code")
+        var horizontal = PathAxisBounds()
+        var vertical = PathAxisBounds()
+        var origin: Point?
+        var current: Point?
+        for element in elements {
+            switch element {
+            case .move(let start):
+                origin = start
+                current = start
+            case .closeSubpath:
+                // The closing line cannot extend the bounds past its endpoints.
+                current = origin
+            case .line(let end):
+                if let current {
+                    horizontal.include(current.x, end.x)
+                    vertical.include(current.y, end.y)
+                }
+                current = end
+            case let .quadCurve(end, control):
+                if let current {
+                    horizontal.include(current.x, end.x, control: control.x)
+                    vertical.include(current.y, end.y, control: control.y)
+                }
+                current = end
+            case let .curve(end, first, second):
+                if let current {
+                    horizontal.include(current.x, end.x, first: first.x, second: second.x)
+                    vertical.include(current.y, end.y, first: first.y, second: second.y)
+                }
+                current = end
+            }
+        }
+        guard horizontal.low.isFinite, vertical.low.isFinite else {
+            return .zero
+        }
+        return Rect(x: Float(horizontal.low), y: Float(vertical.low), width: horizontal.span, height: vertical.span)
     }
 
     public enum Element: Sendable, Equatable {
@@ -34,7 +70,7 @@ public struct Path: Sendable {
         /// A line from the start point of the current subpath (if any) to the
         /// current point, which terminates the subpath.
         ///
-        /// After closing the subpath, the current point becomes undefined.
+        /// A following segment starts at the previous subpath's origin.
         case closeSubpath
     }
 
@@ -48,6 +84,80 @@ public struct Path: Sendable {
 
     public func forEach(_ body: (Self.Element) -> Void) {
         self.elements.forEach(body)
+    }
+}
+
+// Evaluate only interior extrema. Double precision keeps the derivative and its
+// discriminant representable for finite Float coordinates, including large offsets.
+private struct PathAxisBounds {
+    private(set) var low = Double.infinity
+    private var high = -Double.infinity
+
+    var span: Float { Float(high - low) }
+
+    private mutating func record(_ value: Double) {
+        low = min(low, value)
+        high = max(high, value)
+    }
+
+    mutating func include(_ start: Float, _ end: Float) {
+        record(Double(start))
+        record(Double(end))
+    }
+
+    mutating func include(_ start: Float, _ end: Float, control: Float) {
+        include(start, end)
+        let middle = Double(control)
+        guard middle < low || middle > high else {
+            return
+        }
+        let from = Double(start)
+        let to = Double(end)
+        let t = (from - middle) / (from - 2 * middle + to)
+        if t > 0 && t < 1 {
+            let u = 1 - t
+            record(u * u * from + 2 * u * t * middle + t * t * to)
+        }
+    }
+
+    mutating func include(_ start: Float, _ end: Float, first: Float, second: Float) {
+        include(start, end)
+        let p1 = Double(first)
+        let p2 = Double(second)
+        guard min(p1, p2) < low || max(p1, p2) > high else {
+            return
+        }
+        let p0 = Double(start)
+        let p3 = Double(end)
+        func value(at t: Double) -> Double {
+            let u = 1 - t
+            return u * u * (u * p0 + 3 * t * p1) + t * t * (3 * u * p2 + t * p3)
+        }
+
+        // Roots of the derivative divided by three. Use the product of the
+        // roots for the second solution to avoid subtracting similar values.
+        let c = p1 - p0
+        let b = 2 * (p2 - p1 - c)
+        let a = p3 - p2 - 2 * (p2 - p1) + c
+        if a == 0 {
+            guard b != 0 else {
+                return
+            }
+            let t = -c / b
+            if t > 0 && t < 1 { record(value(at: t)) }
+            return
+        }
+
+        let discriminant = b * b - 4 * a * c
+        guard discriminant > 0 else {
+            return
+        }
+        let root = discriminant.squareRoot()
+        let q = -0.5 * (b + (b < 0 ? -root : root))
+        let t1 = q / a
+        let t2 = c / q
+        if t1 > 0 && t1 < 1 { record(value(at: t1)) }
+        if t2 > 0 && t2 < 1 { record(value(at: t2)) }
     }
 }
 

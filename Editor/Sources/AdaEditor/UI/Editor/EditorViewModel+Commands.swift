@@ -285,12 +285,11 @@ extension EditorViewModel {
     }
 
     func runSelectedTarget() {
-        #if os(macOS) || os(Windows)
-            guard windowPlayer == nil, adaScriptRuntimeWindow == nil, !playModeState.isPlaying, workspaceTask == nil else {
-                appendOutput("Stop the running game before launching again.")
-                return
-            }
-        #endif
+        let canRepeatAdaPlayerRun = selectedRunDestination == .player && isAdaPlayerActive
+        guard workspaceTask == nil, !isAdaPlayerBusy, !isProjectRunning || canRepeatAdaPlayerRun else {
+            appendOutput("Stop the running game before launching again.")
+            return
+        }
         guard !movieMaker.isBusy else {
             return
         }
@@ -330,10 +329,16 @@ extension EditorViewModel {
         if let projectURL,
             let settings = projectSettings,
             settings.build.system == .adaScript,
-            selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux || selectedRunDestination == .visionOS {
+            (selectedRunDestination == EditorRunDestination.local || selectedRunDestination == .visionOS
+                || selectedRunDestination == .macOS || selectedRunDestination == .windows || selectedRunDestination == .linux) {
             let projectName = settings.project.displayName ?? settings.project.name ?? project?.name ?? "AdaScript Project"
-            #if os(macOS) || os(Windows)
-                buildingWindowPlayer = destination == WindowPlaySession.destination
+            #if os(macOS) || os(Windows) || os(Linux)
+                #if os(Linux)
+                let needsDedicatedPlayer = (try? EditorNativeExtensions.hasEnabled(in: projectURL)) != false
+                #else
+                let needsDedicatedPlayer = true
+                #endif
+                buildingWindowPlayer = destination == WindowPlaySession.destination && needsDedicatedPlayer
                 reloadAfterPlayerBuild = false
             #endif
             buildAdaScriptProject(
@@ -341,11 +346,12 @@ extension EditorViewModel {
                 at: projectURL,
                 statusTitle: "Build AdaScript Project"
             ) { [weak self] artifact in
-                #if os(macOS) || os(Windows)
-                    if destination == WindowPlaySession.destination, let self {
+                #if os(macOS) || os(Windows) || os(Linux)
+                    if destination == WindowPlaySession.destination, needsDedicatedPlayer, let self {
                         do {
                             let player = try WindowPlaySession(editor: self, project: projectURL)
                             player.reloadWhenReady = self.reloadAfterPlayerBuild
+                            self.gameWindowPlayRunID = EditorAgentManualPlay.started()
                             self.windowPlayer = player
                             self.inspectorSidebar.isInspectingPlayMode = true
                             self.inspectorSidebar.runtimeSelection = nil
@@ -470,7 +476,7 @@ extension EditorViewModel {
                 return
             }
             self.workspaceTask = nil
-            #if os(macOS) || os(Windows)
+            #if os(macOS) || os(Windows) || os(Linux)
                 self.buildingWindowPlayer = false
             #endif
             switch outcome {
@@ -570,6 +576,12 @@ extension EditorViewModel {
         diagnosticsOverlay: Bool = false
     ) -> Bool {
         do {
+            #if os(iOS)
+            embeddedProjectPlay = try EditorAdaScriptProjectRuntimeSession(artifact: artifact)
+            workspaceStatus = .running(L10n.text("Run \(projectName)"))
+            footer.setWorkspaceFooterTitle(workspaceStatus.title)
+            return true
+            #else
             if let nativeAdaScriptLauncher {
                 try nativeAdaScriptLauncher(artifact, projectName)
                 workspaceStatus = .running("Run \(projectName)")
@@ -623,12 +635,14 @@ extension EditorViewModel {
                 }
             }
             window.showWindow(makeFocused: true)
+            gameWindowPlayRunID = EditorAgentManualPlay.started()
             adaScriptRuntimeWindow = window
             adaScriptRuntimeControls = controls
             workspaceStatus = .running("Run \(windowTitle)")
             footer.setWorkspaceFooterTitle(workspaceStatus.title)
             appendOutput("Running AdaScript project \(windowTitle) in a separate window scene.")
             return true
+            #endif
         } catch {
             workspaceStatus = .failed(error.localizedDescription)
             footer.setWorkspaceFooterTitle(workspaceStatus.title)
@@ -645,7 +659,7 @@ extension EditorViewModel {
     }
 
     var isProjectRunning: Bool {
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if windowPlayer != nil {
                 return true
             }
@@ -690,7 +704,16 @@ extension EditorViewModel {
     }
 
     func runActiveSceneInEditor(tracking run: EditorTrackedScenePlay?) {
-        #if os(macOS) || os(Windows)
+        do {
+            if let projectURL, try EditorNativeExtensions.hasEnabled(in: projectURL) {
+                failPlayMode(L10n.text(EditorNativeExtensions.Failure.needsWindowPlay.message))
+                return
+            }
+        } catch {
+            failPlayMode(error.localizedDescription)
+            return
+        }
+        #if os(macOS) || os(Windows) || os(Linux)
             guard windowPlayer == nil, !buildingWindowPlayer else {
                 appendOutput("Stop the running game before starting Scene Play.")
                 return
@@ -764,12 +787,19 @@ extension EditorViewModel {
         workbench.open(.scene(document))
         toolbar.sceneName = URL(fileURLWithPath: document.title).deletingPathExtension().lastPathComponent
         trackedScenePlay = run
+        scenePlayRunID = EditorAgentManualPlay.started()
         playModeState = .playing(sceneDocumentID: document.id, title: document.title)
         workspaceStatus = .running("Play \(document.title)")
         appendOutput("Playing \(document.relativePath)")
     }
 
     var canRunFromToolbar: Bool {
+        guard project != nil, workspaceTask == nil else {
+            return false
+        }
+        if selectedRunDestination == .android, selectedAndroidTarget?.isAvailable != true {
+            return false
+        }
         #if os(macOS) && canImport(GravityAOT)
         if usesAppleBuild {
             guard let choice = appleDestinations.selected, choice.platform.editor == selectedRunDestination,
@@ -877,13 +907,19 @@ extension EditorViewModel {
     }
 
     func cancelWorkspaceCommand() {
+        #if os(iOS)
+        if embeddedProjectPlay != nil {
+            stopEmbeddedProjectPlay()
+            return
+        }
+        #endif
         #if os(macOS) && canImport(GravityAOT)
         if appleBuildActive {
             workspaceTask?.cancel()
             return
         }
         #endif
-        #if os(macOS) || os(Windows)
+        #if os(macOS) || os(Windows) || os(Linux)
             if buildingWindowPlayer {
                 buildingWindowPlayer = false
                 if let id = notificationWorkspaceRunID {
@@ -901,6 +937,12 @@ extension EditorViewModel {
                 windowPlayer.stop()
                 return
             }
+        #endif
+        #if os(macOS) || os(Windows) || os(Linux)
+        if androidRunner != nil, let workspaceTask {
+            workspaceTask.cancel()
+            return
+        }
         #endif
         if androidRunningSession != nil {
             stopAndroidRun()
@@ -968,7 +1010,22 @@ extension EditorViewModel {
         }
     }
 
+    #if os(iOS)
+    func stopEmbeddedProjectPlay() {
+        guard let session = embeddedProjectPlay else {
+            return
+        }
+        session.view.performanceSession.stop()
+        embeddedProjectPlay = nil
+        workspaceStatus = .ready
+        footer.setWorkspaceFooterTitle(workspaceStatus.title)
+    }
+    #endif
+
     private func runProjectCommand() {
+        #if os(iOS)
+        runSelectedTarget()
+        #else
         #if os(macOS) && canImport(GravityAOT)
         if supportsAppleDestinations {
             runSelectedTarget()
@@ -982,6 +1039,7 @@ extension EditorViewModel {
         } else {
             runSelectedTarget()
         }
+        #endif
     }
 
     @discardableResult
@@ -1011,13 +1069,18 @@ extension EditorViewModel {
         case .newFile, .newProject, .openProject, .importAssets, .save, .saveAll, .findInFile, .findInProject, .navigateBack, .navigateForward:
             return handleFileMenuCommand(command)
         #if os(Windows) || os(Linux)
-        case .installStudioExtension:
+        case .showStudioTools, .installStudioExtension:
             guard projectURL != nil else {
                 return false
             }
             toolStrip.activeRightTool = "studioTools"
             showRightPanel = true
-            extensions.choosePackage()
+            if case .installStudioExtension = command {
+                extensions.choosePackage()
+            } else {
+                extensions.selectedID = nil
+                Task { await extensions.reload() }
+            }
         #endif
         case .showProjectNavigator:
             toolStrip.activeLeftTopTool = "fileTree"
@@ -1079,6 +1142,10 @@ extension EditorViewModel {
             exportAdaScriptNativeGame(web: true)
         case .exportNativeAndroid:
             exportAndroidProject()
+        #if os(Windows) || os(Linux)
+        case .exportPortableDesktop:
+            exportPortableDesktopGame()
+        #endif
         case .runTests:
             runTests()
         case .stop:
@@ -1148,8 +1215,24 @@ extension EditorViewModel {
                 _ = EditorSearchShortcutMonitor.shared.focusSearchField(identifier: EditorCodeFileView.fileSearchFieldIdentifier)
             }
         case .findInProject:
+            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: false, in: self) {
+                return true
+            }
+            #if os(macOS) || os(Windows) || os(Linux)
+                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: false) {
+                    return true
+                }
+            #endif
             presentTextSearch()
         case .navigateBack:
+            if isStudioToolsSelected, studioAuthoringTool == .audioMixer, showBottomPanel, audioMixer.history(redo: true, in: self) {
+                return true
+            }
+            #if os(macOS) || os(Windows) || os(Linux)
+                if isShaderToolSelected, showBottomPanel, shaderSession.moveAgentHistory(redo: true) {
+                    return true
+                }
+            #endif
             navigateBack()
         case .navigateForward:
             navigateForward()

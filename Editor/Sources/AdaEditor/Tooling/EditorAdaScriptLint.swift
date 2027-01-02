@@ -4,7 +4,10 @@ import Foundation
 
 /// Checks authored sources and tests, without linting third-party libraries or writing files.
 enum EditorAdaScriptLint {
-    static func diagnostics(project: AdaProject, at root: URL) throws -> [EditorCLIDiagnostic] {
+    static func diagnostics(
+        project: AdaProject, at root: URL, context: AdaScriptBuildContext? = nil
+    ) throws -> [EditorCLIDiagnostic] {
+        let context = context ?? project.scriptContext()
         let sourcePath = project.paths.sources ?? "Sources"
         let folders = Array(Set([sourcePath, "Tests"])).sorted()
         var diagnostics: [EditorCLIDiagnostic] = []
@@ -51,7 +54,7 @@ enum EditorAdaScriptLint {
                     continue
                 }
                 let text = try String(contentsOf: file, encoding: .utf8)
-                diagnostics += AdaScriptLinter.lint(source: text).map { issue in
+                diagnostics += AdaScriptLinter.lint(source: text, context: context).map { issue in
                     EditorCLIDiagnostic(
                         code: "adascript-lint.\(issue.rule.rawValue)",
                         severity: "warning",

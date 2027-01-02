@@ -107,7 +107,18 @@ public struct AdaScriptPreviewSnapshot: Sendable {
         guard source.kind == .script else {
             return try runtime.makeView(source: source, context: context)
         }
-        let sources = try buffers ?? AdaScriptUISource.projectSources(path: source.path, project: project)
+        let sources: [AdaScriptSource]
+        if let buffers {
+            let settings = try AdaScriptProjectSettings.load(at: project)
+            let root = project.standardizedFileURL.resolvingSymlinksInPath().path + "/"
+            let included = buffers.filter { buffer in
+                let path = buffer.path.hasPrefix(root) ? String(buffer.path.dropFirst(root.count)) : buffer.path
+                return settings?.build.includes(path) != false
+            }
+            sources = try AdaScriptConditionalCompilation(sources: included, context: settings?.context() ?? .init()).sources
+        } else {
+            sources = try AdaScriptUISource.projectSources(path: source.path, project: project)
+        }
         let identifier = try AdaScriptUISource.identifier(in: sources, requested: source.identifier)
         let registry = try NativeViewRegistry(catalog: runtime.catalog, resources: runtime.resources)
         let session = try NativeViewSession(sources: sources, registry: registry, context: context)

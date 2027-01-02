@@ -312,8 +312,10 @@ private final class TimelineViewNode<Schedule: TimelineSchedule, Content: View>:
             )
     }
 
-    override func updateEnvironment(_ environment: EnvironmentValues) {
-        super.updateEnvironment(environment)
+    // Replacement nodes receive an environment before reconciliation. Only
+    // evaluate the clock which actually reaches measurement, drawing or input.
+    override func flushDeferredInitialContentBuildIfNeeded() {
+        super.flushDeferredInitialContentBuildIfNeeded()
         ensureTimelineContent()
     }
 
@@ -326,9 +328,10 @@ private final class TimelineViewNode<Schedule: TimelineSchedule, Content: View>:
         schedule = timelineNode.schedule
         state.contentBuilder = timelineNode.state.contentBuilder
         super.update(from: newNode)
-        rebuildTimelineContent(date: state.context.date, propagateLayout: false)
         nextDate = schedule.timelineNextDate(after: state.context.date, mode: mode)
     }
+
+    override var buildsFromMountedState: Bool { true }
 
     override func updateContentBuilder(from _: ViewContainerNode) {
         // The mounted builder captures this node's long-lived clock state.

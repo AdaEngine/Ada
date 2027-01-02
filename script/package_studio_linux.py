@@ -55,10 +55,6 @@ fi
 export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export ADA_STUDIO_SDK="$root/BuildSDK"
 export ADAENGINE_PACKAGE_PATH="$root/BuildSDK/AdaEngine"
-export ADAENGINE_GRAVITY_PACKAGE_PATH="$root/BuildSDK/AdaScript"
-if [[ -z "${ADAENGINE_SAGA_PACKAGE_PATH:-}" && -f "$root/BuildSDK/SAGA/Package.swift" ]]; then
-  export ADAENGINE_SAGA_PACKAGE_PATH="$root/BuildSDK/SAGA"
-fi
 export ADAENGINE_SKIP_SWIFTLINT=1
 exec "$root/AdaEditor" "$@"
 ''', encoding="utf-8")
@@ -129,7 +125,7 @@ def package(binary_directory, compiler, output, version):
             "Swift runtime, resources, AdaScript compiler and source BuildSDK are bundled.\n"
             "Building Swift games requires Swift 6.3.2, clang and pkg-config. "
             "See the Linux development guide for the development library packages.\n"
-            "Web/Android export, remote AdaPlayer, local agents and debugger parity are not validated on Linux.\n",
+            "Web/Android export, remote Ada Mirror, local agents and debugger parity are not validated on Linux.\n",
             encoding="utf-8",
         )
         # Resolve every executable with the bundled runtime, detecting missing host dependencies.
