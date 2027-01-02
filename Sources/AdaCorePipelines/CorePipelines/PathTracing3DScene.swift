@@ -36,8 +36,10 @@ struct PathTracing3DScene: Sendable {
     var atlas: Texture2D?
     var nodeCount = 0
     var triangleCount = 0
-    /// Every hardware candidate can be accepted without testing face winding, alpha, or view distance.
-    private(set) var opaqueRayCandidates = false
+    /// Opaque hardware queries can finish without programmable candidate tests.
+    enum CandidateMode: Sendable { case filtered, opaque, cullBackFaces }
+    private(set) var candidateMode = CandidateMode.filtered
+    var opaqueRayCandidates: Bool { candidateMode != .filtered }
     private(set) var emitters = PathTracing3DEmitterTable()
     var digest: UInt64?
     /// Counts every change of the prepared scene, including moving objects.
@@ -127,6 +129,7 @@ struct PathTracing3DScene: Sendable {
         let preparesEmitters: Bool
         let structure: FrameDigest3D
         let materials: [(material: PBRMaterial, revision: UInt64)]
+        var singleSided = false
         var partCounts: [Int] = []
         var lights: [EmissivePart] = []
     }
@@ -166,12 +169,15 @@ struct PathTracing3DScene: Sendable {
             return true
         }
         var offset = 0
+        var canCull = previous.singleSided
         for index in sources.indices {
             let transform = sources[index].transform * Transform3D.identity
+            canCull = canCull && Self.preservesWinding(transform)
             let end = offset + previous.partCounts[index]
             for placement in offset..<end { placements[placement].transform = transform }
             offset = end
         }
+        if previous.singleSided { candidateMode = canCull ? .cullBackFaces : .filtered }
         var table = PathTracing3DEmitterTable()
         for light in previous.lights {
             light.append(to: &table, transform: placements[light.placement].transform)
@@ -182,6 +188,16 @@ struct PathTracing3DScene: Sendable {
         digest = Self.fullDigest(structure: previous.structure, motion: motion, prepareEmitters: prepareEmitters)
         generation &+= 1
         return true
+    }
+
+    // Vulkan tests the object-space winding. A reflection reverses the shader's
+    // world-space edge test, so keep its programmable path for the entire query.
+    private static func preservesWinding(_ transform: Transform3D) -> Bool {
+        guard transform.x.w == 0, transform.y.w == 0, transform.z.w == 0, transform.w.w == 1 else {
+            return false
+        }
+        let determinant = transform.determinant
+        return determinant.isFinite && determinant > 0
     }
 
     private static func traceableParts(_ source: Mesh3DRenderSource) -> [(index: Int, part: Mesh.Part)] {
@@ -237,6 +253,8 @@ struct PathTracing3DScene: Sendable {
         // Emission changes the light transport while leaving the reconstruction guides compatible.
         var emission = FrameDigest3D()
         var opaqueCandidates = wantsHardwareOrder
+        var singleSided = true
+        var doubleSided = true
         hash.combine(UInt64(requestedTileSize))
         hash.combine(wantsHardwareOrder ? UInt64(1) : 0)
         var materialList: [PBRMaterial] = []
@@ -289,7 +307,9 @@ struct PathTracing3DScene: Sendable {
                 let materialIndex = materialList.count
                 materialIDs[pbr.rid] = materialIndex
                 materialList.append(pbr)
-                opaqueCandidates = opaqueCandidates && pbr.effectiveAlphaMode == .opaque && pbr.effectiveDoubleSided
+                opaqueCandidates = opaqueCandidates && pbr.effectiveAlphaMode == .opaque
+                singleSided = singleSided && !pbr.effectiveDoubleSided
+                doubleSided = doubleSided && pbr.effectiveDoubleSided
                 hash.combine(UInt64(materialIndex))
                 if let terrain = pbr.terrainBindings {
                     guard wantsHardwareOrder else {
@@ -384,6 +404,7 @@ struct PathTracing3DScene: Sendable {
         var emitterTable = PathTracing3DEmitterTable()
         let rememberMotion = reusable?.stationary == false && sources.allSatisfy { $0.instances == nil && $0.skinningBuffer == nil }
         var placedTriangleCount = 0
+        var canCull = opaqueCandidates && singleSided && !doubleSided
         var placed: [PathTracing3DPlacement] = []
         var placedParts: [PathTracing3DPartKey: Mesh.Part] = [:]
         for prepared in preparedSources {
@@ -391,6 +412,7 @@ struct PathTracing3DScene: Sendable {
             let palette = source.skinningBuffer == nil ? [] : skinning?.matrices(for: source.entity) ?? []
             for placement in 0..<(source.instances?.count ?? 1) {
                 let transform = source.transform * (source.instances?[placement].transform ?? .identity)
+                canCull = canCull && Self.preservesWinding(transform)
                 let tint = source.instances?[placement].color ?? .one
                 let normalMatrix = wantsHardwareOrder ? Transform3D.identity : transform.inverse.transpose
                 for (partIndex, part) in prepared.parts {
@@ -562,7 +584,7 @@ struct PathTracing3DScene: Sendable {
             materials = Self.dataTexture(materialData, label: "Path tracing materials")
         }
         triangleCount = wantsHardwareOrder ? placedTriangleCount : geometry.count
-        opaqueRayCandidates = opaqueCandidates
+        candidateMode = canCull ? .cullBackFaces : (opaqueCandidates && doubleSided ? .opaque : .filtered)
         digest = full
         reconstructionDigest = reconstruction
         motionDigest = motion.value
@@ -572,6 +594,7 @@ struct PathTracing3DScene: Sendable {
             structureGeneration &+= 1
         }
         if rememberMotion && placed.count == preparedPartVisitCount {
+            snapshot?.singleSided = opaqueCandidates && singleSided && !doubleSided
             snapshot?.partCounts = preparedSources.map { $0.parts.count }
             preparedBatch = snapshot
         } else if reusable?.stationary == true {

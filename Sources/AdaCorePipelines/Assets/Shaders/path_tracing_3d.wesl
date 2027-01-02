@@ -185,34 +185,42 @@ fn intersectScene(origin: vec3f, direction: vec3f, distance: ptr<function, f32>,
     var hit = -1;
     *bary = vec3f(0.0);
     var query: ray_query;
-    let rayFlags = select(0u, 4u, shadowRay) | select(0u, RAY_FLAG_FORCE_OPAQUE, pu.u_Counts.x > 0.5);
+    let opaque = select(0u, RAY_FLAG_FORCE_OPAQUE, pu.u_Counts.x > 0.5);
+    let winding = select(0u, RAY_FLAG_CULL_BACK_FACING, pu.u_Counts.x > 1.5);
+    let rayFlags = select(0u, 4u, shadowRay) | opaque | winding;
     rayQueryInitialize(&query, u_Scene, RayDesc(rayFlags, select(255u, 1u, shadowRay), pu.u_Trace.y, *distance, origin, direction));
-    while rayQueryProceed(&query) {
-        let candidate = rayQueryGetCandidateIntersection(&query);
-        let metadata = node(i32(candidate.instance_custom_data));
-        if metadata.w > 0.0 {
-            let fromCamera = origin + direction * candidate.t - pu.u_InverseView[3].xyz;
-            if dot(fromCamera, fromCamera) > metadata.w * metadata.w { continue; }
-        }
-        let index = (i32(metadata.x) + i32(candidate.primitive_index)) * 12;
-        let m = i32(metadata.y) * 5;
-        let flags = u32(metadata.z);
-        let mode = i32(flags >> 3u);
-        let doubleSided = (flags & 4u) != 0u;
-        // Opaque double-sided surfaces, the common case, need no further checks.
-        if mode == 0 && doubleSided {
-            rayQueryConfirmIntersection(&query);
-            continue;
-        }
-        if !doubleSided {
-            let a = localTri(index).xyz;
-            let edge1 = candidate.object_to_world * vec4f(localTri(index + 1).xyz - a, 0.0);
-            let edge2 = candidate.object_to_world * vec4f(localTri(index + 2).xyz - a, 0.0);
-            if dot(edge1, cross(direction, edge2)) < 0.0 { continue; }
-        }
-        let weights = vec3f(1.0 - candidate.barycentrics.x - candidate.barycentrics.y, candidate.barycentrics.x, candidate.barycentrics.y);
-        if mode == 0 || acceptsTriangleAlpha(index, m, weights, mode) {
-            rayQueryConfirmIntersection(&query);
+    @if(ADA_PATH_TRACING_OPAQUE) {
+        // Only opaque triangles are present. Traversal has no programmable candidates.
+        let finished = rayQueryProceed(&query);
+    }
+    @if(!ADA_PATH_TRACING_OPAQUE) {
+        while rayQueryProceed(&query) {
+            let candidate = rayQueryGetCandidateIntersection(&query);
+            let metadata = node(i32(candidate.instance_custom_data));
+            if metadata.w > 0.0 {
+                let fromCamera = origin + direction * candidate.t - pu.u_InverseView[3].xyz;
+                if dot(fromCamera, fromCamera) > metadata.w * metadata.w { continue; }
+            }
+            let index = (i32(metadata.x) + i32(candidate.primitive_index)) * 12;
+            let m = i32(metadata.y) * 5;
+            let flags = u32(metadata.z);
+            let mode = i32(flags >> 3u);
+            let doubleSided = (flags & 4u) != 0u;
+            // Opaque double-sided surfaces, the common case, need no further checks.
+            if mode == 0 && doubleSided {
+                rayQueryConfirmIntersection(&query);
+                continue;
+            }
+            if !doubleSided {
+                let a = localTri(index).xyz;
+                let edge1 = candidate.object_to_world * vec4f(localTri(index + 1).xyz - a, 0.0);
+                let edge2 = candidate.object_to_world * vec4f(localTri(index + 2).xyz - a, 0.0);
+                if dot(edge1, cross(direction, edge2)) < 0.0 { continue; }
+            }
+            let weights = vec3f(1.0 - candidate.barycentrics.x - candidate.barycentrics.y, candidate.barycentrics.x, candidate.barycentrics.y);
+            if mode == 0 || acceptsTriangleAlpha(index, m, weights, mode) {
+                rayQueryConfirmIntersection(&query);
+            }
         }
     }
     let committed = rayQueryGetCommittedIntersection(&query);

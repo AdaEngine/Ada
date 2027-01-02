@@ -77,7 +77,8 @@ public final class Render3DPathTracingStatistics: Resource, Sendable {
 struct PathTracing3DUniform: Sendable {
     var inverseProjection: Transform3D
     var inverseView: Transform3D
-    /// x: software BVH node count or hardware opaque-candidate flag, y: lights, z: samples, w: bounces.
+    /// x: software node count or hardware mode (0 filtered, 1 opaque, 2 opaque with back-face culling).
+    /// y: lights, z: samples, w: bounces.
     var counts: Vector4
     var trace: Vector4
     var frame: Vector4
@@ -170,6 +171,8 @@ struct PathTracing3DViews: Resource {
     /// The ray-query variant of the trace pipeline, and the structures it traces.
     var hardwarePipeline: (any RenderPipeline)?
     private var radianceCachePipelines: PathTracing3DCachePipelines?
+    private var opaqueCacheTrace: (any RenderPipeline)?
+    private var opaqueCacheTraceUnavailable = false
     var radianceCacheFailure: String?
     var structures = PathTracing3DAccelerationStructures()
     /// The scene generation the top-level structure was built for.
@@ -256,7 +259,7 @@ struct PathTracing3DViews: Resource {
         }
     }
 
-    mutating func readyCachePipelines(_ device: RenderDevice) -> PathTracing3DCachePipelines? {
+    mutating func readyCachePipelines(_ device: RenderDevice, opaque: Bool) -> PathTracing3DCachePipelines? {
         if radianceCachePipelines == nil && radianceCacheFailure == nil {
             do {
                 radianceCachePipelines = try PathTracing3DCachePipelines.make(device: device)
@@ -276,7 +279,21 @@ struct PathTracing3DViews: Resource {
             FileHandle.standardError.write(Data("AdaEngine path tracing radiance cache unavailable: \(failure)\n".utf8))
             return nil
         }
-        return pipelines.update.isReady && pipelines.trace.isReady ? pipelines : nil
+        guard pipelines.update.isReady && pipelines.trace.isReady else {
+            return nil
+        }
+        // A missing or still-compiling optimization must never turn off the cache.
+        guard opaque, !opaqueCacheTraceUnavailable else {
+            return pipelines
+        }
+        if opaqueCacheTrace == nil {
+            opaqueCacheTrace = try? PathTracing3DCachePipelines.makeTrace(device: device, opaque: true)
+        }
+        guard let trace = opaqueCacheTrace, trace.creationFailure == nil else {
+            opaqueCacheTraceUnavailable = true
+            return pipelines
+        }
+        return trace.isReady ? .init(trace: trace, update: pipelines.update) : pipelines
     }
 
     // The full ray-query fragment needs enough registers for traversal and
@@ -732,6 +749,12 @@ public struct PathTracing3DRenderNode: RenderNode {
         let current = entry.index
         let softwarePipeline = resources.getPipeline(device.renderDevice)
         let traversalPipeline = hardware ? resources.hardwarePipeline ?? softwarePipeline : softwarePipeline
+        let queryMode: Float
+        switch scene.candidateMode {
+        case .filtered: queryMode = 0
+        case .opaque: queryMode = 1
+        case .cullBackFaces: queryMode = device.renderDevice.usesSAGAMetal ? 0 : 2
+        }
         guard let nearest = resources.nearest, let linear = resources.linear else {
             return []
         }
@@ -784,7 +807,7 @@ public struct PathTracing3DRenderNode: RenderNode {
             inverseProjection: jittered.projectionMatrix.inverse,
             inverseView: uniform.viewMatrix.inverse,
             counts: Vector4(
-                hardware ? (scene.opaqueRayCandidates ? 1 : 0) : Float(scene.nodeCount),
+                hardware ? queryMode : Float(scene.nodeCount),
                 Float(lights.count / 4),
                 Float(settings.samplesPerPixel),
                 Float(settings.maximumBounces)

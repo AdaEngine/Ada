@@ -49,6 +49,22 @@
                 return try #require(statistics.snapshots[String(scene.camera.id)])
             }
 
+            // A cold Vulkan driver can still be compiling after the first capture.
+            // Only retry that specific transient fallback. Keep all image checks and
+            // let the caller report any real failure or unready hardware at timeout.
+            private static func hardwareFrame(_ scene: DebugViews.Scene, frames: Int) async throws -> Image {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+                var frame = try await scene.render(.none, frames: frames)
+                while ContinuousClock.now < deadline {
+                    let result = try status(scene)
+                    guard result.failure == nil, result.intersectionFallback == "The ray-query pipeline is preparing" else {
+                        break
+                    }
+                    frame = try await scene.render(.none, frames: frames)
+                }
+                return frame
+            }
+
             @Test(.enabled(if: Self.enabled))
             func hardwareTraversalMatchesTheSoftwareBVH() async throws {
                 let scene = try await Self.scene()
@@ -63,7 +79,7 @@
                 #expect(softwareStatus.intersectionFallback == nil && softwareStatus.failure == nil)
 
                 try scene.configure { $0.pathTracing.intersection = .automatic }
-                let hardware = try await scene.render(.none, frames: 24)
+                let hardware = try await Self.hardwareFrame(scene, frames: 24)
                 let hardwareStatus = try Self.status(scene)
                 #expect(
                     hardwareStatus.implementation == PathTracingTraversalSelection.Traversal.hardwareRayQuery.rawValue,
@@ -265,7 +281,7 @@
                 let softwareStatus = try status(scene)
                 #expect(softwareStatus.implementation == PathTracingTraversalSelection.Traversal.softwareBVH.rawValue, "\(step)")
                 try scene.configure { $0.pathTracing.intersection = .automatic }
-                let hardware = try await scene.render(.none, frames: 24)
+                let hardware = try await Self.hardwareFrame(scene, frames: 24)
                 let hardwareStatus = try status(scene)
                 #expect(
                     hardwareStatus.implementation == PathTracingTraversalSelection.Traversal.hardwareRayQuery.rawValue
@@ -338,7 +354,7 @@
                     $0.pathTracing.intersection = .automatic
                     $0.pathTracing.transport = .interactive
                 }
-                _ = try await scene.render(.none, frames: 12)
+                _ = try await Self.hardwareFrame(scene, frames: 12)
                 let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
                 let before = try #require(world.getResource(PathTracing3DViews.self)?.scene)
                 try #require(before.hardwareOrder && !before.emitters.identities.isEmpty)
@@ -380,7 +396,7 @@
                     return
                 }
                 try scene.configure { $0.pathTracing.intersection = .automatic }
-                _ = try await scene.render(.none, frames: 12)
+                _ = try await Self.hardwareFrame(scene, frames: 12)
 
                 let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
                 let before = try #require(world.getResource(PathTracing3DViews.self)?.scene)
@@ -419,6 +435,76 @@
 
                 scene.app.main.removeEntity(cube.id, recursively: true)
                 try await Self.expectHardwareMatchesSoftware(scene, "removed cube")
+            }
+
+            @Test(.enabled(if: Self.enabled))
+            func singleSidedOpaqueSceneUsesHardwareCulling() async throws {
+                let scene = try await Self.scene()
+                guard scene.device.supportsRayQueries else {
+                    return
+                }
+                for entity in scene.app.main.getEntities() {
+                    for case let material as PBRMaterial in entity.components[Mesh3DComponent.self]?.materials ?? [] {
+                        material.doubleSided = false
+                    }
+                }
+                try await Self.expectHardwareMatchesSoftware(scene, "single-sided opaque scene")
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+                let ready = try #require(world.getResource(PathTracing3DViews.self)?.scene)
+                #expect(ready.opaqueRayCandidates, "Opaque single-sided candidates were sent to the shader")
+                #expect(ready.candidateMode == .cullBackFaces)
+
+                let inputs = try #require(world.getResource(ExtractedMesh3DSources.self))
+                var source = try #require(inputs.pathTracedMeshes.first)
+                source.transform = .identity
+                let material = PBRMaterial()
+                material.doubleSided = false
+                source.materials = [material]
+                var table = PathTracing3DScene()
+                try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true)
+                #expect(table.opaqueRayCandidates, "Opaque single-sided candidates were sent to the shader")
+
+                source.instances = [.init(id: 1), .init(id: 2, transform: Transform3D(scale: [-1, 1, 1]))]
+                try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true)
+                #expect(!table.opaqueRayCandidates)
+                source.instances = [.init(id: 1), .init(id: 2)]
+                try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true)
+                #expect(table.opaqueRayCandidates, "Opaque single-sided candidates were sent to the shader")
+
+                source.pathTracingMaximumDistance = 3
+                try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true)
+                #expect(!table.opaqueRayCandidates)
+                source.pathTracingMaximumDistance = nil
+                material.alphaMode = .mask
+                try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true)
+                #expect(!table.opaqueRayCandidates)
+            }
+
+            @Test(.enabled(if: Self.enabled))
+            func singleSidedEligibilityTracksRigidMotion() async throws {
+                let scene = try await Self.scene()
+                guard scene.device.supportsRayQueries else {
+                    return
+                }
+                _ = try await scene.render(.none, frames: 12)
+                let world = try #require(scene.app.getSubworldBuilder(by: .renderWorld))
+                let inputs = try #require(world.getResource(ExtractedMesh3DSources.self))
+                var source = try #require(inputs.pathTracedMeshes.first)
+                let material = PBRMaterial()
+                material.doubleSided = false
+                source.materials = [material]
+                var batch = ExtractedMesh3DSources()
+                batch.meshes = [source]
+                batch.batchRevision = RID()
+                batch.transformChanges = [0]
+                let key = try #require(PathTracing3DScene.Batch(batch))
+                var table = PathTracing3DScene()
+                for scale: Float in [1, -1, 0, 2] {
+                    source.transform = Transform3D(scale: [scale, 1, 1])
+                    try await table.prepare([source], skinning: nil, device: scene.device, hardwareOrder: true, batch: key)
+                    #expect(table.candidateMode == (scale > 0 ? .cullBackFaces : .filtered))
+                    if scale != 1 { #expect(table.preparedPartVisitCount == 0) }
+                }
             }
 
             @Test(.enabled(if: Self.enabled))
