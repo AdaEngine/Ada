@@ -106,6 +106,7 @@ actor EditorAgentImageToolService {
     private let routing: EditorImageRouting
     private let endpointBaseURL: URL
     private let fileManager: FileManager
+    private let preparesOnly: Bool
 
     init(
         project: AdaProject,
@@ -114,7 +115,8 @@ actor EditorAgentImageToolService {
         httpClient: any EditorImageGenerationHTTPClient = EditorImageHTTPClient(),
         routing: EditorImageRouting = .init(),
         endpointBaseURL: URL = URL(string: "https://api.openai.com/v1") ?? URL(fileURLWithPath: "/"),
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        preparesOnly: Bool = false
     ) {
         self.project = project
         self.projectURL = projectURL.standardizedFileURL
@@ -123,6 +125,7 @@ actor EditorAgentImageToolService {
         self.routing = routing
         self.endpointBaseURL = endpointBaseURL
         self.fileManager = fileManager
+        self.preparesOnly = preparesOnly
     }
 
     func generate(prompt: String, destinationPath: String, allowsOverwrite: Bool = false) async throws -> EditorGeneratedImageAsset {
@@ -155,8 +158,6 @@ actor EditorAgentImageToolService {
         destinationPath: String,
         allowsOverwrite: Bool = false
     ) async throws -> EditorGeneratedImageAsset {
-        let provider = try selectedProvider()
-        let configuration = project.ai.imageGeneration
         let sourceURL = try resolvedSourceURL(sourcePath)
         #if canImport(CoreGraphics) && canImport(ImageIO)
             let sourceData = try EditorImageAttachment.pngData(at: sourceURL)
@@ -167,6 +168,26 @@ actor EditorAgentImageToolService {
             let uploadName = sourceURL.lastPathComponent
             let uploadType = Self.mimeType(forExtension: sourceURL.pathExtension)
         #endif
+        return try await edit(
+            prompt: prompt,
+            sourceData: sourceData,
+            uploadName: uploadName,
+            uploadType: uploadType,
+            destinationPath: destinationPath,
+            allowsOverwrite: allowsOverwrite
+        )
+    }
+
+    func edit(
+        prompt: String,
+        sourceData: Data,
+        uploadName: String,
+        uploadType: String,
+        destinationPath: String,
+        allowsOverwrite: Bool = false
+    ) async throws -> EditorGeneratedImageAsset {
+        let provider = try selectedProvider()
+        let configuration = project.ai.imageGeneration
         if provider == .codex {
             return try await performCodex(
                 prompt: prompt, source: (sourceData, uploadType), destinationPath: destinationPath, allowsOverwrite: allowsOverwrite
@@ -250,32 +271,41 @@ actor EditorAgentImageToolService {
     ) throws -> EditorGeneratedImageAsset {
         try Task.checkCancellation()
         try Self.validate(imageData, outputFormat: outputFormat)
-        guard allowsOverwrite || !fileManager.fileExists(atPath: destination.url.path) else {
-            throw EditorAgentImageToolError.destinationExists(destination.relativePath)
-        }
-        try fileManager.createDirectory(at: destination.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if allowsOverwrite {
-            try imageData.write(to: destination.url, options: [.atomic])
-        } else {
-            let staged = destination.url.deletingLastPathComponent().appendingPathComponent(".image-\(UUID().uuidString)")
-            defer { try? fileManager.removeItem(at: staged) }
-            try imageData.write(to: staged, options: [.withoutOverwriting])
-            do {
-                try fileManager.moveItem(at: staged, to: destination.url)
-            } catch {
-                if fileManager.fileExists(atPath: destination.url.path) {
-                    throw EditorAgentImageToolError.destinationExists(destination.relativePath)
-                }
-                throw error
-            }
-        }
-
-        return EditorGeneratedImageAsset(
+        let output = EditorGeneratedImageAsset(
             relativePath: destination.relativePath,
             assetReference: "@res://\(destination.assetPath)",
             mimeType: Self.mimeType(forExtension: outputFormat),
             data: imageData
         )
+        if !preparesOnly {
+            try Self.publish(output, to: destination.url, allowsOverwrite: allowsOverwrite, fileManager: fileManager)
+        }
+        return output
+    }
+
+    static func publish(
+        _ output: EditorGeneratedImageAsset, to url: URL, allowsOverwrite: Bool = false, fileManager: FileManager = .default
+    ) throws {
+        try Task.checkCancellation()
+        guard allowsOverwrite || !fileManager.fileExists(atPath: url.path) else {
+            throw EditorAgentImageToolError.destinationExists(output.relativePath)
+        }
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if allowsOverwrite {
+            try output.data.write(to: url, options: [.atomic])
+        } else {
+            let staged = url.deletingLastPathComponent().appendingPathComponent(".image-\(UUID().uuidString)")
+            defer { try? fileManager.removeItem(at: staged) }
+            try output.data.write(to: staged, options: [.withoutOverwriting])
+            do {
+                try fileManager.moveItem(at: staged, to: url)
+            } catch {
+                if fileManager.fileExists(atPath: url.path) {
+                    throw EditorAgentImageToolError.destinationExists(output.relativePath)
+                }
+                throw error
+            }
+        }
     }
 
     private func selectedProvider() throws -> EditorImageProvider {

@@ -160,6 +160,9 @@ extension EditorWorkbenchViewModel {
         case let .text(document):
             return saveTextDocument(id: document.id)
         case let .asset(document):
+            if document.kind == .canvas {
+                return canvasDocument(for: document).save()
+            }
             if document.kind == .animationLibrary {
                 return (try? animationService?.open(document.relativePath))?.save() ?? false
             }
@@ -181,6 +184,34 @@ extension EditorWorkbenchViewModel {
         case .git:
             return false
         }
+    }
+
+    func canvasDocument(for document: EditorAssetDocument) -> EditorCanvasDocumentModel {
+        if let model = canvasDocuments[document.id] {
+            return model
+        }
+        let url = document.absolutePath.map { URL(fileURLWithPath: $0) }
+        let pathComponents = document.relativePath.split(separator: "/")
+        let projectURL = pathComponents.reduce(url) { directory, _ in directory?.deletingLastPathComponent() }
+        let model = EditorCanvasDocumentModel(url: url, projectURL: projectURL)
+        let id = document.id
+        model.onChange = { [weak self, weak model] in
+            guard let self, let model, self.canvasDocuments[id] === model,
+                  let index = self.openDocuments.firstIndex(where: { $0.id == id }),
+                  case var .asset(current) = self.openDocuments[index] else {
+                return
+            }
+            let errorMessage = model.issue.map { L10n.tr($0) }
+            guard current.isDirty != model.isDirty || current.errorMessage != errorMessage else {
+                return
+            }
+            current.isDirty = model.isDirty
+            current.errorMessage = errorMessage
+            self.openDocuments[index] = .asset(current)
+            self.onDocumentEdited?(id)
+        }
+        canvasDocuments[id] = model
+        return model
     }
 
     func appendSceneLine(documentID: String) {

@@ -281,7 +281,7 @@ extension EditorViewModel {
         if SceneDocumentFormat.isSceneFile(url) {
             return .scene
         }
-        if url.pathExtension.lowercased() == "shadergraph" {
+        if ["shadergraph", EditorCanvasDocument.fileExtension].contains(url.pathExtension.lowercased()) {
             return .genericAsset
         }
 
@@ -331,6 +331,9 @@ extension EditorViewModel {
     ) -> EditorAssetPreviewKind {
         if fileExtension == "shadergraph" {
             return .shaderGraph
+        }
+        if fileExtension == EditorCanvasDocument.fileExtension {
+            return .canvas
         }
         if EditorSpineResource.extensions.contains(fileExtension.lowercased()) {
             return .spine2D

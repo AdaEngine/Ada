@@ -81,6 +81,7 @@ final class EditorWorkbenchViewModel {
     @ObservationIgnored var spriteAnimationModels: [String: EditorSpriteAnimationEditorModel] = [:]
     @ObservationIgnored var textureSettingsModels: [String: EditorTextureSettingsModel] = [:]
     @ObservationIgnored var shaderGraphModels: [String: EditorShaderGraphModel] = [:]
+    @ObservationIgnored var canvasDocuments: [String: EditorCanvasDocumentModel] = [:]
     @ObservationIgnored var animationService: EditorAnimationAuthoringService?
     @ObservationIgnored var onRevealAnimationInspector: (() -> Void)?
     @ObservationIgnored var animationWorkspaces: [String: EditorAnimationAssetWorkspace] = [:]
@@ -234,6 +235,10 @@ final class EditorWorkbenchViewModel {
     func open(_ document: EditorWorkbenchDocument) {
         endScenePreview()
         if let index = openDocuments.firstIndex(where: { $0.id == document.id }) {
+            if case let .asset(asset) = openDocuments[index], asset.kind == .canvas {
+                selectDocument(id: document.id)
+                return
+            }
             if case let .asset(asset) = document, asset.kind == .animationLibrary,
                 let model = try? animationService?.open(asset.relativePath), model.isDirty {
                 selectDocument(id: document.id)
@@ -429,6 +434,7 @@ final class EditorWorkbenchViewModel {
         spriteAnimationModels.removeValue(forKey: documentID)?.cancelPreview()
         textureSettingsModels.removeValue(forKey: documentID)
         shaderGraphModels.removeValue(forKey: documentID)
+        canvasDocuments.removeValue(forKey: documentID)?.cancelGenerations()
         animationWorkspaces.removeValue(forKey: documentID)?.cancel()
         if case let .asset(asset) = closingDocument, asset.kind == .animationLibrary { try? animationService?.close(asset.relativePath) }
         releaseUnreferencedModifierDocuments()
@@ -475,6 +481,7 @@ final class EditorWorkbenchViewModel {
             animationWorkspaces.removeValue(forKey: id)?.cancel()
             particleEffectModels.removeValue(forKey: id)?.cancelPreview()
             spriteAnimationModels.removeValue(forKey: id)?.cancelPreview()
+            canvasDocuments.removeValue(forKey: id)?.cancelGenerations()
         }
         textureSettingsModels = textureSettingsModels.filter { !discardedIDSet.contains($0.key) }
         shaderGraphModels = shaderGraphModels.filter { !discardedIDSet.contains($0.key) }

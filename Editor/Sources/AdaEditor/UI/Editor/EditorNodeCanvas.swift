@@ -15,6 +15,8 @@ struct EditorNodeCanvas: View {
     var selectedWire: EditorNodeCanvasWire?
     // Large editable graphs cull cards. The fixed rig graph retains its four cards through a drag.
     var cullsOffscreenNodes = false
+    var drawsGridDots = false
+    var interactiveCard: ((EditorNodeCanvasItem, Float) -> AnyView)?
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -77,7 +79,7 @@ struct EditorNodeCanvas: View {
                     }
                     if let rect = interaction?.marquee { context.drawRect(rect, color: theme.editorColors.blue.opacity(0.18)) }
                 }
-                ForEach(visible) { item in
+                ForEach(interactiveCard == nil ? visible : []) { item in
                     let bounds = geometry.bounds(item)
                     let positionedCard = cardContent(item)
                         .scaleEffect([geometry.zoom, geometry.zoom], anchor: .topLeading)
@@ -99,6 +101,17 @@ struct EditorNodeCanvas: View {
                     state: state,
                     interaction: interaction
                 )
+                if let interactiveCard {
+                    let ordered = visible.filter { !selection.contains($0.id) } + visible.filter { selection.contains($0.id) }
+                    ForEach(ordered) { item in
+                        let bounds = geometry.bounds(item)
+                        interactiveCard(item, geometry.zoom)
+                            .offset(x: bounds.minX, y: bounds.minY)
+                            .allowsHitTesting(!state.panMode)
+                        cardSocket(item, geometry: geometry, isOutput: false)
+                        cardSocket(item, geometry: geometry, isOutput: true)
+                    }
+                }
             }.frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading).mask(RectangleShape()).accessibilityIdentifier("AdaEditor.NodeCanvas")
                 .onFocusedKeyEvent(onKeyEvent)
                 .onAppear { viewportSizeChanged(proxy.size) }
@@ -155,6 +168,17 @@ struct EditorNodeCanvas: View {
         }.accessibilityIdentifier("AdaEditor.NodeCanvas.Node.\(item.id)")
     }
 
+    @ViewBuilder private func cardSocket(_ item: EditorNodeCanvasItem, geometry: EditorNodeCanvasGeometry, isOutput: Bool) -> some View {
+        if let socket = (isOutput ? item.outputs : item.inputs).first,
+           let point = geometry.port(.init(node: item.id, port: socket.id, isOutput: isOutput)) {
+            let diameter = max(6, min(14, 9 * geometry.zoom))
+            CircleShape().fill(theme.editorColors.blue)
+                .frame(width: diameter, height: diameter)
+                .offset(x: point.x - diameter / 2, y: point.y - diameter / 2)
+                .allowsHitTesting(false)
+        }
+    }
+
     private func portLabel(_ port: EditorNodeCanvasPort) -> some View {
         Text(verbatim: port.title).font(.system(size: 10)).foregroundColor(theme.editorColors.text).lineLimit(1)
     }
@@ -171,6 +195,20 @@ struct EditorNodeCanvas: View {
     private func drawGrid(context: inout UIGraphicsContext, size: Size, pan: Vector2, zoom: Float) {
         let step = 24 * zoom
         guard size.width.isFinite, size.height.isFinite, step > 0 else {
+            return
+        }
+        if drawsGridDots {
+            let spacing = max(14, step)
+            let color = theme.editorColors.border.opacity(0.22)
+            var x = pan.x.truncatingRemainder(dividingBy: spacing)
+            while x < size.width {
+                var y = pan.y.truncatingRemainder(dividingBy: spacing)
+                while y < size.height {
+                    context.drawEllipse(in: Rect(x: x, y: y, width: 1.5, height: 1.5), color: color)
+                    y += spacing
+                }
+                x += spacing
+            }
             return
         }
         let color = theme.editorColors.border.opacity(0.25)
@@ -198,6 +236,7 @@ struct EditorNodeCanvas: View {
 
     static func portColor(_ type: String) -> Color {
         switch type {
+        case "canvas-reference": Color(red: 0.41, green: 0.55, blue: 0.81)
         case "texture2D": Color(red: 0.3, green: 0.65, blue: 1)
         case "color": Color(red: 1, green: 0.65, blue: 0.3)
         case "vector2", "vector3", "vector4": Color(red: 0.65, green: 0.5, blue: 1)

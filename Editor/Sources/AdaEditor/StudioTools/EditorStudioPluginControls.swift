@@ -48,6 +48,7 @@ struct EditorStudioModelPreview: View {
     let file: URL
     let interactive: Bool
     var showsTouchControls = false
+    var resourceRoot: URL?
     var capture: ((Image) -> Void)?
     var onFailure: (() -> Void)?
     @State private var model = EditorModelAssetPreviewModel()
@@ -63,12 +64,16 @@ struct EditorStudioModelPreview: View {
         .onAppear {
             camera.showsGrid = interactive
             camera.showsAxes = interactive
-            model.load(path: file.path, resourceRoot: file.deletingLastPathComponent())
+            model.load(path: file.path, resourceRoot: resourceRoot ?? file.deletingLastPathComponent())
         }
         .onDisappear {
             model.cancel()
             readback?.cancel()
             readback = nil
+        }
+        .onChange(of: interactive) { _, interactive in
+            camera.showsGrid = interactive
+            camera.showsAxes = interactive
         }
         .onChange(of: model.error) { _, error in if error != nil { onFailure?() } }
         .accessibilityIdentifier("studio.model-preview")

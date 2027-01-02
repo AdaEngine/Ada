@@ -15,8 +15,16 @@ struct EditorNodeCanvasItem: Identifiable, Equatable {
     var outputs: [EditorNodeCanvasPort]
     var subtitle: String?
     var hasError = false
+    var cardSize: Size?
+    var bodyStartsAt: Float?
+    var isResizable = false
+
+    var width: Float { cardSize?.width ?? EditorNodeCanvasGeometry.nodeWidth }
 
     var height: Float {
+        if let cardSize {
+            return cardSize.height
+        }
         let portRows = Float(max(1, max(inputs.count, outputs.count)))
         return EditorNodeCanvasGeometry.headerHeight + portRows * EditorNodeCanvasGeometry.portRowHeight + 8 + (subtitle == nil ? 0 : 18)
     }
@@ -71,20 +79,31 @@ struct EditorNodeCanvasGeometry {
     }
 
     func origin(_ node: EditorNodeCanvasItem) -> Vector2 {
-        let point = previewPositions[node.id] ?? node.position
-        return Vector2(point.x.isFinite ? min(1e6, max(-1e6, point.x)) : 0, point.y.isFinite ? min(1e6, max(-1e6, point.y)) : 0)
+        Self.normalizedPosition(previewPositions[node.id] ?? node.position)
+    }
+
+    static func normalizedPosition(_ point: Vector2) -> Vector2 {
+        Vector2(point.x.isFinite ? min(1e6, max(-1e6, point.x)) : 0, point.y.isFinite ? min(1e6, max(-1e6, point.y)) : 0)
     }
 
     func bounds(_ node: EditorNodeCanvasItem) -> Rect {
         let point = screen(origin(node))
-        return Rect(x: point.x, y: point.y, width: Self.nodeWidth * zoom, height: node.height * zoom)
+        return Rect(x: point.x, y: point.y, width: node.width * zoom, height: node.height * zoom)
     }
 
     func port(_ endpoint: EditorNodeCanvasEndpoint) -> Vector2? {
         guard let node = nodeByID[endpoint.node], let row = (endpoint.isOutput ? node.outputs : node.inputs).firstIndex(where: { $0.id == endpoint.port }) else {
             return nil
         }
-        return screen(origin(node) + Self.socketOffset(row: row, isOutput: endpoint.isOutput))
+        return screen(origin(node) + socketOffset(for: node, row: row, isOutput: endpoint.isOutput))
+    }
+
+    private func socketOffset(for node: EditorNodeCanvasItem, row: Int, isOutput: Bool) -> Vector2 {
+        if node.cardSize != nil {
+            let offset = node.bodyStartsAt.map { ($0 + node.height) / 2 } ?? 11
+            return [isOutput ? node.width : 0, offset]
+        }
+        return Self.socketOffset(row: row, isOutput: isOutput)
     }
 
     static func socketOffset(row: Int, isOutput: Bool) -> Vector2 {
@@ -99,7 +118,7 @@ struct EditorNodeCanvasGeometry {
             let nodeOrigin = origin(node)
             for output in [true, false] where outputsOnly == nil || outputsOnly == output {
                 for (row, item) in (output ? node.outputs : node.inputs).enumerated() {
-                    let position = screen(nodeOrigin + Self.socketOffset(row: row, isOutput: output))
+                    let position = screen(nodeOrigin + socketOffset(for: node, row: row, isOutput: output))
                     let distance = (position - point).squaredLength
                     if distance <= nearestDistance && (nearest == nil || distance < nearestDistance) {
                         nearest = .init(node: node.id, port: item.id, isOutput: output)
@@ -112,6 +131,15 @@ struct EditorNodeCanvasGeometry {
             }
         }
         return nil
+    }
+
+    func hitResizeHandle(_ point: Vector2, selection: Set<String>) -> EditorNodeCanvasItem? {
+        guard selection.count == 1, let id = selection.first, let node = nodeByID[id], node.isResizable else {
+            return nil
+        }
+        let rect = bounds(node)
+        let corner = Vector2(rect.maxX, rect.maxY)
+        return (point - corner).squaredLength <= 100 ? node : nil
     }
 
     func hitNode(_ point: Vector2) -> String? { nodes.reversed().first { bounds($0).contains(point: Point(point.x, point.y)) }?.id }
@@ -220,7 +248,7 @@ struct EditorNodeCanvasGeometry {
         let geometry = EditorNodeCanvasGeometry(nodes: nodes, pan: .zero, zoom: 1)
         let left = nodes.map { geometry.origin($0).x }.min() ?? 0
         let top = nodes.map { geometry.origin($0).y }.min() ?? 0
-        let right = nodes.map { geometry.origin($0).x + EditorNodeCanvasGeometry.nodeWidth }.max() ?? 0
+        let right = nodes.map { geometry.origin($0).x + $0.width }.max() ?? 0
         let bottom = nodes.map { geometry.origin($0).y + $0.height }.max() ?? 0
         zoom = min(1.3, max(Self.minimumZoom, min(size.width / max(1, right - left + 80), size.height / max(1, bottom - top + 80))))
         pan = Vector2(size.width, size.height) * 0.5 - Vector2((left + right) * 0.5, (top + bottom) * 0.5) * zoom

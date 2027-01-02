@@ -72,12 +72,12 @@ struct EditorNewFileDialog: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(viewModel.isNewFileKindPreselected ? "New \(viewModel.newFileKind.title)" : "New File")
+                Text(L10n.tr(viewModel.isNewFileKindPreselected ? "New \(viewModel.newFileKind.title)" : "New File"))
                     .font(.system(size: 18))
                     .foregroundColor(theme.editorColors.text)
                     .padding(.bottom, 6)
 
-                Text(viewModel.isNewFileKindPreselected ? viewModel.newFileKind.detail : L10n.text("Choose a file type and name."))
+                Text(L10n.tr(viewModel.isNewFileKindPreselected ? viewModel.newFileKind.detail : "Choose a file type and name."))
                     .font(.system(size: 11))
                     .foregroundColor(theme.editorColors.muted)
                     .padding(.bottom, 16)

@@ -3,7 +3,7 @@ import Foundation
 
 /// Visual identity is independent of the editor used to open a file.
 enum EditorProjectFileAppearance: Equatable {
-    case folder, scene, image, audio, tileSet, tileMap, atlas, particleEffect, spriteAnimation, font, material, mesh, shader, shaderGraph, ui, code, configuration, document, generic
+    case folder, scene, image, audio, tileSet, tileMap, atlas, particleEffect, spriteAnimation, font, material, mesh, shader, shaderGraph, ui, code, configuration, document, canvas, generic
 
     static func resolve(for item: EditorProjectSidebarViewModel.Item) -> Self {
         if item.isFolder {
@@ -14,6 +14,7 @@ enum EditorProjectFileAppearance: Equatable {
         switch URL(fileURLWithPath: item.title).pathExtension.lowercased() {
         case "gdshader", "wesl": return .shader
         case "shadergraph": return .shaderGraph
+        case EditorCanvasDocument.fileExtension: return .canvas
         case "tileset": return .tileSet
         case "tilemap": return .tileMap
         case "atlas": return .atlas
@@ -62,6 +63,7 @@ enum EditorProjectFileAppearance: Equatable {
         case .code: EditorProjectTreeIcon.code
         case .configuration: EditorProjectTreeIcon.configuration
         case .document: EditorProjectTreeIcon.article
+        case .canvas: "\u{E8F0}"
         case .generic: EditorProjectTreeIcon.description
         }
     }
@@ -85,6 +87,7 @@ enum EditorProjectFileAppearance: Equatable {
         case .ui: Color.fromHex(0x82B3E8)
         case .configuration: Color.fromHex(0xB6BC78)
         case .document: colors.text.opacity(0.72)
+        case .canvas: colors.controlInfo
         }
     }
 }

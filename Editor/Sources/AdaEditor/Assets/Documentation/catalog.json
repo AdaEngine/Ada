@@ -801,7 +801,7 @@
       },
       {
         "kind": "text",
-        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Choose 3D editing quality\n• Studio tools with .ui panels\n• Tweaks",
+        "text": "• Ada Studio guide\n• Ada Studio CLI\n• Ada Studio Web\n• Develop Ada Studio for the web\n• Examples in the Studio HUB\n• Large scene loading\n• Git and Lore in Ada Studio\n• Tests and terminal\n• Project Canvas\n• Debugging in AdaEditor\n• Playtest a game in Ada Studio\n• Ada Script Language Server\n• Find references from the code editor\n• AdaScript style checks\n• Notifications and Activity\n• Inspector groups and scene hierarchy\n• Edit numeric fields\n• NumberInput for AdaUI and AdaEditor\n• Texture import settings\n• AdaEditor achievements\n• Game Performance panel\n• Studio interaction flows\n• Windows Studio performance\n• Choose 3D editing quality\n• Studio tools with .ui panels\n• Tweaks",
         "level": 0,
         "links": [
           {
@@ -835,6 +835,10 @@
           {
             "title": "Tests and terminal",
             "destination": "https://docs.adaengine.org/adaengine/studioworkbenchpanels/"
+          },
+          {
+            "title": "Project Canvas",
+            "destination": "StudioProjectCanvas"
           },
           {
             "title": "Debugging in AdaEditor",
@@ -3369,6 +3373,116 @@
       {
         "kind": "text",
         "text": "The VM rows measure a checked 100,000-iteration arithmetic loop. The GC columns show collections and cumulative collection time per invocation. Blank cells indicate unavailable metrics. These probes exclude peak memory, native code generation, the ECS bridge, frame time and model requests. Run the existing AdaScriptingBenchmarks on macOS or Linux to compare ECS iteration paths.",
+        "level": 0,
+        "links": []
+      }
+    ]
+  },
+  {
+    "id": "StudioProjectCanvas",
+    "title": "Project Canvas",
+    "section": "Editor",
+    "source": "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioProjectCanvas.md",
+    "blocks": [
+      {
+        "kind": "text",
+        "text": "Create a separate board for each part of your game.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Create and open a board",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the desktop Studio project navigator, choose **New File**, then **Canvas**. Name the board\n`Lighthouse`. Studio creates `Lighthouse.canvas` in the selected folder and opens it in a document\ntab. Open the file again from the navigator to return to its existing tab.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Create a second board named `Lighting` and open a scene. You can switch between\n`Lighthouse.canvas`, `Lighting.canvas` and the scene from the workbench tab bar.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Add ideas and project files",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Add to Canvas** at the bottom of the board. Add **Text** or **Table**\nand type directly in its card. Drag the card by its heading to move it. To move around the\nboard, turn on the hand tool or drag with the middle mouse button.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Choose **Image**, **Video**, **Audio**, **3D model**, or **Scene** to create an empty\ncard. Select it and choose **Choose Asset** to attach an existing file. **Document** finds\na text file, and **From Project Assets** searches across file types. Choose\n**Import Assets** to copy files into the project and create cards that refer to them.\nImage and 3D model cards show their contents. Drag within a selected model preview to\norbit. Audio cards have a playback button. Use **Open** to open\na card's resource in Studio or play a video in the system's default app.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use the minus and plus buttons to change scale. Select the percentage to return to\n100 percent, or choose **Fit to View** to see all cards.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select a text card and drag its lower-right handle to resize the card without changing its\nfont size. The header also has a size menu. Use **Card color** to tint a card, then save the\nboard to keep its size and tint. Notes from older boards appear as Text cards.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Generate from a card",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In **Add to Canvas**, choose **Image**, **3D model**, or **Scene**. Drag a connection\nfrom the right edge of a text, document, or image card to the left edge of the generation\ncard. You can connect multiple references and reuse the same card for several outputs.\nUse **Link references** in the generation card to add or remove connections from a list.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Select the card to show its controls below the preview. Enter any extra directions,\ncheck the provider and its available settings, and select **Generate**. Image cards use the\nconfigured Studio image provider and accept one image reference. Video and Audio cards show\nwhether a generation route is available. Model and Scene cards use the Codex account from Agent\nSettings. Studio uses the returned AdaScript to build a GLB\nunder the project's asset folder in `Generated/Canvas`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Open the full model editor with **Open**. For scenes, choose **Preview** to inspect the draft\nwith its generated layout, camera, and light in a separate tab. Choose **Save Scene** to\npublish and open it as an editable `.ascn` project file. Save the Canvas tab to keep its connections\nand output references.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Save board changes",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Add a text card for the lighthouse. On `Lighting.canvas`, add a different text card. The two boards\nhave independent contents.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use **Save** for the selected board or **Save All** for all edited documents. Reopen either board\nfrom the project navigator to continue with its own contents. A Canvas file is a project document\nthat you can include in source control like the other files in your project.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If Studio reports that the file changed on disk, copy any note text you want to keep. Choose\n**Reload from Disk**, then confirm **Discard Local Edits and Reload** to open the version on disk.",
         "level": 0,
         "links": []
       }

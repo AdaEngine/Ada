@@ -10,6 +10,10 @@
     "topic": "StudioGuide",
     "offline": "EditorGuide"
   },
+  "Sources/AdaEngine/AdaEngine.docc/Articles/Studio/StudioProjectCanvas.md": {
+    "topic": "StudioProjectCanvas",
+    "offline": "StudioProjectCanvas"
+  },
   "Editor/Documentation/StudioWeb.md": {
     "topic": "StudioWeb",
     "offline": "StudioWeb"
