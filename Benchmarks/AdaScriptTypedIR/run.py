@@ -60,11 +60,19 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
+def benchmark_inputs(scalars):
+    prefix = "flow_" if scalars == "flow" else "scalar_" if scalars else ""
+    for name in INPUTS:
+        yield name, name if name == "run.py" else prefix + name
+    if scalars == "flow":
+        yield "flow.py", "flow.py"
+
+
 def snapshot(folder, scalars):
     folder.mkdir(parents=True)
     src = ROOT / "Sources/gravity-lang"
     dest = folder / "input/Sources/gravity-lang"
-    for path in [src / "tools/aot_build.py", *sorted((src / "src").glob("*/*.[ch]"))]:
+    for path in [*sorted((src / "tools").glob("aot_*.py")), *sorted((src / "src").glob("*/*.[ch]"))]:
         target = dest / path.relative_to(src)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
@@ -72,14 +80,13 @@ def snapshot(folder, scalars):
             engine.digest(target) == engine.digest(path),
             f"Source changed during copy {path}",
         )
-    for name in INPUTS:
-        src_name = "scalar_" + name if scalars and name != "run.py" else name
+    for name, src_name in benchmark_inputs(scalars):
         shutil.copyfile(HERE / src_name, folder / name)
     engine.Build(folder).compiler()
     return dest
 
 
-def compile_module(folder, source, name, mode, expected):
+def compile_module(folder, source, name, mode, expected, inline):
     archive = folder / f"{name}.a"
     cmd = [
         sys.executable,
@@ -93,6 +100,8 @@ def compile_module(folder, source, name, mode, expected):
     ]
     flags = ["--cflag=-fms-runtime-lib=dll"]
     if mode:
+        if inline:
+            flags.extend(["--inline", inline])
         invoke(folder, [*cmd, archive, "--backend", mode, *flags], "emit")
         report = read(folder / f"{name}.selection.json")
         selected = {f["name"] for f in report["functions"] if f["selected"]}
@@ -110,14 +119,8 @@ def compile_module(folder, source, name, mode, expected):
 
 def world_inputs(world):
     original = world / "C"
-    commands = [
-        json.loads(line) for line in (world / "commands.jsonl").read_text().splitlines()
-    ]
-    link = next(
-        c["args"]
-        for c in commands
-        if c["log"] == "link-game" and str(original / "game.exe") in c["args"]
-    )
+    commands = [json.loads(line) for line in (world / "commands.jsonl").read_text().splitlines()]
+    link = next(c["args"] for c in commands if c["log"] == "link-game" and str(original / "game.exe") in c["args"])
     require(
         Path(link[0]).resolve() == Path(shutil.which("swiftc")).resolve(),
         "Unexpected Swift toolchain",
@@ -126,17 +129,17 @@ def world_inputs(world):
     return original, link, rsp
 
 
-def build_variant(folder, world, mode, scalars=False, baseline=False):
+def build_variant(folder, world, mode, scalars=False, baseline=False, inline=None):
     source = snapshot(folder, scalars)
     expected = {"damage", "adjusted"}
-    if scalars and not baseline:
+    if scalars and (not baseline or scalars == "flow"):
         expected.update({"advance", "canHit"})
+    if scalars == "flow" and not baseline:
+        expected.update({"stepValue", "advanceTicks", "sumUntil"})
     original, link, rsp = world_inputs(world)
     env = dict(
         os.environ,
-        PATH=os.pathsep.join(
-            [str(world / "runtime"), str(engine.CACHE), os.environ["PATH"]]
-        ),
+        PATH=os.pathsep.join([str(world / "runtime"), str(engine.CACHE), os.environ["PATH"]]),
     )
     sizes = {}
     timings = []
@@ -150,16 +153,14 @@ def build_variant(folder, world, mode, scalars=False, baseline=False):
         )
         for _ in range(3 if name == "frame" else 1):
             start = time.perf_counter()
-            archive = compile_module(folder, source, name, mode, expected)
+            archive = compile_module(folder, source, name, mode, expected, inline)
             if name == "frame":
                 timings.append(time.perf_counter() - start)
         key = (original / "aot" / f"{name}.obj").as_posix()
         require(rsp.count(key) == 1, "Missing game input")
         rsp = rsp.replace(key, archive.as_posix())
         sections = subprocess.check_output(["llvm-objdump", "-h", archive], text=True)
-        sizes[name] = sum(
-            int(n, 16) for n in re.findall(r"\s\.text\s+([0-9a-fA-F]+)\s", sections)
-        )
+        sizes[name] = sum(int(n, 16) for n in re.findall(r"\s\.text\s+([0-9a-fA-F]+)\s", sections))
         require(sizes[name] > 0, "Empty text")
     invoke(
         folder,
@@ -181,9 +182,7 @@ def build_variant(folder, world, mode, scalars=False, baseline=False):
     }
     require(all(x in link for x in changes), "Unexpected link recipe")
     invoke(folder, [changes.get(arg, arg) for arg in link], "link-game", env)
-    engine.write_json(
-        folder / "metrics.json", {"seconds": timings, "code_bytes": sizes}
-    )
+    engine.write_json(folder / "metrics.json", {"seconds": timings, "code_bytes": sizes})
     manifest = {
         f.relative_to(folder).as_posix(): engine.digest(f)
         for f in sorted(folder.rglob("*"))
@@ -194,11 +193,8 @@ def build_variant(folder, world, mode, scalars=False, baseline=False):
 
 def verify(folder, scalars=False):
     for rel, digest in read(folder / "manifest.json").items():
-        require(
-            engine.digest(folder / rel) == digest, f"Changed artifact {folder / rel}"
-        )
-    for name in INPUTS:
-        src_name = "scalar_" + name if scalars and name != "run.py" else name
+        require(engine.digest(folder / rel) == digest, f"Changed artifact {folder / rel}")
+    for name, src_name in benchmark_inputs(scalars):
         require(
             engine.digest(folder / name) == engine.digest(HERE / src_name),
             f"Changed workload {name}",
@@ -208,9 +204,7 @@ def verify(folder, scalars=False):
 def sample(folder, world, dest, case):
     env = dict(
         os.environ,
-        PATH=os.pathsep.join(
-            [str(world / "runtime"), str(engine.CACHE), os.environ["PATH"]]
-        ),
+        PATH=os.pathsep.join([str(world / "runtime"), str(engine.CACHE), os.environ["PATH"]]),
     )
     cmd = (
         [folder / "calls.exe"]
@@ -219,30 +213,22 @@ def sample(folder, world, dest, case):
     )
     log = dest.with_suffix(".log")
     with dest.open("xb") as data, log.open("xb") as err:
-        subprocess.run(
-            cmd, stdout=data, stderr=err, cwd=folder, env=env, check=True, timeout=180
-        )
+        subprocess.run(cmd, stdout=data, stderr=err, cwd=folder, env=env, check=True, timeout=180)
     with dest.open(newline="") as fp:
         rows = list(csv.DictReader(fp))
     if case == "calls":
         require(len(rows) == 112, "Incorrect micro sample count")
         for i, row in enumerate(rows, -11):
             require(
-                (int(row["index"]), int(row["result"]), int(row["work"]))
-                == (i, EXPECTED, 100000),
+                (int(row["index"]), int(row["result"]), int(row["work"])) == (i, EXPECTED, 100000),
                 "Micro result mismatch",
             )
         valid = rows[12:]
     else:
         valid = validate(rows, "aot", case, 120, 1000, game=True)
-        counters = {
-            r[2]: int(r[3])
-            for r in csv.reader(log.read_text().splitlines())
-            if r[:2] == ["region", "after"]
-        }
+        counters = {r[2]: int(r[3]) for r in csv.reader(log.read_text().splitlines()) if r[:2] == ["region", "after"]}
         require(
-            counters["frames"] == 1120
-            and not any(counters[k] for k in ("live", "reserved", "roots")),
+            counters["frames"] == 1120 and not any(counters[k] for k in ("live", "reserved", "roots")),
             "Incorrect retirement",
         )
     times = [float(row["ms"]) for row in valid]
@@ -265,16 +251,9 @@ def measure(out, world, phase, orders):
     for index, order in enumerate(orders):
         print(f"{phase} {index + 1} {order}", flush=True)
         for case in CASES:
-            series = {
-                key: sample(out / key, world, raw / f"{index}-{case}-{key}.csv", case)
-                for key in order
-            }
-            require(
-                len({x["trace"] for x in series.values()}) == 1, "Mismatched traces"
-            )
-            blocks.append(
-                {"case": case, "index": index, "order": order, "series": series}
-            )
+            series = {key: sample(out / key, world, raw / f"{index}-{case}-{key}.csv", case) for key in order}
+            require(len({x["trace"] for x in series.values()}) == 1, "Mismatched traces")
+            blocks.append({"case": case, "index": index, "order": order, "series": series})
             engine.write_json(raw / "blocks.json", blocks)
     return blocks
 
@@ -285,22 +264,12 @@ def estimate(blocks):
     for case in CASES:
         values = [b["series"] for b in blocks if b["case"] == case]
         require(len(values) == 12, "Incomplete process blocks")
-        summary = {
-            k: {
-                m: statistics.median(v[k][m] for v in values) for m in ("median", "p95")
-            }
-            for k in "ABC"
-        }
+        summary = {k: {m: statistics.median(v[k][m] for v in values) for m in ("median", "p95")} for k in "ABC"}
         for left, right in ("AB", "AC", "BC"):
             for metric in ("median", "p95"):
-                ratios = [
-                    100 * (v[right][metric] / v[left][metric] - 1) for v in values
-                ]
+                ratios = [100 * (v[right][metric] / v[left][metric] - 1) for v in values]
                 delta = [v[right][metric] - v[left][metric] for v in values]
-                draws = sorted(
-                    statistics.median(rng.choices(ratios, k=len(values)))
-                    for _ in range(20000)
-                )
+                draws = sorted(statistics.median(rng.choices(ratios, k=len(values))) for _ in range(20000))
                 summary[left + right + "_" + metric] = {
                     "percent": statistics.median(ratios),
                     "difference_ms": statistics.median(delta),
@@ -345,14 +314,12 @@ def main():
         verify(out / key, args.scalars)
         for name in ("frame", "chunks"):
             require(
-                engine.digest(out / key / f"{name}.gravity")
-                == engine.digest(out / "A" / f"{name}.gravity"),
+                engine.digest(out / key / f"{name}.gravity") == engine.digest(out / "A" / f"{name}.gravity"),
                 "Prepared source changed",
             )
             if key == "control":
                 require(
-                    engine.digest(out / key / f"{name}.c")
-                    == engine.digest(out / reference / f"{name}.c"),
+                    engine.digest(out / key / f"{name}.c") == engine.digest(out / reference / f"{name}.c"),
                     "Default generated C changed",
                 )
     measure(out, world, "default-check", [tuple(dict.fromkeys(("A", reference, "control")))])
@@ -366,9 +333,7 @@ def main():
             "blocks": blocks,
             "environment": read(out / "machine.json"),
             "build": {k: read(out / k / "metrics.json") for k in modes},
-            "build_hashes": {
-                k: engine.digest(out / k / "manifest.json") for k in modes
-            },
+            "build_hashes": {k: engine.digest(out / k / "manifest.json") for k in modes},
         },
     )
 

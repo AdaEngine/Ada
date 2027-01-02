@@ -17758,7 +17758,7 @@
       },
       {
         "kind": "text",
-        "text": "• Use plain `Int`, `Float` and `Bool` parameters on synchronous top-level\n  functions. Declare one initialized local per statement. A new assignment\n  can reuse that local if it keeps the same type. End with a single return.\n• Numeric expressions support unary signs, addition, subtraction,\n  multiplication and comparisons. Integer operations wrap at 64 bits.\n  Mixed arithmetic and comparisons convert the integer operand to a\n  double-precision `Float`. A native caller must still pass an actual\n  `Float` to a `Float` parameter, even for a whole number such as `10.0`.\n• Booleans support negation, equality, inequality, `&&` and `||`. The two\n  operands of a supported binary expression are evaluated in source order.\n• A loop, branch, method, call, division, reference, lifetime qualifier or\n  change of local type keeps the entire function on the ordinary path when\n  ordinary AOT supports it. The report explains each exclusion. Keep using\n  the VM and lifetime contracts as before, including checks with contracts Off.",
+        "text": "• Use plain `Int`, `Float` and `Bool` parameters on synchronous top-level\n  functions. Declare one initialized local per statement. A new assignment\n  can reuse that local if it keeps the same type.\n• Numeric expressions support unary signs, addition, subtraction,\n  multiplication and comparisons. Integer operations wrap at 64 bits.\n  Mixed arithmetic and comparisons convert the integer operand to a\n  double-precision `Float`. A native caller must still pass an actual\n  `Float` to a `Float` parameter, even for a whole number such as `10.0`.\n• Booleans support negation, equality, inequality, `&&` and `||`. The two\n  operands of a supported binary expression are evaluated in source order.\n• A method, dynamic call, division, reference, lifetime qualifier or\n  change of local type keeps the entire function on the ordinary path when\n  ordinary AOT supports it. The report explains each exclusion. Keep using\n  the VM and lifetime contracts as before, including checks with contracts Off.",
         "level": 0,
         "links": []
       },
@@ -17777,6 +17777,90 @@
       {
         "kind": "text",
         "text": "The integer experiment in `specs/098-adascript-typed-ir` found matching\nmachine code in both typed builds and no repeatable speedup for a scheduled\ngame update. See `Benchmarks/AdaScriptTypedIR` for the scalar workload and\n`specs/100-adascript-llvm-types` for its measured coverage and timings.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Run branches and loops in typed code",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use a typed helper when the same calculation runs for every actor. This\nexample gives the actor one extra unit on the first tick.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func stepValue(value: Int, boosted: Bool) -> Int {\n    if (boosted) { return value + 2; }\n    else { return value + 1; }\n}\n\nfunc advanceTicks(start: Int, ticks: Int) -> Int {\n    var value = start;\n    var i = 0;\n    while (i < ticks) {\n        value = stepValue(value, i == 0);\n        i = i + 1;\n    }\n    return value;\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Starting at 10 gives 10, 12 and 14 for zero, one and three ticks. With\nthree ticks, allow at least two levels of call depth and eight units of\nexecution budget. Entry costs one, four loop tests cost four and three\nhelper entries cost three. A budget of seven fails at the final test.\nInlining preserves these charges and the depth limit.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For an integer range, the host must also provide an allocator on the\nnative context. Both backends allocate the same range as ordinary AOT.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func sumUntil(start: Int, endValue: Int, stop: Int) -> Int {\n    var total = 0;\n    for (var i in start...endValue) {\n        if (i == stop) { break; }\n        if (i == 0) { continue; }\n        total = total + i;\n    }\n    return total;\n}",
+        "language": "adascript",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "`sumUntil(3, -2, -1)` adds 3, 2 and 1, skips zero and stops at −1. It\nreturns 6 and spends six units including entry. Each attempt to advance\ncosts one. A `break` skips the final test. With equal bounds, `...` visits\nthe endpoint once and `..<` visits nothing. Both forms can count down.\nA missing allocator or an exhausted arena can fail even on an empty range.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Use `if`, `else if`, optional `else`, nested `while`, direct integer ranges,\n`break`, `continue` and early returns. All paths to a read must initialize\nthe local with the same type. Every reachable exit must return the same\nscalar kind. Use positional arguments of the exact parameter kinds for\ndirect calls within the module. A helper may follow the caller. Methods,\nrecursion, unproved callees and iteration over collections or ECS rows\nstay on ordinary AOT. Move the numeric part of a system to a top-level\nfunction to make it eligible.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Inspect a helper call",
+        "level": 3,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Save the three functions as `ticks.gravity`, removing the return annotations\nfor the standalone CLI as in the movement example. Use a separate output\ndirectory for each build.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python $tool ticks.gravity --gravity $gravity --module ticks --backend typed-llvm --inline off --output off/ticks.a\npython $tool ticks.gravity --gravity $gravity --module ticks --backend typed-llvm --inline auto --output auto/ticks.a\npython $tool ticks.gravity --gravity $gravity --module ticks --backend typed-c --inline auto --output typed/ticks.a\nGet-Content auto/ticks.selection.json\nllvm-objdump -dr off/ticks.a\nllvm-objdump -dr auto/ticks.a",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In `functions`, find `advanceTicks`. Follow its `calls` entry for `stepValue`\nto the target index, source line and decision. The default `auto` policy\nallows a leaf with no loop and at most 32 operation records, including\narguments and returns. Its record count times the number of selected call\nsites must be at most 128. Larger helpers stay callable through a direct\ntyped call. `off` retains the typed calls. Every helper keeps its checked\nexport.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The selection report records the compiler's decision. The generated\n`.scalar.ll` still shows the call before optimization. In the disassembly,\nlook inside the caller's scalar symbol for a call or relocation to the\nhelper's scalar symbol. It disappears with automatic inlining in this\nexample. Calls to runtime budget and depth checks remain.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the Windows control flow trial, automatic LLVM inlining cut the\n100,000-call batch time by another 7% after typed loops and direct calls\nwere enabled. The full reduction from the previous LLVM build was about\n77%. For scheduled updates with 120 and 512 actors, both median intervals\nincluded zero. The test excluded rendering. See\n`specs/101-adascript-llvm-flow/comparison.md` for the four builds and limits.",
         "level": 0,
         "links": []
       },

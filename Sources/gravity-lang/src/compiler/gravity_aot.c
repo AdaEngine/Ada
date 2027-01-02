@@ -716,10 +716,17 @@ static bool generate(emitter *e, gnode_t *ast) {
             }
         }
     }
+    ga_proof *proof = e->ir ? ga_prove_module(e) : NULL;
+    if (e->ir && !proof) return false;
+    if (proof) {
+        for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
+            if (proof[i].flow && proof[i].result) { ga_flow_runtime(e); break; }
+        }
+    }
     for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
         gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i);
         e->function=f; e->owner=ga_function_owner(e,f); e->temporary=0; e->suspension=0;
-        ga_kind scalar = e->ir ? ga_typed_function(e, i) : GA_UNKNOWN;
+        ga_kind scalar = e->ir ? ga_typed_function(e, i, proof) : GA_UNKNOWN;
         if (f->is_async) { coroutine(e,f); continue; }
         size_t arity=gnode_array_size(f->params)-1;
         ga_put(e,"static gravity_aot_value "); ga_function_name(e,f);
@@ -744,10 +751,11 @@ static bool generate(emitter *e, gnode_t *ast) {
                 ga_put(e,")) goto ga_exit;\n");
             }
         }
-        if (scalar) ga_typed_call(e, i, scalar);
+        if (scalar) ga_typed_call(e, i, scalar, proof[i].flow);
         stmt(e,(gnode_t *)f->block);
         ga_put(e,"goto ga_exit;\nga_exit:\nctx->callbacks=base; --ctx->depth;\nreturn ctx->error?gravity_aot_null():result;\n}\n");
     }
+    free(proof);
     emit_thunks(e);
     ga_metadata(e); return !e->failed;
 }

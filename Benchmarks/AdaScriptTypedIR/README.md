@@ -95,3 +95,56 @@ d["engine"].write_json(out / "replication.json", {"measured": estimate(blocks), 
 For the original integer regression control use `build_variant` without
 `scalars` and replay the old and new LLVM builds with `measure`. Keep the
 original input, executable manifests and world dependency directory fixed.
+
+## Four-way control flow experiment (101)
+
+Use the Windows x64 release environment and the same prepared 097 world
+archive described above. Keep this runner and its inputs byte-identical.
+Start with the 100 Gravity sources, including its original archive builder.
+Use a fresh output directory. Freeze before changing Gravity, then build
+and compare with the 101 compiler. Avoid concurrent tests during comparison.
+
+```powershell
+$bench = "Benchmarks/AdaScriptTypedIR/flow.py"
+$out = ".build-tools/flow101"
+$world = ".build-tools/lifetime097-ABC-3"
+python $bench freeze --out $out --world $world
+# Switch only the compiler and archive tools to 101.
+python -m unittest discover -s Benchmarks/AdaScriptTypedIR -p test_typed_ir.py
+python $bench build --out $out --world $world
+python $bench compare --out $out --world $world
+```
+
+A is frozen LLVM. B is LLVM with typed branches, loops and calls and
+`--inline off`. C enables automatic inlining. D uses the same policy with
+typed C11. The ordinary builds are correctness controls. The old scalar
+workload under `scalar/` is a separate regression control.
+
+The changing-input test runs 100,000 exported calls per batch with zero
+through eight ticks and checks the sum and total fuel. The world runs 0,
+1, 2 and 8 ticks per actor in successive updates. It removes the initial
+bonus to preserve the independent score oracle. Traversal, host calls,
+temporary list and object creation and region teardown remain part of the
+timed CPU update. Rendering and GPU presentation are outside the test.
+
+The runner verifies manifests, prepared inputs and ordinary C output.
+It shuffles all 24 orders with seed 101. Inspect `comparison/blocks.json`
+and the CSVs alongside `results.json`. In a pair key the first variant is
+the denominator, so AC is C relative to A. For LLVM relative to typed C11
+use the original paired values in this order.
+
+```python
+import runpy
+from pathlib import Path
+
+d = runpy.run_path("Benchmarks/AdaScriptTypedIR/flow.py")
+raw = Path(".build-tools/flow101/comparison/blocks.json")
+read, estimate = d["read"], d["estimate"]
+blocks = read(raw)
+print(estimate(blocks, "DC"))
+```
+
+Check `frame.selection.json` against `llvm-objdump -dr frame.a` for each
+build. Inspect the scalar caller, since the separately exported helper is
+expected to survive. See `specs/101-adascript-llvm-flow/comparison.md` for
+results and interpretation.

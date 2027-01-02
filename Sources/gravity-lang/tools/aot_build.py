@@ -192,8 +192,12 @@ def verify_selection(functions):
             or not isinstance(function.get("params"), list)
             or len(function["params"]) != function["arity"]
             or any(t not in (*SCALARS, "Unknown") for t in function["params"])
+            or type(function.get("flow")) is not bool
             or type(function.get("selected")) is not bool
-            or (not function["selected"] and (function.get("ops") != [] or function.get("result") != "Unknown"))
+            or (
+                not function["selected"]
+                and (function["flow"] or function.get("ops") != [] or function.get("result") != "Unknown")
+            )
         ):
             raise ValueError(f"Invalid scalar selection at index {index}. Rebuild the Gravity compiler.")
 
@@ -203,7 +207,17 @@ def scalar_companion(args, stage, functions, triple):
     suffix = "ll" if llvm else "c"
     module = args.module
     verify_selection(functions)
-    bodies = [scalar_body(f, module, llvm) for f in functions if f["selected"]]
+    from aot_flow import companions
+
+    bodies = companions(
+        module,
+        functions,
+        args.inline,
+        llvm,
+        scalar_body,
+        constant,
+        llvm_expression if llvm else c_expression,
+    )
     header = f'target triple = "{triple}"\n' if llvm else "#include <stdint.h>\n"
     scalar = stage / f"{module}.scalar.{suffix}"
     scalar.write_text("\n".join([header, *bodies]), encoding="utf-8")
@@ -211,6 +225,7 @@ def scalar_companion(args, stage, functions, triple):
     selection = {
         "module": module,
         "requested": args.backend,
+        "inline": args.inline,
         "effective": args.backend if bodies else "generic",
         "target": triple,
         "functions": functions,
@@ -249,7 +264,11 @@ def main():
         default=[],
         help="Additional compiler flag; use --cflag=-flag",
     )
+    parser.add_argument("--inline", choices=("auto", "off"), help="Typed helper inlining policy")
     args = parser.parse_args()
+    if args.inline and not args.backend:
+        parser.error("--inline requires a typed backend")
+    args.inline = args.inline or "auto"
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", args.module):
         parser.error("module must be an ASCII identifier starting with a letter")
     runtime_headers = (
@@ -374,7 +393,16 @@ def main():
                     flags = compile_args if scalar.suffix == ".c" else [args.cc, "-O2", "-Werror", *target_flags]
                     scalar_object = stage / f"{args.module}.scalar.o"
                     subprocess.run(
-                        [*flags, *args.cflag, "-fno-fast-math", "-ffp-contract=off", "-c", scalar, "-o", scalar_object],
+                        [
+                            *flags,
+                            *args.cflag,
+                            "-fno-fast-math",
+                            "-ffp-contract=off",
+                            "-c",
+                            scalar,
+                            "-o",
+                            scalar_object,
+                        ],
                         check=True,
                     )
                     objects.append(str(scalar_object))

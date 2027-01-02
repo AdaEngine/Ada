@@ -112,7 +112,7 @@ type decisions and preserve the original native entry checks.
 
 - Use plain `Int`, `Float` and `Bool` parameters on synchronous top-level
   functions. Declare one initialized local per statement. A new assignment
-  can reuse that local if it keeps the same type. End with a single return.
+  can reuse that local if it keeps the same type.
 - Numeric expressions support unary signs, addition, subtraction,
   multiplication and comparisons. Integer operations wrap at 64 bits.
   Mixed arithmetic and comparisons convert the integer operand to a
@@ -120,7 +120,7 @@ type decisions and preserve the original native entry checks.
   `Float` to a `Float` parameter, even for a whole number such as `10.0`.
 - Booleans support negation, equality, inequality, `&&` and `||`. The two
   operands of a supported binary expression are evaluated in source order.
-- A loop, branch, method, call, division, reference, lifetime qualifier or
+- A method, dynamic call, division, reference, lifetime qualifier or
   change of local type keeps the entire function on the ordinary path when
   ordinary AOT supports it. The report explains each exclusion. Keep using
   the VM and lifetime contracts as before, including checks with contracts Off.
@@ -139,6 +139,100 @@ The integer experiment in `specs/098-adascript-typed-ir` found matching
 machine code in both typed builds and no repeatable speedup for a scheduled
 game update. See `Benchmarks/AdaScriptTypedIR` for the scalar workload and
 `specs/100-adascript-llvm-types` for its measured coverage and timings.
+
+## Run branches and loops in typed code
+
+Use a typed helper when the same calculation runs for every actor. This
+example gives the actor one extra unit on the first tick.
+
+```adascript
+func stepValue(value: Int, boosted: Bool) -> Int {
+    if (boosted) { return value + 2; }
+    else { return value + 1; }
+}
+
+func advanceTicks(start: Int, ticks: Int) -> Int {
+    var value = start;
+    var i = 0;
+    while (i < ticks) {
+        value = stepValue(value, i == 0);
+        i = i + 1;
+    }
+    return value;
+}
+```
+
+Starting at 10 gives 10, 12 and 14 for zero, one and three ticks. With
+three ticks, allow at least two levels of call depth and eight units of
+execution budget. Entry costs one, four loop tests cost four and three
+helper entries cost three. A budget of seven fails at the final test.
+Inlining preserves these charges and the depth limit.
+
+For an integer range, the host must also provide an allocator on the
+native context. Both backends allocate the same range as ordinary AOT.
+
+```adascript
+func sumUntil(start: Int, endValue: Int, stop: Int) -> Int {
+    var total = 0;
+    for (var i in start...endValue) {
+        if (i == stop) { break; }
+        if (i == 0) { continue; }
+        total = total + i;
+    }
+    return total;
+}
+```
+
+`sumUntil(3, -2, -1)` adds 3, 2 and 1, skips zero and stops at −1. It
+returns 6 and spends six units including entry. Each attempt to advance
+costs one. A `break` skips the final test. With equal bounds, `...` visits
+the endpoint once and `..<` visits nothing. Both forms can count down.
+A missing allocator or an exhausted arena can fail even on an empty range.
+
+Use `if`, `else if`, optional `else`, nested `while`, direct integer ranges,
+`break`, `continue` and early returns. All paths to a read must initialize
+the local with the same type. Every reachable exit must return the same
+scalar kind. Use positional arguments of the exact parameter kinds for
+direct calls within the module. A helper may follow the caller. Methods,
+recursion, unproved callees and iteration over collections or ECS rows
+stay on ordinary AOT. Move the numeric part of a system to a top-level
+function to make it eligible.
+
+### Inspect a helper call
+
+Save the three functions as `ticks.gravity`, removing the return annotations
+for the standalone CLI as in the movement example. Use a separate output
+directory for each build.
+
+```powershell
+python $tool ticks.gravity --gravity $gravity --module ticks --backend typed-llvm --inline off --output off/ticks.a
+python $tool ticks.gravity --gravity $gravity --module ticks --backend typed-llvm --inline auto --output auto/ticks.a
+python $tool ticks.gravity --gravity $gravity --module ticks --backend typed-c --inline auto --output typed/ticks.a
+Get-Content auto/ticks.selection.json
+llvm-objdump -dr off/ticks.a
+llvm-objdump -dr auto/ticks.a
+```
+
+In `functions`, find `advanceTicks`. Follow its `calls` entry for `stepValue`
+to the target index, source line and decision. The default `auto` policy
+allows a leaf with no loop and at most 32 operation records, including
+arguments and returns. Its record count times the number of selected call
+sites must be at most 128. Larger helpers stay callable through a direct
+typed call. `off` retains the typed calls. Every helper keeps its checked
+export.
+
+The selection report records the compiler's decision. The generated
+`.scalar.ll` still shows the call before optimization. In the disassembly,
+look inside the caller's scalar symbol for a call or relocation to the
+helper's scalar symbol. It disappears with automatic inlining in this
+example. Calls to runtime budget and depth checks remain.
+
+In the Windows control flow trial, automatic LLVM inlining cut the
+100,000-call batch time by another 7% after typed loops and direct calls
+were enabled. The full reduction from the previous LLVM build was about
+77%. For scheduled updates with 120 and 512 actors, both median intervals
+included zero. The test excluded rendering. See
+`specs/101-adascript-llvm-flow/comparison.md` for the four builds and limits.
 
 ## Automatic Editor export
 

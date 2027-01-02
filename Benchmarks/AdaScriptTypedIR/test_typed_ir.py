@@ -28,6 +28,8 @@ func indirect(x: Int) { return renamed(x, 1); }
 class Example { func method(n: Int) { return n * 2; } }
 """
 SELECTED = {
+    "countDown",
+    "indirect",
     "damage",
     "adjusted",
     "renamed",
@@ -242,6 +244,116 @@ func opposite(a: Int) { return -(+a); }
             for llvm in (False, True):
                 with self.assertRaisesRegex(ValueError, "Invalid"):
                     emit(record, "fixture", llvm)
+
+    def test_native_flow(self):
+        rules = (HERE / "flow_workload.ada").read_text().split("@frame class")[0]
+        rules = rules[rules.index("func stepValue") :].replace(" -> Int", "")
+        source = (
+            """
+func marked(a: Int,b: Int) { return advanceTicks/*$ada:markedCall*/(a,b); }
+func noFrame(a: Int) { return __adaLifetimeRuntime.__adaLifetimeList/*$ada:markedList*/(1,a); }
+func chain(a: Int, b: Int) { return twice(advanceTicks(a,b)); }
+func twice(x: Int) { return x+x; }
+func half(a: Int, b: Int) {
+    var total=0;
+    for (var k in a..<b) { total=total+k; }
+    return total;
+}
+func nested(a: Int, b: Int) {
+    var t=a;
+    var n=0;
+    while (n<b) {
+        n=n+1;
+        var k=0;
+        while (true) {
+            k=k+1;
+            if (k==2) { continue; }
+            if (k>3) { break; }
+            t=t+1;
+        }
+    }
+    return t;
+}
+func decide(x: Float, y: Bool) {
+    var result=x;
+    if (!y) { var a=1; result=result*a; }
+    else if (x) { var b=2.0; result=x*b; }
+    if (x==0.0) { return 1.0; }
+    return result;
+}
+func spin(x: Int, y: Int) { while (x>y) { continue; } return x; }
+func recurse(a: Int) { if (a>0) { return recurse(a-1); } return 0; }
+func unproved(a: Int) { if (a>0) { return 1; } return false; }
+func mismatch(a: Int) { return decide(a, true); }
+"""
+            + rules
+        )
+        expected = {
+            "chain",
+            "twice",
+            "half",
+            "nested",
+            "decide",
+            "spin",
+            "advanceTicks",
+            "sumUntil",
+            "stepValue",
+        }
+        trace = self.check_host(
+            self.build("default", source),
+            "default",
+            "flow_checks.c",
+            "10000 flow cases",
+        )
+        for mode in ("typed-llvm", "typed-c"):
+            for inline in ("auto", "off"):
+                with self.subTest(mode=mode, inline=inline):
+                    folder = self.build(mode, source, () if inline == "auto" else ("--inline", inline))
+                    report = json.loads((folder / "fixture.selection.json").read_bytes())
+                    selected = {f["name"]: f for f in report["functions"] if f["selected"]}
+                    self.assertEqual(set(selected), expected, "Expected typed control flow")
+                    self.assertEqual(report["inline"], inline)
+                    self.assertEqual(
+                        selected["advanceTicks"]["calls"][0]["inlined"],
+                        inline == "auto",
+                    )
+                    self.assertFalse(selected["chain"]["calls"][0]["inlined"])
+                    self.assertEqual(
+                        trace,
+                        self.check_host(folder, mode, "flow_checks.c", "10000 flow cases"),
+                    )
+
+    def test_flow_module_namespace(self):
+        rules = (HERE / "flow_workload.ada").read_text().split("@frame class")[0]
+        step, loop = rules[rules.index("func stepValue") :].split("func advanceTicks")
+        source = ("func advanceTicks" + loop + step).replace("stepValue", "gain").replace(" -> Int", "")
+        source += "func outer(x: Int) { return big(x); }\nfunc big(x: Int) { return x" + "+1" * 20 + "; }"
+        for mode in ("typed-llvm", "typed-c"):
+            with self.subTest(mode=mode):
+                folder = self.build(mode, source, module="gravity_aot")
+                report = json.loads((folder / "gravity_aot.selection.json").read_bytes())
+                functions = {f["name"]: f for f in report["functions"]}
+                site = functions["advanceTicks"]["calls"][0]
+                self.assertEqual((site["name"], site["inlined"]), ("gain", True))
+                self.assertEqual(functions["outer"]["calls"][0]["reason"], "growth limit")
+
+    def test_flow_records_reject_invalid_edges(self):
+        path = self.root / "bad-flow.gravity"
+        path.write_text(FIXTURE)
+        data = subprocess.check_output([self.exe, "--emit-typed", path, "--module", "bad"])
+        functions = [json.loads(row) for row in data.split(b"\0")[0].splitlines()]
+        loop = next(f for f in functions if f["name"] == "countDown")
+        self.assertTrue(loop["selected"], "Expected typed control flow")
+        verify = runpy.run_path(str(GRAVITY / "tools/aot_flow.py"))["verify_flow"]
+        verify(loop, functions)
+        edits = [
+            loop["ops"][:-1],
+            [*loop["ops"][:-1], ["break", "Unknown", 0], loop["ops"][-1]],
+            [*loop["ops"][:-1], ["read", "Int", 8000], loop["ops"][-1]],
+        ]
+        for ops in edits:
+            with self.assertRaises(ValueError):
+                verify(dict(loop, ops=ops), functions)
 
     def test_native_selection_and_parity(self):
         reference = self.execute("default")
