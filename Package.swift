@@ -1633,8 +1633,8 @@ if !isWebExportEnabled && !isAndroidBuildEnabled {
 if let sagaPath = sagaCheckoutPath {
     package.dependencies.append(.package(name: "SAGA", path: sagaPath))
 } else {
-    // Android Vulkan orientation and swapchain sizing for unrotated frames.
-    let sagaRevision = "257de7af3bed4b70f6101a56368c19835acf7e18"
+    // Vulkan draw grouping, bounded window submissions and acceleration build ordering.
+    let sagaRevision = "013b612b881b8869939f177e9c799a141980cea8"
     package.dependencies.append(.package(
         url: "https://github.com/AdaEngine/SAGA.git",
         revision: sagaRevision
