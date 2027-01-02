@@ -318,9 +318,10 @@ private extension ModuleAnalyzer {
         var declaredType: AdaScriptType?
         if cursor < upperBound, document.tokens[cursor].text == ":" {
             cursor += 1
-            if cursor < upperBound, document.tokens[cursor].kind == .identifier {
-                declaredType = AdaScriptType(spelling: document.tokens[cursor].text)
-                cursor += 1
+            let parser = AdaScriptSyntaxParser(tokens: document.tokens, path: document.syntax.path)
+            if let parsed = parser.parseTypeReference(at: cursor, upperBound: upperBound) {
+                declaredType = parsed.value
+                cursor = parsed.nextIndex
             }
         }
         var initializerRange: Range<Int>?
@@ -428,7 +429,7 @@ private extension ModuleAnalyzer {
         for (offset, argument) in arguments.enumerated() where offset < callable.parameters.count {
             let expected = callable.parameters[offset]
             let actual = inferExpression(argument, tokens: document.tokens, scope: scope)
-            guard !expected.accepts(actual) else {
+            guard !expected.resolvingAliases(in: document).accepts(actual.resolvingAliases(in: document)) else {
                 continue
             }
             issues.append(
@@ -682,6 +683,25 @@ private extension ModuleAnalyzer {
 
         var cursor = range.lowerBound + 1
         while cursor + 1 < range.upperBound {
+            // An argument's members and indices describe the argument, not
+            // the result of the enclosing call.
+            if tokens[cursor].text == "(", let end = matchingIndex(
+                openingAt: cursor, opening: "(", closing: ")", upperBound: range.upperBound, tokens: tokens
+            ) {
+                cursor = end + 1
+                continue
+            }
+            if tokens[cursor].text == "[", let end = matchingIndex(
+                openingAt: cursor, opening: "[", closing: "]", upperBound: range.upperBound, tokens: tokens
+            ) {
+                switch type {
+                case let .list(element): type = element
+                case let .map(_, value): type = value
+                default: return .unknown
+                }
+                cursor = end + 1
+                continue
+            }
             guard tokens[cursor].text == ".", tokens[cursor + 1].kind == .identifier else {
                 cursor += 1
                 continue
@@ -742,6 +762,13 @@ private extension ModuleAnalyzer {
             }
             if name == "first" {
                 return AdaScriptMemberType(type: element)
+            }
+            if name == "push" || name == "pop" {
+                let signature = AdaScriptCallableType(
+                    parameters: name == "push" ? [element] : [],
+                    returnType: name == "push" ? .int : element
+                )
+                return AdaScriptMemberType(type: signature.returnType, callable: signature, kind: .method)
             }
             return nil
         default:

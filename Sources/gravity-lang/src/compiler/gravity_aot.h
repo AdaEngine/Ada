@@ -13,6 +13,10 @@ extern "C" {
  * The compiler retains ownership of its AST. No VM execution is performed. */
 GRAVITY_API bool gravity_compiler_emit_c(gravity_compiler_t *compiler, FILE *output,
                                        const char *prefix, gravity_delegate_t *delegate);
+/* Experimental build tool interface. The C module and scalar IR are a pair.
+ * Stage both streams and discard both on failure. */
+GRAVITY_API bool gravity_compiler_emit_typed(gravity_compiler_t *compiler, FILE *output,
+                                           const char *prefix, gravity_delegate_t *delegate, FILE *ir);
 #ifdef __cplusplus
 }
 #endif

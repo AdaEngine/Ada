@@ -17,6 +17,7 @@ public enum AdaScriptCommunityLowerer {
             "AdaSaveWriter", "AdaScriptableContext", "AdaSystemContext", "AdaTaskRuntime", "AdaUGCBudget", "AdaWorldContext"
         ]
         let coreTypes: Set<String> = ["Math", "String", "List", "Map", "Int", "Float", "Bool", "Range", "Closure", "Function"]
+        let signatureTypes = signatureTypeOffsets(in: source)
         let declaresInput = allowsProjectInputBinding && tokens.indices.contains { index in
             index + 3 < tokens.count && tokens[index].text == "var" && tokens[index + 1].text == "input" &&
                 tokens[index + 2].text == ":" && tokens[index + 3].text == "Input"
@@ -36,9 +37,33 @@ public enum AdaScriptCommunityLowerer {
                 let directCall = following.first?.text == "("
                 let memberCall = following.count >= 3 && following.first?.text == "." && tokens[index + 3].text == "("
                 let annotation = index > 0 && [":", "is"].contains(tokens[index - 1].text)
-                guard directCall || memberCall || annotation else { throw Failure.forbiddenAPI("mutable core type " + token.text) }
+                guard directCall || memberCall || annotation || signatureTypes.contains(token.startOffset) else {
+                    throw Failure.forbiddenAPI("mutable core type " + token.text)
+                }
             }
         }
+    }
+
+    /// Only parsed, erased type positions may use a primitive name as part of
+    /// a signature. A core type used as an expression remains restricted.
+    private static func signatureTypeOffsets(in source: String) -> Set<Int> {
+        guard source.contains("->") || source.contains("borrow") || source.contains("noescape") else { return [] }
+        let file = LifetimeFile(.init(path: "Community.ada", source: source))
+        var result = Set<Int>()
+        for (_, function) in file.functions {
+            if let body = function.bodyRange, body.lowerBound >= 2, let type = function.syntax.returnType,
+               type.isLifetimeScalar, file[body.lowerBound - 2] == type.displayName {
+                result.insert(file.tokens[body.lowerBound - 2].startOffset)
+            }
+            for parameter in function.syntax.parameters where parameter.lifetime != nil {
+                guard let range = parameter.typeRange, let first = file.indices[range.start],
+                      let last = file.ends[range.end], first <= last else { continue }
+                for index in first...last where ["Int", "Float", "Bool"].contains(file[index]) {
+                    result.insert(file.tokens[index].startOffset)
+                }
+            }
+        }
+        return result
     }
 
     public static func instrument(source: String) throws -> String {

@@ -55,6 +55,10 @@ public final class NativeInstance: @unchecked Sendable {
     let raw: gravity_aot_value
     public let typeName: String
 
+    /// Used only as a slot key under the owning module lock.
+    @_spi(Scripting)
+    public var lifetimeSlotKey: UInt { UInt(bitPattern: raw.object) }
+
     init(owner: NativeModule, raw: gravity_aot_value, typeName: String) {
         self.owner = owner; self.raw = raw; self.typeName = typeName
         owner.registerRoot(self)

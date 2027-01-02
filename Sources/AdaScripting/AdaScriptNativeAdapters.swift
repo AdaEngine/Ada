@@ -9,7 +9,7 @@ import AdaScriptCompilerCore
 import AdaTilemap
 import AdaUtils
 import Foundation
-import GravityAOT
+@_spi(Scripting) import GravityAOT
 import Math
 
 final class NativeInputHost: NativeHostObject {
@@ -51,7 +51,12 @@ final class NativeInputHost: NativeHostObject {
 /// The scheduler declares Commands access; all structural changes remain deferred.
 final class NativeWorldHost: NativeHostObject {
     private let scope: NativeCallbackScope
-    private let commands: Commands
+    private let destination: Commands
+    private var batch = AdaScriptCommandBatch()
+    private var commands: Commands { batch.destination(destination) }
+
+    func commit() { batch.commit(to: destination, in: navigator) }
+
     private let navigator: SceneNavigator?
     private let decals: Decal3DCommands?
     private let components: [RuntimeComponentDescriptor]
@@ -65,7 +70,8 @@ final class NativeWorldHost: NativeHostObject {
         decals: Decal3DCommands? = nil
     ) {
         self.scope = scope
-        self.commands = commands
+        self.destination = commands
+        batch.isolated = module.usesLifetimeRegions
         self.navigator = navigator
         self.decals = decals
         self.components = components
@@ -128,7 +134,7 @@ final class NativeWorldHost: NativeHostObject {
                 detached.append(component)
             }
             let id = commands.spawn(detachedComponents: detached).entityId
-            navigator?.trackSceneEntity(id)
+            batch.track(id, in: navigator)
             return .integer(Int64(id))
         case "despawn":
             guard arguments.count == 1, case .integer(let raw) = arguments[0], let id = Int(exactly: raw) else {

@@ -1,0 +1,2 @@
+# Module contract
+Preserve ABI 4, contracts 1, JSON lines followed by a zero byte and native C, diagnostics on stderr for typed mode. Each selected function carries parameter and result types, definitions and explicit operands with references to prior values. An invalid definition fails before archive replacement. The C boundary guards the tags and canonical Boolean representations and restores callbacks.

@@ -38,7 +38,12 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
         let value: (any Resource)?
     }
 
+    /// Two installations of the same asset have distinct identities. A request
+    /// never receives an identity until its prepared scene is committed.
+    package typealias Installation = WorldLifetime
+
     private struct ActiveScene: Sendable {
+        let installation = Installation()
         let source: Source
         let root: Entity
         let previousResources: [PreviousResource]
@@ -67,6 +72,11 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
 
     public init(world: World) {
         self.world = world
+    }
+
+    package var currentInstallation: Installation? {
+        let installation = lock.withLock { active?.installation }
+        return installation?.isActive == true ? installation : nil
     }
 
     /// Path of the active asset scene, if it was loaded from a path.
@@ -273,6 +283,8 @@ public final class SceneNavigator: Resource, @unchecked Sendable {
     private func install(_ scene: Scene, source: Source, in world: World) {
         let outgoing = lock.withLock { active }
         if let outgoing {
+            // Stop admitting work before callbacks can observe the handoff.
+            outgoing.installation.finish()
             let handlers = lock.withLock { willReplaceHandlers }
             for handler in handlers { handler() }
             world.removeEntity(outgoing.root, recursively: true)

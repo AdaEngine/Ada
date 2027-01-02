@@ -48,6 +48,9 @@ public final class NativeModule: @unchecked Sendable {
         guard module.pointee.abi_version == GRAVITY_AOT_ABI_VERSION else {
             throw NativeRuntimeError.incompatibleABI(module.pointee.abi_version)
         }
+        guard module.pointee.contract_version == GRAVITY_AOT_CONTRACT_VERSION, module.pointee.uses_regions <= 1 else {
+            throw NativeRuntimeError.malformedMetadata("Missing or incompatible AdaScript lifetime metadata. Rebuild the native module.")
+        }
         guard allocationLimit > 0, fuelPerCall > 0 else { throw NativeRuntimeError.allocationLimit }
         self.module = module; self.codeOwner = owner; self.allocationLimit = allocationLimit; self.fuelPerCall = fuelPerCall
         declarations = try nativeArray(module.pointee.declarations, module.pointee.declaration_count).map {
@@ -83,6 +86,40 @@ public final class NativeModule: @unchecked Sendable {
         context = .allocate(capacity: 1)
         context.initialize(to: gravity_aot_context_init(0))
         bridge = gravity_aot_host(get: Self.bridgeGet, set: Self.bridgeSet, call: Self.bridgeCall, next: Self.bridgeNext)
+    }
+
+    @_spi(Scripting)
+    public var usesLifetimeRegions: Bool { module.pointee.uses_regions == 1 }
+
+    /// Switch the current world only while the normal call lock is held. Page
+    /// memory is charged to the same module budget as ordinary native objects.
+    @_spi(Scripting)
+    public func withLifetimeState<Result>(
+        _ body: (UnsafeMutablePointer<gravity_lifetime>) throws -> Result
+    ) rethrows -> Result {
+        try lock.withLock {
+            guard let state = gravity_aot_lifetime_state(context) else { preconditionFailure("Missing AOT context") }
+            if state.pointee.allocate == nil {
+                state.pointee.allocate = Self.allocatePage
+                state.pointee.release = Self.releasePage
+                state.pointee.user = Unmanaged.passUnretained(self).toOpaque()
+                state.pointee.limit = allocationLimit
+            }
+            return try body(state)
+        }
+    }
+
+    private static let allocatePage: @convention(c) (UnsafeMutableRawPointer?, Int) -> UnsafeMutableRawPointer? = { data, size in
+        guard let owner = owner(data), size > 0, size <= owner.allocationLimit - owner.allocatedBytes else { return nil }
+        let pointer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
+        owner.allocatedBytes += size
+        return pointer
+    }
+
+    private static let releasePage: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int) -> Void = { data, page, size in
+        guard let owner = owner(data), let page else { return }
+        page.deallocate()
+        owner.allocatedBytes -= size
     }
 
     deinit {
@@ -263,6 +300,7 @@ public final class NativeModule: @unchecked Sendable {
 
     private func scope<T>(_ body: () throws -> T) throws -> T {
         guard !active else { throw NativeRuntimeError.reentrantCall }
+        gl_clear_error(gravity_aot_lifetime_state(context))
         active = true; context.pointee.error = 0; context.pointee.fuel = fuelPerCall; context.pointee.depth = 0
         context.pointee.host_generation &+= 1; hostError = nil
         context.pointee.allocate = Self.allocate
@@ -296,7 +334,26 @@ public final class NativeModule: @unchecked Sendable {
         }
     }
     private func check() throws {
-        guard context.pointee.error == 0 else { throw NativeRuntimeError.runtime(code: context.pointee.error, detail: hostError) }
+        guard context.pointee.error == 0 else {
+            let state = context.pointee.lifetime
+            let scope = state.scope == GL_FRAME ? "@frame" : state.scope == GL_SCENE ? "@scene" : "regional"
+            let detail: String?
+            switch Int(state.error) {
+            case GL_UNAVAILABLE: detail = "lifetime.unavailable: no \(scope) owner. Run inside a live world and installed scene."
+            case GL_EXPIRED: detail = "lifetime.expired: stale \(scope) access. Fetch a fresh value."
+            case GL_BUDGET:
+                detail = "lifetime.budget: \(scope) requested \(state.requested) bytes with \(state.remaining) left. Reduce the allocation."
+            case GL_OVERFLOW: detail = "lifetime.budget: \(scope) capacity overflow. Reduce the allocation."
+            case GL_BOUNDS: detail = "lifetime.bounds: invalid \(scope) list access. Check count first."
+            case GL_INCOMPATIBLE: detail = "lifetime.storage: incompatible \(scope) value. Copy a scalar field instead."
+            default:
+                detail = context.pointee.error == GRAVITY_AOT_LIMIT
+                    ? "Native execution limit exceeded. Reduce work per call."
+                    : hostError
+            }
+            let location = state.site.map { " " + String(cString: $0) } ?? ""
+            throw NativeRuntimeError.runtime(code: context.pointee.error, detail: detail.map { $0 + location })
+        }
     }
     private func encode(_ value: NativeValue) throws -> gravity_aot_value {
         switch value {

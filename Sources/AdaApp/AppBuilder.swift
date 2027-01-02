@@ -72,7 +72,13 @@ public final class AppWorlds {
     #endif
 
     /// The main world.
-    public var main: World
+    public var main: World {
+        didSet {
+            guard oldValue !== main else { return }
+            oldValue.simulationLifetime.finish()
+            main.attachSimulation()
+        }
+    }
 
     /// The subworlds.
     var subWorlds: [String: AppWorlds]
@@ -117,6 +123,8 @@ public final class AppWorlds {
     ) {
         self.main = main
         self.subWorlds = subWorlds
+        main.attachSimulation()
+        for subworld in subWorlds.values { subworld.main.attachSimulation() }
         self.logger = Logger(label: "org.adaengine.AdaApp.\(main.name ?? "UnknownWorld")")
     }
 }
@@ -366,13 +374,19 @@ extension AppWorlds {
     /// - Parameter subworld: The subworld.
     /// - Parameter name: The name of the subworld.
     public func addSubworld(_ subworld: consuming AppWorlds, by name: AppWorldName) {
+        if let old = subWorlds[name.rawValue], old.main !== subworld.main {
+            old.main.simulationLifetime.finish()
+        }
+        subworld.main.attachSimulation()
         self.subWorlds[name.rawValue] = subworld
     }
 
     /// Removes a subworld registered with ``addSubworld(_:by:)``.
     @discardableResult
     public func removeSubworld(by name: AppWorldName) -> AppWorlds? {
-        subWorlds.removeValue(forKey: name.rawValue)
+        let removed = subWorlds.removeValue(forKey: name.rawValue)
+        removed?.main.simulationLifetime.finish()
+        return removed
     }
 
     /// Add a plugin to the app.

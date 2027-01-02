@@ -1,4 +1,5 @@
 #if canImport(GravityAOT)
+import AdaECS
 import Foundation
 import GravityAOT
 
@@ -11,7 +12,27 @@ final class NativeAsyncRegistry: @unchecked Sendable {
     }
     private let lock = NSLock()
     private var entries: [Entry] = []
+    private let parent: NativeAsyncRegistry?
+    private weak var session: WorldLifetime?
+
+    init(parent: NativeAsyncRegistry? = nil) {
+        self.parent = parent
+    }
+
+    /// One group per installed world. The parent stops all live owners only
+    /// when the plugin is torn down. A removed world may be attached again.
+    func bind(to lifetime: WorldLifetime) throws {
+        try lock.withLock {
+            if session === lifetime { return }
+            guard lifetime.onEnd(for: self, { [weak self] in self?.cancelAll(stopOwners: false) }) else {
+                throw AdaScriptError.invalidManifest("lifetime.expired: cannot start tasks in a retired world. Reattach it first.")
+            }
+            session = lifetime
+        }
+    }
+
     func register(_ runtime: NativeAsyncRuntime) {
+        parent?.register(runtime)
         lock.withLock {
             entries.removeAll { $0.runtime == nil }
             entries.append(Entry(runtime))
@@ -52,8 +73,10 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
     private var operations: [any NativePendingOperation] = []
     private var active = true
     private var resumeOffset = 0
+    private let registry: NativeAsyncRegistry?
     init(module: NativeModule, registry: NativeAsyncRegistry? = nil) {
         self.module = module
+        self.registry = registry
         registry?.register(self)
     }
     deinit { cancelAll() }
@@ -65,6 +88,10 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
             "__adaRequireAvailable": .host(NativeConditions.game),
         ]
     }
+    func bind(to lifetime: WorldLifetime) throws {
+        try registry?.bind(to: lifetime)
+    }
+
     func advance(deltaTime: Double) {
         clock.advance(deltaTime)
         lock.withLock { operations.removeAll { $0.isDone } }
@@ -98,7 +125,7 @@ final class NativeAsyncRuntime: NativeHostObject, @unchecked Sendable {
                 case .completed, .cancelled: break
                 }
             } catch {
-                recorder.append("Native async task failed: \(error)")
+                recorder.append("Native async task failed: \(recorder.message(for: error))")
                 try? module.cancel(task)
             }
             _ = lock.withLock { tasks.removeValue(forKey: task.identifier) }

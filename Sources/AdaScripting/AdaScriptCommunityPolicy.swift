@@ -81,7 +81,7 @@ final class AdaScriptCommunityBudget: @unchecked Sendable {
                   let budget = GSValue(value: arguments[0], in: machine).toObjectOf(AdaScriptCommunityBudget.self),
                   budget.check() else {
                 gravity_vm_setslot(vm, gravity_value_from_null(), register)
-                gravity_vm_seterror_string(vm, "Community execution limit exceeded")
+                gravity_vm_interrupt_call(vm, "Community execution limit exceeded")
                 return false
             }
             gravity_vm_setslot(vm, gravity_value_from_bool(true), register)

@@ -147,11 +147,11 @@ static gnode_t *get_enclosing (gravity_parser_t *parser, gnode_n tag) {
 
 static void patch_token_node (gnode_t *node, gtoken_s token) {
     node->token = token;
-    
+
     if (node->tag == NODE_POSTFIX_EXPR) {
         gnode_postfix_expr_t *expr = (gnode_postfix_expr_t *)node;
         if (expr->id) expr->id->token = token;
-        
+
         size_t count = gnode_array_size(expr->list);
         for (size_t i=0; i<count; ++i) {
             gnode_t *subnode = (gnode_t *)gnode_array_get(expr->list, i);
@@ -439,7 +439,7 @@ static gnode_t *parse_function (gravity_parser_t *parser, bool is_declaration, g
     // performed once at variable declaration node level ad not inside the func node
     bool is_inside_var_declaration = ((marray_size(parser->vdecl) > 0) && (marray_last(parser->vdecl) == 1));
     func->is_closure = is_inside_var_declaration;
-    
+
     // parse optional semicolon
     if (!is_inside_var_declaration) parse_semicolon(parser);
 
@@ -463,11 +463,11 @@ static char *cstring_from_token (gravity_parser_t *parser, gtoken_s token) {
 
 static gnode_t *local_store_declaration (gravity_parser_t *parser, const char *identifier, const char *annotation_type, gtoken_t access_specifier, gtoken_t storage_specifier, gnode_t *declaration) {
     gnode_r *decls = gnode_array_create();
-    
+
     gnode_variable_decl_t *vdecl = (gnode_variable_decl_t *)gnode_variable_decl_create(declaration->token, TOK_KEY_VAR, access_specifier, storage_specifier, decls, LAST_DECLARATION());
     gnode_t *decl = gnode_variable_create(declaration->token, identifier ? string_dup(identifier) : NULL, annotation_type, declaration, LAST_DECLARATION(), vdecl);
     gnode_array_push(decls, decl);
-    
+
     return (gnode_t *)vdecl;
 }
 
@@ -622,19 +622,19 @@ static gnode_t *parse_optional_default_value (gravity_parser_t *parser) {
     DECLARE_LEXER;
     gnode_t     *default_value = NULL;
     gtoken_t    peek = gravity_lexer_peek(lexer);
-    
+
     // optional literal default value
     // function foo (a: string = "Hello", b: number = 3)
     // type annotation not enforced here
-    
+
     // check for optional default value
     if (peek == TOK_OP_ASSIGN) {
         gravity_lexer_next(lexer); // consume TOK_OP_ASSIGN
-        
+
         // parse literal value
         default_value = parse_literal_expression(parser);
     }
-    
+
     return default_value;
 }
 
@@ -968,7 +968,7 @@ static gnode_t *parse_analyze_literal_string (gravity_parser_t *parser, gtoken_s
                     if (subnode) {
                         // subnode contains information from a temp lexer so let's fix it
                         patch_token_node(subnode, token);
-                        
+
                         if (!r) r = gnode_array_create();
                         if (length) gnode_array_push(r, gnode_literal_string_expr_create(token, buffer, length, true, LAST_DECLARATION()));
                         gnode_array_push(r, subnode);
@@ -1134,7 +1134,7 @@ static gnode_r *parse_arguments_expression (gravity_parser_t *parser, cstring_r 
             // this fixes syntax errors like System.print("Hello" " World")
             arg_expected = (peek == TOK_OP_COMMA);
         }
-        
+
     }
 
     if (has_named_arguments) {
@@ -1163,6 +1163,7 @@ static gnode_t *parse_postfix_expression (gravity_parser_t *parser, gtoken_t tok
     gnode_r *list = gnode_array_create();
     while (1) {
         gnode_t *node = NULL;
+        char *site = gravity_lexer_copy_site(lexer);
 
         if (tok == TOK_OP_OPEN_SQUAREBRACKET) {
             gnode_t *expr = parse_expression(parser);
@@ -1188,6 +1189,7 @@ static gnode_t *parse_postfix_expression (gravity_parser_t *parser, gtoken_t tok
         }
 
         // add subnode to list
+        ((gnode_postfix_subexpr_t *)node)->site = site;
         gnode_array_push(list, node);
 
         // check if postifx expression has more sub-nodes
@@ -1497,7 +1499,7 @@ static gnode_t *parse_getter_setter (gravity_parser_t *parser) {
 
 	// read current token to extract node total length
 	gtoken_s end_token = gravity_lexer_token(lexer);
-	
+
     // a compound node is used to capture getter and setter
     return gnode_block_stat_create(NODE_COMPOUND_STAT, token_block, functions, LAST_DECLARATION(), end_token.position + end_token.length - token_block.position);
 
@@ -1716,7 +1718,7 @@ static gnode_t *parse_enum_declaration (gravity_parser_t *parser, gtoken_t acces
                         //enum_literal->value.n64 = -enum_literal->value.n64;
                         temp = gnode_literal_int_expr_create(enum_value->base.token, -enum_literal->value.n64, LAST_DECLARATION());
                     }
-                    
+
                     if (temp) {
                         gnode_free((gnode_t *)enum_value);
                         enum_value = (gnode_base_t *)temp;
@@ -2061,7 +2063,7 @@ loop:
     // parse optional default LITERAL value
     default_value = parse_optional_default_value(parser);
     if (default_value && has_default_values) *has_default_values = true;
-    
+
     // fill parameters array with the new node
     node = gnode_variable_create(token, identifier, type_annotation, default_value, LAST_DECLARATION(), NULL);
     if (node) gnode_array_push(params, node);
@@ -2113,7 +2115,7 @@ static gnode_t *parse_unittest_macro (gravity_parser_t *parser) {
     //        error_col: number;
     //        result: LITERAL;
     // '}' ';'?
-    
+
     // sanity check: unittest macro must be root of the document
     // 1. parse_statement
     // 2. parse_macro_statement
@@ -2396,7 +2398,7 @@ static gnode_t *parse_flow_statement (gravity_parser_t *parser) {
 
 	// read current token to extract node total length
 	gtoken_s end_token = gravity_lexer_token(lexer);
-	
+
 	return gnode_flow_stat_create(token, cond, stmt1, stmt2, LAST_DECLARATION(), end_token.position + end_token.length - token.position);
 }
 
@@ -2481,11 +2483,11 @@ static gnode_t *parse_loop_statement (gravity_parser_t *parser) {
         // parse for statement
         stmt = parse_statement(parser);
     }
-    
+
 return_node:
     // read current token to extract node total length
     end_token = gravity_lexer_token(lexer);
-    
+
     // return loop node
     return gnode_loop_stat_create(token, cond, stmt, expr, LAST_DECLARATION(), end_token.position + end_token.length - token.position);
 }
@@ -2940,7 +2942,7 @@ static void parser_register_optional_classes (gravity_parser_t *parser) {
             ++i;
         }
     }
-    
+
     // register a variable declaration node in global statements
     gnode_t *node = gnode_variable_decl_create(NO_TOKEN, TOK_KEY_VAR, 0, TOK_KEY_EXTERN, decls, LAST_DECLARATION());;
     gnode_array_push(parser->statements, (gnode_t *)node);
@@ -3032,7 +3034,7 @@ gravity_parser_t *gravity_parser_create (const char *source, size_t len, uint32_
     if (!parser->declarations) goto abort_init;
 
     marray_init(parser->vdecl);
-    
+
     parser->last_error_lineno = UINT32_MAX;
     return parser;
 

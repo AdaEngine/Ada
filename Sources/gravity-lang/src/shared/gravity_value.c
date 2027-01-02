@@ -27,7 +27,7 @@ static gravity_map_t *gravity_map_deserialize (gravity_vm *vm, json_value *json)
 static void gravity_hash_serialize (gravity_hash_t *table, gravity_value_t key, gravity_value_t value, void *data) {
     #pragma unused(table)
     json_t *json = (json_t *)data;
-    
+
     if (VALUE_ISA_CLOSURE(value)) value = VALUE_FROM_OBJECT(VALUE_AS_CLOSURE(value)->f);
 
     if (VALUE_ISA_FUNCTION(value)) {
@@ -91,11 +91,11 @@ void gravity_module_free (gravity_vm *vm, gravity_module_t *m) {
 
 uint32_t gravity_module_size (gravity_vm *vm, gravity_module_t *m) {
     SET_OBJECT_VISITED_FLAG(m, true);
-    
+
     uint32_t hash_size = 0;
     gravity_hash_iterate2(m->htable, gravity_hash_internalsize, (void*)&hash_size, (void*)vm);
     uint32_t module_size = (sizeof(gravity_module_t)) + string_size(m->identifier) + hash_size + gravity_hash_memsize(m->htable);
-    
+
     SET_OBJECT_VISITED_FLAG(m, false);
     return module_size;
 }
@@ -165,7 +165,7 @@ gravity_class_t *gravity_class_new_single (gravity_vm *vm, const char *identifie
     c->superclass = NULL;
     c->nivars = nivar;
     marray_init(c->inames);
-    
+
     c->htable = gravity_hash_create(0, gravity_value_hash, gravity_value_equals, gravity_hash_keyfree, NULL);
     if (nivar) {
         c->ivars = (gravity_value_t *)mem_alloc(NULL, nivar * sizeof(gravity_value_t));
@@ -182,7 +182,7 @@ gravity_class_t *gravity_class_new_pair (gravity_vm *vm, const char *identifier,
 
     char buffer[512];
     snprintf(buffer, sizeof(buffer), "%s meta", identifier);
-    
+
     // ivar count/grow is managed by gravity_class_setsuper
     gravity_class_t *meta = gravity_class_new_single(vm, buffer, nsvar);
     meta->objclass = gravity_class_object;
@@ -225,7 +225,7 @@ int16_t gravity_class_add_ivar (gravity_class_t *c, const char *identifier) {
 int16_t gravity_class_ivar_index (gravity_class_t *c, const char *identifier) {
     // -1 means NOT FOUND
     if (!identifier) return -1;
-    
+
     size_t n = marray_size(c->inames);
     for (size_t i=0; i<n; i++) {
         gravity_value_t v = marray_get(c->inames, i);
@@ -266,10 +266,10 @@ void gravity_class_setxdata (gravity_class_t *c, void *xdata) {
 void gravity_class_serialize (gravity_class_t *c, json_t *json) {
     const char *label = json_get_label(json, c->identifier);
     json_begin_object(json, label);
-    
+
     json_add_cstring(json, GRAVITY_JSON_LABELTYPE, GRAVITY_JSON_CLASS);     // MANDATORY 1st FIELD
     json_add_cstring(json, GRAVITY_JSON_LABELIDENTIFIER, c->identifier);    // MANDATORY 2nd FIELD
-    
+
     // avoid write superclass name if it is the default Object one
     if ((c->superclass) && (c->superclass->identifier) && (strcmp(c->superclass->identifier, GRAVITY_CLASS_OBJECT_NAME) != 0)) {
         json_add_cstring(json, GRAVITY_JSON_LABELSUPER, c->superclass->identifier);
@@ -283,7 +283,7 @@ void gravity_class_serialize (gravity_class_t *c, json_t *json) {
     // number of instance (and static) variables
     json_add_int(json, GRAVITY_JSON_LABELNIVAR, c->nivars);
     if ((c != meta) && (meta->nivars > 0)) json_add_int(json, GRAVITY_JSON_LABELSIVAR, meta->nivars);
-    
+
     // ivar names
     size_t n = marray_size(c->inames);
     if (n > 0) {
@@ -367,7 +367,7 @@ gravity_class_t *gravity_class_deserialize (gravity_vm *vm, json_value *json) {
                 gravity_class_grow(meta, (uint32_t)value->u.integer);
                 continue;
             }
-            
+
             // inames
             if (string_casencmp(key, GRAVITY_JSON_LABELINAMES, strlen(key)) == 0) {
                 uint32_t m = value->u.array.length;
@@ -438,7 +438,7 @@ static void gravity_class_free_internal (gravity_vm *vm, gravity_class_t *c, boo
     if (c->identifier) mem_free((void *)c->identifier);
     if (c->superlook) mem_free((void *)c->superlook);
     marray_destroy(c->inames);
-    
+
     if (!skip_base) {
         // base classes have functions not registered inside VM so manually free all of them
         gravity_hash_iterate(c->htable, gravity_hash_interalfree, NULL);
@@ -503,7 +503,7 @@ gravity_closure_t *gravity_class_lookup_constructor (gravity_class_t *c, uint32_
 
 uint32_t gravity_class_size (gravity_vm *vm, gravity_class_t *c) {
     SET_OBJECT_VISITED_FLAG(c, true);
-    
+
     uint32_t class_size = sizeof(gravity_class_t) + (c->nivars * sizeof(gravity_value_t)) + string_size(c->identifier);
 
     uint32_t hash_size = 0;
@@ -626,7 +626,7 @@ gravity_value_t gravity_function_cpool_get (gravity_function_t *f, uint16_t i) {
 gravity_list_t *gravity_function_params_get (gravity_vm *vm, gravity_function_t *f) {
     #pragma unused(vm)
     gravity_list_t *list = NULL;
-    
+
     if (f->tag == EXEC_TYPE_NATIVE) {
         // written by user in Gravity
     } else if (f->tag == EXEC_TYPE_BRIDGED && f->xdata) {
@@ -634,7 +634,7 @@ gravity_list_t *gravity_function_params_get (gravity_vm *vm, gravity_function_t 
     } else if (f->tag == EXEC_TYPE_INTERNAL) {
         // native C function
     }
-    
+
     return list;
 }
 
@@ -663,59 +663,59 @@ static void gravity_function_array_dump (gravity_function_t *f, gravity_value_r 
             printf("%05zu\tNULL\n", i);
             continue;
         }
-        
+
         if (VALUE_ISA_UNDEFINED(v)) {
             printf("%05zu\tUNDEFINED\n", i);
             continue;
         }
-        
+
         if (VALUE_ISA_BOOL(v)) {
             printf("%05zu\tBOOL: %d\n", i, (v.n == 0) ? 0 : 1);
             continue;
         }
-        
+
         if (VALUE_ISA_INT(v)) {
             printf("%05zu\tINT: %" PRId64 "\n", i, (int64_t)v.n);
             continue;
         }
-        
+
         if (VALUE_ISA_FLOAT(v)) {
             printf("%05zu\tFLOAT: %g\n", i, (double)v.f);
             continue;
         }
-        
+
         if (VALUE_ISA_FUNCTION(v)) {
             gravity_function_t *vf = VALUE_AS_FUNCTION(v);
             printf("%05zu\tFUNC: %s\n", i, (vf->identifier) ? vf->identifier : "$anon");
             continue;
         }
-        
+
         if (VALUE_ISA_CLASS(v)) {
             gravity_class_t *c = VALUE_AS_CLASS(v);
             printf("%05zu\tCLASS: %s\n", i, (c->identifier) ? c->identifier: "$anon");
             continue;
-            
+
         }
-        
+
         if (VALUE_ISA_STRING(v)) {
             printf("%05zu\tSTRING: %s\n", i, VALUE_AS_CSTRING(v));
             continue;
         }
-        
+
         if (VALUE_ISA_LIST(v)) {
             gravity_list_t *value = VALUE_AS_LIST(v);
             size_t count = marray_size(value->array);
             printf("%05zu\tLIST: %zu items\n", i, count);
             continue;
-            
+
         }
-        
+
         if (VALUE_ISA_MAP(v)) {
             gravity_map_t *map = VALUE_AS_MAP(v);
             printf("%05zu\tMAP: %u items\n", i, gravity_hash_count(map->hash));
             continue;
         }
-        
+
         // should never reach this point
         assert(0);
     }
@@ -743,23 +743,23 @@ static void gravity_function_bytecode_serialize (gravity_function_t *f, json_t *
 
     json_add_string(json, GRAVITY_JSON_LABELBYTECODE, (const char *)hexchar, length);
     mem_free(hexchar);
-    
+
     // debug lineno
     if (!f->lineno) return;
-    
+
     ninst = f->ninsts;
     length = ninst * 2 * sizeof(uint32_t);
     hexchar = (uint8_t*) mem_alloc(NULL, sizeof(uint8_t) * length);
-    
+
     for (uint32_t k=0, i=0; i < ninst; ++i) {
         uint32_t value = f->lineno[i];
-        
+
         for (int32_t j=2*sizeof(value)-1; j>=0; --j) {
             uint8_t c = "0123456789ABCDEF"[((value >> (j*4)) & 0xF)];
             hexchar[k++] = c;
         }
     }
-    
+
     json_add_string(json, GRAVITY_JSON_LABELLINENO, (const char *)hexchar, length);
     mem_free(hexchar);
 }
@@ -813,10 +813,10 @@ void gravity_function_dump (gravity_function_t *f, code_dump_function codef) {
     if (f->tag == EXEC_TYPE_NATIVE) {
         if (marray_size(f->cpool)) printf("======= CONST POOL =======\n");
         gravity_function_array_dump(f, f->cpool);
-        
+
         if (marray_size(f->pname)) printf("======= PARAM NAMES =======\n");
         gravity_function_array_dump(f, f->pname);
-        
+
         if (marray_size(f->pvalue)) printf("======= PARAM VALUES =======\n");
         gravity_function_array_dump(f, f->pvalue);
 
@@ -870,7 +870,7 @@ void gravity_function_serialize (gravity_function_t *f, json_t *json) {
 
     const char *label = json_get_label(json, identifier);
     json_begin_object(json, label);
-    
+
     json_add_cstring(json, GRAVITY_JSON_LABELTYPE, GRAVITY_JSON_FUNCTION);  // MANDATORY 1st FIELD
     json_add_cstring(json, GRAVITY_JSON_LABELIDENTIFIER, identifier);       // MANDATORY 2nd FIELD (not for getter/setter)
     json_add_int(json, GRAVITY_JSON_LABELTAG, f->tag);
@@ -893,7 +893,7 @@ void gravity_function_serialize (gravity_function_t *f, json_t *json) {
         json_begin_array(json, GRAVITY_JSON_LABELPOOL);
         gravity_function_array_serialize(f, json, f->cpool);
         json_end_array(json);
-        
+
         // default values (if any)
         if (marray_size(f->pvalue)) {
             json_begin_array(json, GRAVITY_JSON_LABELPVALUES);
@@ -908,7 +908,7 @@ void gravity_function_serialize (gravity_function_t *f, json_t *json) {
             json_end_array(json);
         }
     }
-    
+
     json_end_object(json);
 }
 
@@ -1054,7 +1054,7 @@ gravity_function_t *gravity_function_deserialize (gravity_vm *vm, json_value *js
         if (string_casencmp(label, GRAVITY_JSON_LABELLINENO, label_size) == 0) {
             if (value->type == json_string) f->lineno = gravity_bytecode_deserialize(value->u.string.ptr, value->u.string.length, &f->ninsts);
         }
-        
+
         // arguments names
         if (string_casencmp(label, GRAVITY_JSON_LABELPNAMES, label_size) == 0) {
             if (value->type != json_array) goto abort_load;
@@ -1066,12 +1066,12 @@ gravity_function_t *gravity_function_deserialize (gravity_vm *vm, json_value *js
                 marray_push(gravity_value_t, f->pname, VALUE_FROM_STRING(NULL, r->u.string.ptr, r->u.string.length));
             }
         }
-        
+
         // arguments default values
         if (string_casencmp(label, GRAVITY_JSON_LABELPVALUES, label_size) == 0) {
             if (value->type != json_array) goto abort_load;
             if (f->tag != EXEC_TYPE_NATIVE) goto abort_load;
-            
+
             uint32_t m = value->u.array.length;
             for (uint32_t j=0; j<m; ++j) {
                 json_value *r = value->u.array.values[j];
@@ -1079,27 +1079,27 @@ gravity_function_t *gravity_function_deserialize (gravity_vm *vm, json_value *js
                     case json_integer:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_INT((gravity_int_t)r->u.integer));
                         break;
-                        
+
                     case json_double:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_FLOAT((gravity_float_t)r->u.dbl));
                         break;
-                        
+
                     case json_boolean:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_BOOL(r->u.boolean));
                         break;
-                        
+
                     case json_string:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_STRING(NULL, r->u.string.ptr, r->u.string.length));
                         break;
-                        
+
                     case json_object:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_UNDEFINED);
                         break;
-                        
+
                     case json_null:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_NULL);
                         break;
-                        
+
                     case json_none:
                     case json_array:
                         marray_push(gravity_value_t, f->pvalue, VALUE_FROM_NULL);
@@ -1107,7 +1107,7 @@ gravity_function_t *gravity_function_deserialize (gravity_vm *vm, json_value *js
                 }
             }
         }
-        
+
         // cpool
         if (string_casencmp(label, GRAVITY_JSON_LABELPOOL, label_size) == 0) {
             if (value->type != json_array) goto abort_load;
@@ -1197,7 +1197,13 @@ void gravity_function_free (gravity_vm *vm, gravity_function_t *f) {
     if (f->tag == EXEC_TYPE_NATIVE) {
         if (f->bytecode) mem_free((void *)f->bytecode);
         if (f->lineno) mem_free((void *)f->lineno);
-        
+        while (f->sites) {
+            gravity_lifetime_site_t *site = f->sites;
+            f->sites = site->next;
+            if (site->text) mem_free(site->text);
+            mem_free(site);
+        }
+
         // FREE EACH DEFAULT value
         size_t n = marray_size(f->pvalue);
         for (size_t i=0; i<n; i++) {
@@ -1205,7 +1211,7 @@ void gravity_function_free (gravity_vm *vm, gravity_function_t *f) {
             gravity_value_free(NULL, v);
         }
         marray_destroy(f->pvalue);
-        
+
         // FREE EACH PARAM name
         n = marray_size(f->pname);
         for (size_t i=0; i<n; i++) {
@@ -1213,7 +1219,7 @@ void gravity_function_free (gravity_vm *vm, gravity_function_t *f) {
             gravity_value_free(NULL, v);
         }
         marray_destroy(f->pname);
-        
+
         // DO NOT FREE EACH INDIVIDUAL CPOOL ITEM HERE
         marray_destroy(f->cpool);
     }
@@ -1222,11 +1228,13 @@ void gravity_function_free (gravity_vm *vm, gravity_function_t *f) {
 
 uint32_t gravity_function_size (gravity_vm *vm, gravity_function_t *f) {
     SET_OBJECT_VISITED_FLAG(f, true);
-    
+
     uint32_t func_size = sizeof(gravity_function_t) + string_size(f->identifier);
 
     if (f->tag == EXEC_TYPE_NATIVE) {
         if (f->bytecode) func_size += f->ninsts * sizeof(uint32_t);
+        for (gravity_lifetime_site_t *site = f->sites; site; site = site->next)
+            func_size += (uint32_t)sizeof(*site) + string_size(site->text);
         // cpool size
         size_t n = marray_size(f->cpool);
         for (size_t i=0; i<n; i++) {
@@ -1285,7 +1293,7 @@ gravity_closure_t *gravity_closure_new (gravity_vm *vm, gravity_function_t *f) {
 void gravity_closure_free (gravity_vm *vm, gravity_closure_t *closure) {
     #pragma unused(vm)
     if (closure->refcount > 0) return;
-    
+
     DEBUG_FREE("FREE %s", gravity_object_debug((gravity_object_t *)closure, true));
     if (closure->upvalue) mem_free(closure->upvalue);
     mem_free(closure);
@@ -1301,7 +1309,7 @@ uint32_t gravity_closure_size (gravity_vm *vm, gravity_closure_t *closure) {
         closure_size += sizeof(gravity_upvalue_t*);
         ++upvalue;
     }
-    
+
     SET_OBJECT_VISITED_FLAG(closure, false);
     return closure_size;
 }
@@ -1328,7 +1336,7 @@ void gravity_closure_blacken (gravity_vm *vm, gravity_closure_t *closure) {
         gravity_gray_object(vm, (gravity_object_t*)upvalue[0]);
         ++upvalue;
     }
-    
+
     // mark context (if any)
     if (closure->context) gravity_gray_object(vm, closure->context);
 }
@@ -1349,18 +1357,18 @@ gravity_upvalue_t *gravity_upvalue_new (gravity_vm *vm, gravity_value_t *value) 
 
 void gravity_upvalue_free(gravity_vm *vm, gravity_upvalue_t *upvalue) {
     #pragma unused(vm)
-    
+
     DEBUG_FREE("FREE %s", gravity_object_debug((gravity_object_t *)upvalue, true));
     mem_free(upvalue);
 }
 
 uint32_t gravity_upvalue_size (gravity_vm *vm, gravity_upvalue_t *upvalue) {
     #pragma unused(vm, upvalue)
-    
+
     SET_OBJECT_VISITED_FLAG(upvalue, true);
     uint32_t upvalue_size = sizeof(gravity_upvalue_t);
     SET_OBJECT_VISITED_FLAG(upvalue, false);
-    
+
     return upvalue_size;
 }
 
@@ -1407,7 +1415,7 @@ gravity_fiber_t *gravity_fiber_new (gravity_vm *vm, gravity_closure_t *closure, 
 
     // replace self with fiber instance
     frame->stackstart[0] = VALUE_FROM_OBJECT(fiber);
-    
+
     if (vm) gravity_vm_transfer(vm, (gravity_object_t*) fiber);
     return fiber;
 }
@@ -1476,7 +1484,7 @@ void gravity_fiber_seterror (gravity_fiber_t *fiber, const char *error) {
 
 uint32_t gravity_fiber_size (gravity_vm *vm, gravity_fiber_t *fiber) {
     SET_OBJECT_VISITED_FLAG(fiber, true);
-    
+
     // internal size
     uint32_t fiber_size = sizeof(gravity_fiber_t);
     fiber_size += fiber->stackalloc * sizeof(gravity_value_t);
@@ -1496,7 +1504,7 @@ uint32_t gravity_fiber_size (gravity_vm *vm, gravity_fiber_t *fiber) {
 
 void gravity_fiber_blacken (gravity_vm *vm, gravity_fiber_t *fiber) {
     gravity_vm_memupdate(vm, gravity_fiber_size(vm, fiber));
-    
+
     // gray call frame functions
     for (uint32_t i=0; i < fiber->nframes; ++i) {
         gravity_gray_object(vm, (gravity_object_t *)fiber->frames[i].closure);
@@ -1530,7 +1538,7 @@ void gravity_object_serialize (gravity_object_t *obj, json_t *json) {
 
 gravity_object_t *gravity_object_deserialize (gravity_vm *vm, json_value *entry) {
     // this function is able to deserialize ONLY objects with a type label
-    
+
     // sanity check
     if (entry->type != json_object) return NULL;
     if (entry->u.object.length == 0) return NULL;
@@ -1538,13 +1546,13 @@ gravity_object_t *gravity_object_deserialize (gravity_vm *vm, json_value *entry)
     // the first entry value must specify gravity object type
     const char *label = entry->u.object.values[0].name;
     json_value *value = entry->u.object.values[0].value;
-    
+
     if (string_casencmp(label, GRAVITY_JSON_LABELTYPE, 4) != 0) {
         // if no label type found then assume it is a map object
         gravity_map_t *m = gravity_map_deserialize(vm, entry);
         return (gravity_object_t *)m;
     }
-    
+
     // sanity check
     if (value->type != json_string) return NULL;
 
@@ -1566,7 +1574,7 @@ gravity_object_t *gravity_object_deserialize (gravity_vm *vm, json_value *entry)
         gravity_map_t *m = gravity_map_deserialize(vm, entry);
         return (gravity_object_t *)m;
     }
-    
+
     // RANGE case
     if (string_casencmp(value->u.string.ptr, GRAVITY_JSON_RANGE, value->u.string.length) == 0) {
         gravity_range_t *range = gravity_range_deserialize(vm, entry);
@@ -1653,7 +1661,7 @@ const char *gravity_object_debug (gravity_object_t *obj, bool is_free) {
 
 void gravity_object_free (gravity_vm *vm, gravity_object_t *obj) {
     if ((!obj) || (!OBJECT_IS_VALID(obj))) return;
-    
+
     if (obj->gc.free) obj->gc.free(vm, obj);
     else if (OBJECT_ISA_CLASS(obj)) gravity_class_free(vm, (gravity_class_t *)obj);
     else if (OBJECT_ISA_FUNCTION(obj)) gravity_function_free(vm, (gravity_function_t *)obj);
@@ -1671,10 +1679,10 @@ void gravity_object_free (gravity_vm *vm, gravity_object_t *obj) {
 
 uint32_t gravity_object_size (gravity_vm *vm, gravity_object_t *obj) {
     if ((!obj) || (!OBJECT_IS_VALID(obj))) return 0;
-    
+
     // check if object has already been visited (to avoid infinite loop)
     if (obj->gc.visited) return 0;
-    
+
     if (obj->gc.size) return obj->gc.size(vm, obj);
     else if (OBJECT_ISA_CLASS(obj)) return gravity_class_size(vm, (gravity_class_t *)obj);
     else if (OBJECT_ISA_FUNCTION(obj)) return gravity_function_size(vm, (gravity_function_t *)obj);
@@ -1715,30 +1723,30 @@ gravity_instance_t *gravity_instance_new (gravity_vm *vm, gravity_class_t *c) {
 
     instance->isa = gravity_class_instance;
     instance->objclass = c;
-    
+
     if (c->nivars) instance->ivars = (gravity_value_t *)mem_alloc(NULL, c->nivars * sizeof(gravity_value_t));
     for (uint32_t i=0; i<c->nivars; ++i) instance->ivars[i] = VALUE_FROM_NULL;
-    
+
     if (vm) gravity_vm_transfer(vm, (gravity_object_t*) instance);
     return instance;
 }
 
 gravity_instance_t *gravity_instance_clone (gravity_vm *vm, gravity_instance_t *src_instance) {
     gravity_class_t *c = src_instance->objclass;
-  
+
     gravity_instance_t *instance = (gravity_instance_t *)mem_alloc(NULL, sizeof(gravity_instance_t));
     instance->isa = gravity_class_instance;
     instance->objclass = c;
-    
+
     // if c is an anonymous class then it must be deeply copied
     if (gravity_class_is_anon(c)) {
         // clone class c and all its closures
     }
-    
+
     gravity_delegate_t *delegate = gravity_vm_delegate(vm);
 
     instance->xdata = (src_instance->xdata && delegate->bridge_clone) ? delegate->bridge_clone(vm, src_instance->xdata) : NULL;
-    
+
     if (c->nivars) instance->ivars = (gravity_value_t *)mem_alloc(NULL, c->nivars * sizeof(gravity_value_t));
     for (uint32_t i=0; i<c->nivars; ++i) instance->ivars[i] = src_instance->ivars[i];
 
@@ -1756,13 +1764,14 @@ void gravity_instance_setxdata (gravity_instance_t *i, void *xdata) {
 
 void gravity_instance_deinit (gravity_vm *vm, gravity_instance_t *i) {
     STATICVALUE_FROM_STRING(key, CLASS_DESTRUCTOR_NAME, strlen(CLASS_DESTRUCTOR_NAME));
-    
+
     // check for destructor
     gravity_closure_t *closure = gravity_class_lookup_closure(i->objclass, key);
     if (closure) gravity_vm_runclosure(vm, closure, VALUE_FROM_OBJECT(i), NULL, 0);
 }
 
 void gravity_instance_free (gravity_vm *vm, gravity_instance_t *i) {
+    if (vm && i) gl_drop_instance(gravity_vm_lifetime(vm),(uintptr_t)i);
     DEBUG_FREE("FREE %s", gravity_object_debug((gravity_object_t *)i, true));
 
     // check if bridged data needs to be freed too
@@ -1792,24 +1801,24 @@ gravity_closure_t *gravity_instance_lookup_event (gravity_instance_t *i, const c
 gravity_value_t gravity_instance_lookup_property (gravity_vm *vm, gravity_instance_t *i, gravity_value_t key) {
     gravity_closure_t *closure = gravity_class_lookup_closure(i->objclass, key);
     if (!closure) return VALUE_NOT_VALID;
-    
+
     // check if it is a real property
     gravity_function_t *func = closure->f;
     if (!func || func->tag != EXEC_TYPE_SPECIAL) return VALUE_NOT_VALID;
-    
+
     // check if it a computed property with a getter
     if (FUNCTION_ISA_GETTER(func)) {
         gravity_closure_t *getter = (gravity_closure_t *)func->special[EXEC_TYPE_SPECIAL_GETTER];
         if (gravity_vm_runclosure(vm, getter, VALUE_FROM_NULL, NULL, 0)) return gravity_vm_result(vm);
     }
-    
+
     // now I am sure that it is a real property (non-computed)
     return i->ivars[func->index];
 }
 
 uint32_t gravity_instance_size (gravity_vm *vm, gravity_instance_t *i) {
     SET_OBJECT_VISITED_FLAG(i, true);
-    
+
     uint32_t instance_size = sizeof(gravity_instance_t) + (i->objclass->nivars * sizeof(gravity_value_t));
 
     gravity_delegate_t *delegate = gravity_vm_delegate(vm);
@@ -1830,7 +1839,7 @@ void gravity_instance_blacken (gravity_vm *vm, gravity_instance_t *i) {
     for (uint32_t j=0; j<i->objclass->nivars; ++j) {
         gravity_gray_value(vm, i->ivars[j]);
     }
-    
+
     // xdata
     if (i->xdata) {
         gravity_delegate_t *delegate = gravity_vm_delegate(vm);
@@ -1840,13 +1849,13 @@ void gravity_instance_blacken (gravity_vm *vm, gravity_instance_t *i) {
 
 void gravity_instance_serialize (gravity_instance_t *instance, json_t *json) {
     gravity_class_t *c = instance->objclass;
-    
+
     const char *label = json_get_label(json, NULL);
     json_begin_object(json, label);
-    
+
     json_add_cstring(json, GRAVITY_JSON_LABELTYPE, GRAVITY_JSON_INSTANCE);
     json_add_cstring(json, GRAVITY_JSON_CLASS, c->identifier);
-    
+
     if (c->nivars) {
         json_begin_array(json, GRAVITY_JSON_LABELIVAR);
         for (uint32_t i=0; i<c->nivars; ++i) {
@@ -1854,7 +1863,7 @@ void gravity_instance_serialize (gravity_instance_t *instance, json_t *json) {
         }
         json_end_array(json);
     }
-    
+
     json_end_object(json);
 }
 
@@ -1893,7 +1902,7 @@ bool gravity_value_equals (gravity_value_t v1, gravity_value_t v2) {
     if (v1.isa != v2.isa) return false;
 
     // check same value for value types
-    if ((v1.isa == gravity_class_int) || (v1.isa == gravity_class_bool) || (v1.isa == gravity_class_null)) {
+    if (VALUE_ISA_LIFETIME(v1) || (v1.isa == gravity_class_int) || (v1.isa == gravity_class_bool) || (v1.isa == gravity_class_null)) {
         return (v1.n == v2.n);
     } else if (v1.isa == gravity_class_float) {
         #if GRAVITY_ENABLE_DOUBLE
@@ -1941,7 +1950,7 @@ uint32_t gravity_value_hash (gravity_value_t value) {
     if (value.isa == gravity_class_string)
         return VALUE_AS_STRING(value)->hash;
 
-    if ((value.isa == gravity_class_int) || (value.isa == gravity_class_bool) || (value.isa == gravity_class_null))
+    if (VALUE_ISA_LIFETIME(value) || (value.isa == gravity_class_int) || (value.isa == gravity_class_bool) || (value.isa == gravity_class_null))
         return gravity_hash_compute_int(value.n);
 
     if (value.isa == gravity_class_float)
@@ -1982,7 +1991,7 @@ void gravity_value_serialize (const char *key, gravity_value_t v, json_t *json) 
         json_add_null(json, key);
         return;
     }
-    
+
     // UNDEFINED (convention used to represent an UNDEFINED value)
     if (VALUE_ISA_UNDEFINED(v)) {
         if (json_option_isset(json, json_opt_no_undef)) {
@@ -2018,7 +2027,7 @@ void gravity_value_serialize (const char *key, gravity_value_t v, json_t *json) 
         gravity_function_serialize(VALUE_AS_FUNCTION(v), json);
         return;
     }
-    
+
     // CLOSURE
     if (VALUE_ISA_CLOSURE(v)) {
         json_set_label(json, key);
@@ -2064,7 +2073,7 @@ void gravity_value_serialize (const char *key, gravity_value_t v, json_t *json) 
         json_end_object(json);
         return;
     }
-    
+
     // RANGE
     if (VALUE_ISA_RANGE(v)) {
         json_set_label(json, key);
@@ -2078,17 +2087,18 @@ void gravity_value_serialize (const char *key, gravity_value_t v, json_t *json) 
         gravity_instance_serialize(VALUE_AS_INSTANCE(v), json);
         return;
     }
-    
+
     // FIBER
     if (VALUE_ISA_FIBER(v)) {
         return;
     }
-    
+
     // should never reach this point
     assert(0);
 }
 
 bool gravity_value_isobject (gravity_value_t v) {
+    if (VALUE_ISA_LIFETIME(v)) return false;
     // was:
     // if (VALUE_ISA_NOTVALID(v)) return false;
     // if (VALUE_ISA_INT(v)) return false;
@@ -2100,13 +2110,13 @@ bool gravity_value_isobject (gravity_value_t v) {
 
     if ((v.isa == NULL) || (v.isa == gravity_class_int) || (v.isa == gravity_class_float) ||
         (v.isa == gravity_class_bool) || (v.isa == gravity_class_null) || (v.p == NULL)) return false;
-    
+
     // extra check to allow ONLY known objects
     if ((v.isa == gravity_class_string) || (v.isa == gravity_class_object) || (v.isa == gravity_class_function) ||
         (v.isa == gravity_class_closure) || (v.isa == gravity_class_fiber) || (v.isa == gravity_class_class) ||
         (v.isa == gravity_class_instance) || (v.isa == gravity_class_module) || (v.isa == gravity_class_list) ||
         (v.isa == gravity_class_map) || (v.isa == gravity_class_range) || (v.isa == gravity_class_upvalue)) return true;
-    
+
     return false;
 }
 
@@ -2274,14 +2284,14 @@ void gravity_list_append_list (gravity_vm *vm, gravity_list_t *list1, gravity_li
 
 uint32_t gravity_list_size (gravity_vm *vm, gravity_list_t *list) {
     SET_OBJECT_VISITED_FLAG(list, true);
-    
+
     uint32_t internal_size = 0;
     size_t count = marray_size(list->array);
     for (size_t i=0; i<count; ++i) {
         internal_size += gravity_value_size(vm, marray_get(list->array, i));
     }
     internal_size += sizeof(gravity_list_t);
-    
+
     SET_OBJECT_VISITED_FLAG(list, false);
     return internal_size;
 }
@@ -2355,7 +2365,7 @@ static gravity_map_t *gravity_map_deserialize (gravity_vm *vm, json_value *json)
                 break;
             }
             case json_array: {
-                
+
             }
             default:
                 goto abort_load;
@@ -2372,12 +2382,12 @@ abort_load:
 
 uint32_t gravity_map_size (gravity_vm *vm, gravity_map_t *map) {
     SET_OBJECT_VISITED_FLAG(map, true);
-    
+
     uint32_t hash_size = 0;
     gravity_hash_iterate2(map->hash, gravity_hash_internalsize, (void *)&hash_size, (void *)vm);
     hash_size += gravity_hash_memsize(map->hash);
     hash_size += sizeof(gravity_map_t);
-    
+
     SET_OBJECT_VISITED_FLAG(map, false);
     return hash_size;
 }
@@ -2409,11 +2419,11 @@ void gravity_range_free (gravity_vm *vm, gravity_range_t *range) {
 
 uint32_t gravity_range_size (gravity_vm *vm, gravity_range_t *range) {
     #pragma unused(vm, range)
-    
+
     SET_OBJECT_VISITED_FLAG(range, true);
     uint32_t range_size = sizeof(gravity_range_t);
     SET_OBJECT_VISITED_FLAG(range, false);
-    
+
     return range_size;
 }
 
@@ -2429,20 +2439,20 @@ void gravity_range_serialize (gravity_range_t *r, json_t *json) {
 gravity_range_t *gravity_range_deserialize (gravity_vm *vm, json_value *json) {
     json_int_t from = 0;
     json_int_t to = 0;
-    
+
     uint32_t n = json->u.object.length;
     for (uint32_t i=1; i<n; ++i) { // from 1 to skip type
         const char *label = json->u.object.values[i].name;
         json_value *value = json->u.object.values[i].value;
         size_t label_size = strlen(label);
-        
+
         // from
         if (string_casencmp(label, GRAVITY_JSON_LABELFROM, label_size) == 0) {
             if (value->type != json_integer) goto abort_load;
             from = value->u.integer;
             continue;
         }
-        
+
         // to
         if (string_casencmp(label, GRAVITY_JSON_LABELTO, label_size) == 0) {
             if (value->type != json_integer) goto abort_load;
@@ -2450,9 +2460,9 @@ gravity_range_t *gravity_range_deserialize (gravity_vm *vm, json_value *json) {
             continue;
         }
     }
-    
+
     return gravity_range_new(vm, (gravity_int_t)from, (gravity_int_t)to, true);
-    
+
 abort_load:
     return NULL;
 }
@@ -2517,7 +2527,7 @@ uint32_t gravity_string_size (gravity_vm *vm, gravity_string_t *string) {
     SET_OBJECT_VISITED_FLAG(string, true);
     uint32_t string_size = (sizeof(gravity_string_t)) + string->alloc;
     SET_OBJECT_VISITED_FLAG(string, false);
-    
+
     return string_size;
 }
 

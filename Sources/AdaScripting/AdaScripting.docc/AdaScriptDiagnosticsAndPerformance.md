@@ -32,6 +32,11 @@ ignored. Tests should assert observable ECS state and diagnostics.
 
 ## Performance model
 
+<doc:AdaScriptLifetimeContracts> explains scoped storage, limit failures and
+how to separate allocation cost from time spent in the garbage collector.
+Count region resets in the frame that performed the work. Compare the same
+visits, results and tick sequence on each backend.
+
 Ada Script query execution traverses native archetypes and chunks. Component
 columns are bound once per chunk, and field access advances a typed pointer by
 row stride. A successful write mutates the component in place and updates its

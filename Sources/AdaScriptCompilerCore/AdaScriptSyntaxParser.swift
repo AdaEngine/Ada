@@ -1,5 +1,6 @@
 import Foundation
 struct AdaScriptParsedBinding: Sendable {
+    var declarationTokens: Range<Int>
     var initializerRange: Range<Int>?
     var syntax: AdaScriptBindingSyntax
 }
@@ -258,7 +259,7 @@ struct AdaScriptSyntaxParser {
         var endIndex = index + 1
         var problem: String?
         var values: [AdaScriptAnnotationArgument] = []
-        if index + 2 < upperBound, tokens[index + 2].text == "(" {
+        if nameToken.text != "noescape", index + 2 < upperBound, tokens[index + 2].text == "(" {
             if let closeIndex = matchingIndex(openingAt: index + 2, opening: "(", closing: ")", upperBound: upperBound) {
                 arguments = nameToken.text == "query"
                     ? queryArguments(in: (index + 3)..<closeIndex)
@@ -454,10 +455,23 @@ struct AdaScriptSyntaxParser {
             let nameToken = tokens[cursor]
             cursor += 1
             var declaredType: AdaScriptType?
+            var lifetime: AdaScriptParameterSyntax.Lifetime?
+            var lifetimeRange: AdaScriptSourceRange?
+            var typeRange: AdaScriptSourceRange?
             if cursor < parameterRange.upperBound, tokens[cursor].text == ":" {
                 cursor += 1
-                if let parsedType = parseTypeReference(at: cursor, upperBound: parameterRange.upperBound) {
+                if cursor + 1 < parameterRange.upperBound, tokens[cursor].text == "@",
+                   let qualifier = AdaScriptParameterSyntax.Lifetime(rawValue: tokens[cursor + 1].text) {
+                    lifetime = qualifier
+                    lifetimeRange = .init(start: tokens[cursor].range.start, end: tokens[cursor + 1].range.end)
+                    cursor += 2
+                }
+                let parsed = lifetime == .noescape
+                    ? parseFunctionType(at: cursor, upperBound: parameterRange.upperBound)
+                    : parseTypeReference(at: cursor, upperBound: parameterRange.upperBound)
+                if let parsedType = parsed {
                     declaredType = parsedType.value
+                    typeRange = .init(start: tokens[cursor].range.start, end: tokens[parsedType.nextIndex - 1].range.end)
                     cursor = parsedType.nextIndex
                 }
             }
@@ -466,7 +480,10 @@ struct AdaScriptSyntaxParser {
                 declaredType: declaredType,
                 hasDefaultValue: hasDefaultValue,
                 name: nameToken.text,
-                range: nameToken.range
+                range: nameToken.range,
+                lifetime: lifetime,
+                lifetimeRange: lifetimeRange,
+                typeRange: typeRange
             )
         }
     }
@@ -488,7 +505,7 @@ struct AdaScriptSyntaxParser {
         if cursor < upperBound, tokens[cursor].text == ":" {
             cursor += 1
             if viewMember, annotations.contains(where: { $0.name == "ViewBuilder" }),
-                let builder = parseBuilderType(at: cursor, upperBound: upperBound) {
+                let builder = parseFunctionType(at: cursor, upperBound: upperBound) {
                 declaredType = builder.value
                 cursor = builder.nextIndex
             } else if let parsedType = parseTypeReference(at: cursor, upperBound: upperBound) {
@@ -512,10 +529,11 @@ struct AdaScriptSyntaxParser {
             visibility: visibility
         )
         let next = viewMember && endIndex < upperBound && tokens[endIndex].text != ";" ? endIndex : endIndex + 1
-        return (AdaScriptParsedBinding(initializerRange: initializerRange, syntax: syntax), max(index + 2, next))
+        return (AdaScriptParsedBinding(declarationTokens: index..<endIndex, initializerRange: initializerRange, syntax: syntax), max(index + 2, next))
     }
 
-    private func parseBuilderType(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
+    /// Only the surrounding declaration decides whether a signature is a builder or a callback.
+    private func parseFunctionType(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
         guard index < upperBound, tokens[index].text == "(",
             let close = matchingIndex(openingAt: index, opening: "(", closing: ")", upperBound: upperBound),
             close + 3 < upperBound, tokens[close + 1].text == "-", tokens[close + 2].text == ">",
@@ -539,7 +557,7 @@ struct AdaScriptSyntaxParser {
         return (.viewBuilder(parameters: parameters, result: result.value), result.nextIndex)
     }
 
-    private func parseTypeReference(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
+    func parseTypeReference(at index: Int, upperBound: Int) -> (value: AdaScriptType, nextIndex: Int)? {
         guard index < upperBound else {
             return nil
         }
@@ -923,6 +941,12 @@ extension AdaScriptSyntaxParser {
             let name = tokens[index + 1].text
             let range = AdaScriptSourceRange(start: token.range.start, end: tokens[index + 1].range.end)
             let owner = typeBodies.last { $0.open < index && index < $0.close }
+            if parentheses > 0, index >= 2, tokens[index - 1].text == ":",
+               AdaScriptParameterSyntax.Lifetime(rawValue: name) != nil {
+                uses.append(.init(name: name, range: range, target: .parameter,
+                                  targetName: tokens[index - 2].text, parentName: owner?.name))
+                continue
+            }
             // Skip this annotation's arguments, any further annotations, and modifiers to reach the declaration.
             var cursor = index + 2
             if cursor < tokens.count, tokens[cursor].text == "(",

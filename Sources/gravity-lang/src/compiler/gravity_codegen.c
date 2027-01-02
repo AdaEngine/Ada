@@ -1470,6 +1470,12 @@ static void visit_unary_expr (gvisitor_t *self, gnode_unary_expr_t *node) {
     CODEGEN_ASSERT_REGISTERS(n1, n2, 1);
 }
 
+static void attach_lifetime_site (ircode_t *code, const gnode_postfix_subexpr_t *node) {
+    if (!node->site) return;
+    inst_t *instruction = ircode_get(code, ircode_count(code) - 1);
+    if (instruction) instruction->site = node->site;
+}
+
 static void visit_postfix_expr (gvisitor_t *self, gnode_postfix_expr_t *node) {
     DEBUG_CODEGEN("visit_postfix_expr");
 
@@ -1639,6 +1645,7 @@ static void visit_postfix_expr (gvisitor_t *self, gnode_postfix_expr_t *node) {
                 (uint32_t)n + (subnode->argnames ? 2 : 1),
                 LINE_NUMBER(node)
             );
+            attach_lifetime_site(code, subnode);
 
             // cleanup temp registers
             ircode_register_clear(code, temp_target_register);
@@ -1729,6 +1736,7 @@ static void visit_postfix_expr (gvisitor_t *self, gnode_postfix_expr_t *node) {
                 ircode_add(code, LOADS, dest_register, temp_reg, index_register, LINE_NUMBER(node));
             } else {
                 ircode_add(code, (is_real_assigment) ? STORE : LOAD, dest_register, target_register, index_register, LINE_NUMBER(node));
+                attach_lifetime_site(code, subnode);
             }
 
             if (!is_real_assigment) {
@@ -1768,6 +1776,7 @@ static void visit_postfix_expr (gvisitor_t *self, gnode_postfix_expr_t *node) {
                 goto cleanup;
             }
 			ircode_add(code, (is_real_assigment) ? STOREAT : LOADAT, dest_register, target_register, index, LINE_NUMBER(node));
+            attach_lifetime_site(code, subnode);
             if ((!is_real_assigment) && (i+1<count)) {
                 uint32_t rtemp = ircode_register_pop_context_protect(code, true);
                 if (rtemp == REGISTER_ERROR) {

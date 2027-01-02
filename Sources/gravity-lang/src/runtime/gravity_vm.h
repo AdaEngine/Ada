@@ -11,6 +11,7 @@
 
 #include "../shared/gravity_delegate.h"
 #include "../shared/gravity_value.h"
+#include "../shared/gravity_lifetime.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +37,14 @@ GRAVITY_API void gravity_vm_set_query_callback (gravity_vm *vm, vm_query_cb call
 GRAVITY_API gravity_delegate_t *gravity_vm_delegate (gravity_vm *vm);
 GRAVITY_API gravity_fiber_t    *gravity_vm_fiber (gravity_vm *vm);
 GRAVITY_API void                gravity_vm_free (gravity_vm *vm);
+GRAVITY_API gravity_lifetime   *gravity_vm_lifetime (gravity_vm *vm);
+GRAVITY_API bool                gravity_vm_lifetime_begin_frame (gravity_vm *vm);
+GRAVITY_API bool                gravity_vm_lifetime_begin_scene (gravity_vm *vm);
+GRAVITY_API void                gravity_vm_lifetime_end_frame (gravity_vm *vm);
+GRAVITY_API void                gravity_vm_lifetime_end_scene (gravity_vm *vm);
+GRAVITY_API size_t              gravity_vm_lifetime_used (gravity_vm *vm);
+GRAVITY_API size_t              gravity_vm_lifetime_peak (gravity_vm *vm);
+GRAVITY_API size_t              gravity_vm_lifetime_reserved (gravity_vm *vm);
 GRAVITY_API gravity_closure_t  *gravity_vm_getclosure (gravity_vm *vm);
 GRAVITY_API gravity_value_t     gravity_vm_getvalue (gravity_vm *vm, const char *key, uint32_t keylen);
 GRAVITY_API gravity_value_t     gravity_vm_keyindex (gravity_vm *vm, uint32_t index);
@@ -53,6 +62,7 @@ GRAVITY_API void                gravity_vm_set_callbacks (gravity_vm *vm, vm_tra
 GRAVITY_API void                gravity_vm_setaborted (gravity_vm *vm);
 GRAVITY_API void                gravity_vm_seterror (gravity_vm *vm, const char *format, ...);
 GRAVITY_API void                gravity_vm_seterror_string (gravity_vm* vm, const char *s);
+GRAVITY_API void                gravity_vm_interrupt_call (gravity_vm *vm, const char *reason);
 GRAVITY_API void                gravity_vm_setfiber(gravity_vm* vm, gravity_fiber_t *fiber);
 GRAVITY_API void                gravity_vm_setvalue (gravity_vm *vm, const char *key, gravity_value_t value);
 GRAVITY_API double              gravity_vm_time (gravity_vm *vm);

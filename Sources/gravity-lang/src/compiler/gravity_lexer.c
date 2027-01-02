@@ -9,6 +9,7 @@
 // ASCII Table: http://www.theasciicode.com.ar
 
 #include "gravity_lexer.h"
+#include <string.h>
 #include "gravity_token.h"
 #include "../utils/gravity_utils.h"
 
@@ -22,10 +23,12 @@ struct gravity_lexer_t {
     uint32_t                    fileid;         // current file id
 
     gtoken_s                    token;          // current token
+    const char                  *site;          // adjacent AdaScript source note (borrowed from buffer)
+    uint32_t                    site_length;
     bool                        peeking;        // flag to check if a peek operation is in progress
     bool                        is_static;      // flag to check if buffer is static and must not be freed
     gravity_delegate_t          *delegate;      // delegate (if any)
-    
+
     gtoken_t                    cache;
 };
 
@@ -201,6 +204,7 @@ static bool next_utf8(gravity_lexer_t *lexer, int *result) {
 
 static gtoken_t lexer_scan_comment(gravity_lexer_t *lexer) {
     bool isLineComment = (PEEK_NEXT == '/');
+    uint32_t start = lexer->offset;
 
     TOKEN_RESET;
     INC_OFFSET_POSITION;
@@ -229,6 +233,21 @@ static gtoken_t lexer_scan_comment(gravity_lexer_t *lexer) {
 
     // comment is from buffer->[nseek] and it is nlen length
     TOKEN_FINALIZE(TOK_COMMENT);
+
+    // The frontend records the original UTF-16 span before a checked postfix
+    // operator. Notes are inert, bounded diagnostic text, never an instruction.
+    uint32_t size = lexer->offset - start;
+    const char *comment = lexer->buffer + start;
+    lexer->site_length = 0;
+    if (!isLineComment && size > 9 && size <= 704 && !memcmp(comment, "/*$ada:", 7) &&
+        !memcmp(comment + size - 2, "*/", 2)) {
+        uint32_t i = 7;
+        while (i < size - 2 && (unsigned char)comment[i] >= 32 && comment[i] != '*') ++i;
+        if (i == size - 2) {
+            lexer->site = comment + 7;
+            lexer->site_length = size - 9;
+        }
+    }
 
     // comments callback is called directly from the scan function and not from the main scan loop
     if ((lexer->delegate) && (lexer->delegate->parser_callback)) {
@@ -559,7 +578,7 @@ gravity_lexer_t *gravity_lexer_create (const char *source, size_t len, uint32_t 
     gravity_lexer_t *lexer = mem_alloc(NULL, sizeof(gravity_lexer_t));
     if (!lexer) return NULL;
 
-    bzero(lexer, sizeof(gravity_lexer_t));
+    memset(lexer, 0, sizeof(gravity_lexer_t));
     lexer->is_static = is_static;
     lexer->lineno = 1;
     lexer->buffer = source;
@@ -567,7 +586,7 @@ gravity_lexer_t *gravity_lexer_create (const char *source, size_t len, uint32_t 
     lexer->fileid = fileid;
     lexer->peeking = false;
     lexer->cache = TOK_END;
-    
+
     return lexer;
 }
 
@@ -577,7 +596,7 @@ void gravity_lexer_setdelegate (gravity_lexer_t *lexer, gravity_delegate_t *dele
 
 gtoken_t gravity_lexer_peek (gravity_lexer_t *lexer) {
     if (lexer->cache != TOK_END) return lexer->cache;
-    
+
     lexer->peeking = true;
     gravity_lexer_t saved = *lexer;
 
@@ -608,7 +627,8 @@ gtoken_t gravity_lexer_next (gravity_lexer_t *lexer) {
 
     // reset cached value
     if (!lexer->peeking) lexer->cache = TOK_END;
-    
+    lexer->site_length = 0;
+
 loop:
     if (IS_EOF) return TOK_EOF;
     c = PEEK_CURRENT;
@@ -648,6 +668,10 @@ return_result:
 void gravity_lexer_free (gravity_lexer_t *lexer) {
     if ((!lexer->is_static) && (lexer->buffer)) mem_free(lexer->buffer);
     mem_free(lexer);
+}
+
+char *gravity_lexer_copy_site (gravity_lexer_t *lexer) {
+    return lexer->site_length ? string_ndup(lexer->site, lexer->site_length) : NULL;
 }
 
 gtoken_s gravity_lexer_token (gravity_lexer_t *lexer) {
@@ -693,14 +717,14 @@ void gravity_lexer_token_dump (gtoken_s token) {
 void gravity_lexer_debug (gravity_lexer_t *lexer) {
     static uint32_t offset = UINT32_MAX;
     if (lexer->peeking) return;
-    
+
     gtoken_s token = lexer->token;
     if ((token.lineno == 0) && (token.colno == 0)) return;
     if (offset == token.position) return;
     offset = token.position;
-    
+
     printf("(%02d, %02d) %.*s\n", token.lineno, token.colno, token.bytes, token.value);
-    
+
     //printf("(%02d, %02d) %s: ", token.lineno, token.colno, token_name(token.type));
 	//printf("%.*s\t(offset: %d)\n", token.bytes, token.value, token.position);
 }

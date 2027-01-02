@@ -76,6 +76,13 @@ public final class World: @unchecked Sendable, Codable {
     // Scheduler registry and mapping from scheduler to systems
     public let schedulers = Schedulers(SchedulerName.default)
 
+    /// Identity of this world's current registration with its simulation host.
+    package private(set) var simulationLifetime = WorldLifetime()
+
+    package func attachSimulation() {
+        if !simulationLifetime.isActive { simulationLifetime = WorldLifetime() }
+    }
+
     // MARK: - Methods
 
     public init(name: String? = nil) {

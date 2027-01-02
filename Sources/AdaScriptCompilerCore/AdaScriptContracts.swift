@@ -12,15 +12,27 @@ public struct AdaScriptContractReport: Sendable {
 
     public struct Failure: Error, CustomStringConvertible, Sendable, LocalizedError {
         public let description: String
+        /// Preserve the source ranges for tooling that presents a diagnostic for each error.
+        public let findings: [AdaScriptDraftAnalysis.Finding]
         public var errorDescription: String? { description }
+
+        init(description: String, findings: [AdaScriptDraftAnalysis.Finding] = []) {
+            self.description = description
+            self.findings = findings
+        }
     }
 
     public func requireValid() throws {
         let errors = findings.filter(\.blocking)
         guard errors.isEmpty else {
             throw Failure(description: errors.map { item in
-                "\(item.path ?? ""):\((item.range?.start.line ?? 0) + 1): \(item.message)"
-            }.joined(separator: "\n"))
+                let location = "\(item.path ?? ""):\((item.range?.start.line ?? 0) + 1):"
+                if item.category.hasPrefix("lifetime.") {
+                    let column = (item.range?.start.utf16Column ?? 0) + 1
+                    return "\(location)\(column): [\(item.category)] \(item.message)"
+                }
+                return "\(location) \(item.message)"
+            }.joined(separator: "\n"), findings: errors)
         }
     }
 
@@ -35,13 +47,16 @@ public struct AdaScriptContractReport: Sendable {
     }
 
     private static func analyzeSelected(_ sources: [AdaScriptCompilerSource], mode: AdaScriptContractMode) -> Self {
+        let lifetimes = AdaScriptLifetimeAnalysis.analyze(sources)
+        let mandatory = lifetimes?.findings ?? []
         guard mode != .off, sources.contains(where: { containsAnnotation($0.source) }) else {
-            return Self(findings: [], enabledPaths: mode == .project ? sources.map(\.path).sorted() : [], declarations: [:])
+            return Self(findings: mandatory, enabledPaths: mode == .project ? sources.map(\.path).sorted() : [], declarations: [:])
         }
         let program = ContractProgram()
+        program.regionalAllocations = lifetimes?.allocations ?? [:]
         for source in sources.sorted(by: { $0.path < $1.path }) { program.collect(source, mode: mode) }
         program.check()
-        return Self(findings: program.findings, enabledPaths: program.enabled.sorted(), declarations: program.declarations)
+        return Self(findings: mandatory + program.findings, enabledPaths: program.enabled.sorted(), declarations: program.declarations)
     }
 
     /// Validate once against the authored module before passing it to a policy-blind runtime.
@@ -101,6 +116,7 @@ final class ContractProgram {
     }
 
     var documents: [String: AdaScriptParsedDocument] = [:]
+    var regionalAllocations: [String: Set<Int>] = [:]
     var functions: [Function] = []
     var symbols: [String: Function] = [:]
     var enabled = Set<String>()

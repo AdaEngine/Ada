@@ -87,6 +87,8 @@ gravity_class_t *gravity_class_module;
 gravity_class_t *gravity_class_list;
 gravity_class_t *gravity_class_map;
 gravity_class_t *gravity_class_range;
+#define LIFETIME_RUNTIME_NAME "__adaLifetimeRuntime"
+gravity_class_t *gravity_class_lifetime;
 gravity_class_t *gravity_class_upvalue;
 gravity_class_t *gravity_class_system;
 
@@ -141,7 +143,7 @@ static gravity_value_t convert_string2number (gravity_string_t *string, number_f
 
     // if dot character is contained into the string than force the float_preferred flag
     if (number_format == number_format_any && (strchr(string->s, '.') != NULL)) number_format = number_format_float;
-    
+
     // default case
     return (number_format == number_format_float) ? VALUE_FROM_FLOAT(strtod(string->s, NULL)) : VALUE_FROM_INT(strtoll(string->s, NULL, 0));
 }
@@ -191,13 +193,13 @@ static gravity_value_t convert_map2string (gravity_vm *vm, gravity_map_t *map) {
         gravity_value_t key = marray_get(list->array, i);
         gravity_value_t *valueptr = gravity_hash_lookup(map->hash, key);
         gravity_value_t value = (valueptr) ? *valueptr : VALUE_FROM_NULL;
-        
+
         // key conversion
         if (!VALUE_ISA_STRING(key)) {
             key = convert_value2string(vm, key);
         }
         gravity_string_t *key_string = (VALUE_ISA_STRING(key)) ? VALUE_AS_STRING(key) : NULL;
-        
+
         // value conversion
         if (VALUE_ISA_MAP(value) && (VALUE_AS_MAP(value) == map)) {
             // to avoid infinite loop
@@ -207,7 +209,7 @@ static gravity_value_t convert_map2string (gravity_vm *vm, gravity_map_t *map) {
             value = convert_value2string(vm, value);
         }
         gravity_string_t *value_string = (VALUE_ISA_STRING(value)) ? VALUE_AS_STRING(value) : NULL;
-        
+
         // KEY
         char *s1 = (key_string) ? key_string->s : "N/A";
         uint32_t len1 = (key_string) ? key_string->len : 3;
@@ -392,7 +394,7 @@ gravity_value_t convert_value2string (gravity_vm *vm, gravity_value_t v) {
     if (VALUE_ISA_BOOL(v)) return VALUE_FROM_CSTRING(vm, (v.n) ? "true" : "false");
     if (VALUE_ISA_NULL(v)) return VALUE_FROM_CSTRING(vm, "null");
     if (VALUE_ISA_UNDEFINED(v)) return VALUE_FROM_CSTRING(vm, "undefined");
-    
+
     if (VALUE_ISA_FLOAT(v)) {
         char buffer[512];
         snprintf(buffer, sizeof(buffer), "%g", v.f);
@@ -433,13 +435,13 @@ gravity_value_t convert_value2string (gravity_vm *vm, gravity_value_t v) {
         snprintf(buffer, sizeof(buffer), "%" PRId64 "...%" PRId64, r->from, r->to);
         return VALUE_FROM_CSTRING(vm, buffer);
     }
-    
+
     if (VALUE_ISA_FIBER(v)) {
         char buffer[512];
         snprintf(buffer, sizeof(buffer), "Fiber %p", VALUE_AS_OBJECT(v));
         return VALUE_FROM_CSTRING(vm, buffer);
     }
-    
+
     // check if class implements the String method (avoiding infinite loop by checking for convert_object_string)
     gravity_closure_t *closure = gravity_vm_fastlookup(vm, gravity_value_getclass(v), GRAVITY_STRING_INDEX);
 
@@ -494,10 +496,10 @@ static bool object_respond (gravity_vm *vm, gravity_value_t *args, uint16_t narg
     #pragma unused(vm, nargs)
     gravity_class_t *c = gravity_value_getclass(GET_VALUE(0));
     gravity_value_t key = GET_VALUE(1);
-    
+
     bool result = false;
     if (VALUE_ISA_STRING(key)) result = (gravity_class_lookup(c, key) != NULL);
-    
+
     RETURN_VALUE(VALUE_FROM_BOOL(result), rindex);
 }
 
@@ -505,16 +507,16 @@ static void collect_introspection (gravity_hash_t *hashtable, gravity_value_t ke
     #pragma unused (hashtable, data3)
     gravity_list_t *list = (gravity_list_t *)data1;
     introspection_info_type mask = *((introspection_info_type *)data2);
-    
+
     // EXEC_TYPE_NATIVE     = 0
     // EXEC_TYPE_INTERNAL   = 1
     // EXEC_TYPE_BRIDGED    = 2
     // EXEC_TYPE_SPECIAL    = 3
-    
+
     gravity_closure_t *closure = VALUE_AS_CLOSURE(value);
     gravity_function_t *func = closure->f;
     bool is_var = (func->tag == EXEC_TYPE_SPECIAL);
-    
+
     if ((mask == introspection_info_all) ||
         ((mask == introspection_info_variables) && (is_var)) ||
         ((mask == introspection_info_methods) && (!is_var))) {
@@ -524,20 +526,20 @@ static void collect_introspection (gravity_hash_t *hashtable, gravity_value_t ke
 
 static void collect_introspection_extended (gravity_hash_t *hashtable, gravity_value_t key, gravity_value_t value, void *data1, void *data2, void *data3) {
     #pragma unused (hashtable)
-    
+
     if (!VALUE_ISA_CLOSURE(value)) return;
-    
+
     gravity_map_t *map = (gravity_map_t *)data1;
     introspection_info_type mask = *((introspection_info_type *)data2);
     gravity_vm *vm = (gravity_vm *)data3;
-    
+
     gravity_closure_t *closure = VALUE_AS_CLOSURE(value);
     gravity_function_t *func = closure->f;
     bool is_var = (func->tag == EXEC_TYPE_SPECIAL);
-    
+
     // create info map
     gravity_map_t *info = gravity_map_new(vm, 16);
-    
+
     // name
     // description?
     // isvar
@@ -549,7 +551,7 @@ static void collect_introspection_extended (gravity_hash_t *hashtable, gravity_v
         // type?
         // index
         // value?
-    
+
     gravity_map_insert(vm, info, VALUE_FROM_CSTRING(vm, "name"), VALUE_FROM_CSTRING(vm, VALUE_AS_STRING(key)->s));
     gravity_map_insert(vm, info, VALUE_FROM_CSTRING(vm, "isvar"), VALUE_FROM_BOOL(is_var));
     if (is_var) {
@@ -559,7 +561,7 @@ static void collect_introspection_extended (gravity_hash_t *hashtable, gravity_v
         gravity_list_t *params = gravity_function_params_get(vm, func);
         if (params) gravity_map_insert(vm, info, VALUE_FROM_CSTRING(vm, "params"), VALUE_FROM_OBJECT(params));
     }
-    
+
     if ((mask == introspection_info_all) ||
         ((mask == introspection_info_variables) && (is_var)) ||
         ((mask == introspection_info_methods) && (!is_var))) {
@@ -570,10 +572,10 @@ static void collect_introspection_extended (gravity_hash_t *hashtable, gravity_v
 static bool object_real_introspection (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex, introspection_info_type mask) {
     bool extended = ((nargs >= 2) && (VALUE_ISA_BOOL(args[1]) && (VALUE_AS_BOOL(args[1]) == true)));
     bool scan_super = ((nargs >= 3) && (VALUE_ISA_BOOL(args[2]) && (VALUE_AS_BOOL(args[2]) == true)));
-    
+
     gravity_hash_iterate3_fn callback = (extended) ? collect_introspection_extended : collect_introspection;
     gravity_object_t *data = (extended) ? (gravity_object_t *)gravity_map_new(vm, 256) : (gravity_object_t *)gravity_list_new(vm, 256);
-    
+
     gravity_value_t value = GET_VALUE(0);
     gravity_class_t *c = (VALUE_ISA_CLASS(value)) ? VALUE_AS_CLASS(value) : gravity_value_getclass(value);
     while (c) {
@@ -581,7 +583,7 @@ static bool object_real_introspection (gravity_vm *vm, gravity_value_t *args, ui
         gravity_hash_iterate3(htable, callback, (void *)data, (void *)&mask, (void *)vm);
         c = (!scan_super) ? NULL : c->superclass;
     }
-    
+
     RETURN_VALUE(VALUE_FROM_OBJECT(data), rindex);
 }
 
@@ -658,11 +660,11 @@ static bool object_not (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
 
 static bool object_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     // if there is a possibility that gravity_vm_runclosure is called then it is MANDATORY to save arguments before the call
     gravity_value_t target = GET_VALUE(0);
     gravity_value_t key = GET_VALUE(1);
-    
+
     // check if meta class needs to be initialized (it means if it contains valued static ivars)
     // meta classes must be inited somewhere, this problem does not exist with instances since object creation itself trigger a class init
     if (VALUE_ISA_CLASS(target)) {
@@ -676,27 +678,27 @@ static bool object_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
             }
         }
     }
-    
+
     // retrieve class and process key
     gravity_class_t *c = gravity_value_getclass(target);
     gravity_instance_t *instance = VALUE_ISA_INSTANCE(target) ? VALUE_AS_INSTANCE(target) : NULL;
-    
+
     // key is an int its an optimization for faster loading of ivar
     if (VALUE_ISA_INT(key)) {
         // sanity check
         uint32_t nivar = c->nivars;
         uint32_t nindex = (uint32_t)key.n;
         if (nindex >= nivar) RETURN_ERROR("Out of bounds ivar index in load operation (1).");
-        
+
         if (instance) RETURN_VALUE(instance->ivars[nindex], rindex);    // instance case
         RETURN_VALUE(c->ivars[nindex], rindex);                         // class case
     }
-    
+
     // key must be a string in this version
     if (!VALUE_ISA_STRING(key)) {
         RETURN_ERROR("Unable to lookup non string value into class %s", c->identifier);
     }
-    
+
     // lookup key in class c
     gravity_object_t *obj = (gravity_object_t *)gravity_class_lookup(c, key);
     if (!obj) {
@@ -707,11 +709,11 @@ static bool object_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
         }
     }
     if (!obj) goto execute_notfound;
-    
+
     if (OBJECT_ISA_CLOSURE(obj)) {
         gravity_closure_t *closure = (gravity_closure_t *)obj;
         if (!closure || !closure->f) goto execute_notfound;
-        
+
         // execute optimized default getter
         if (FUNCTION_ISA_SPECIAL(closure->f)) {
             if (FUNCTION_ISA_DEFAULT_GETTER(closure->f)) {
@@ -719,11 +721,11 @@ static bool object_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
                 uint32_t nivar = c->nivars;
                 uint32_t nindex = closure->f->index;
                 if (nindex >= nivar) RETURN_ERROR("Out of bounds ivar index in load operation (2).");
-                
+
                 if (instance) RETURN_VALUE(instance->ivars[closure->f->index], rindex);
                 RETURN_VALUE(c->ivars[closure->f->index], rindex);
             }
-            
+
             if (FUNCTION_ISA_GETTER(closure->f)) {
                 // returns a function to be executed using the return false trick
                 RETURN_CLOSURE(VALUE_FROM_OBJECT((gravity_closure_t *)closure->f->special[EXEC_TYPE_SPECIAL_GETTER]), rindex);
@@ -731,9 +733,9 @@ static bool object_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
             goto execute_notfound;
         }
     }
-    
+
     RETURN_VALUE(VALUE_FROM_OBJECT(obj), rindex);
-    
+
 execute_notfound: {
     // in case of not found error return the notfound function to be executed (MANDATORY)
     gravity_closure_t *closure = (gravity_closure_t *)gravity_class_lookup(c, gravity_vm_keyindex(vm, GRAVITY_NOTFOUND_INDEX));
@@ -773,13 +775,13 @@ static bool object_store (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
         uint32_t nivar = c->nivars;
         uint32_t nindex = (uint32_t)key.n;
         if (nindex >= nivar) RETURN_ERROR("Out of bounds ivar index in store operation (1).");
-        
+
         // check for struct
         if (VALUE_ISA_INSTANCE(value) && (gravity_instance_isstruct(VALUE_AS_INSTANCE(value)))) {
             gravity_instance_t *instance_copy = gravity_instance_clone(vm, VALUE_AS_INSTANCE(value));
             value = VALUE_FROM_OBJECT(instance_copy);
         }
-        
+
         if (instance) instance->ivars[nindex] = value;
         else c->ivars[nindex] = value;
         RETURN_NOVALUE();
@@ -814,13 +816,13 @@ static bool object_store (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
                 uint32_t nivar = c->nivars;
                 uint32_t nindex = closure->f->index;
                 if (nindex >= nivar) RETURN_ERROR("Out of bounds ivar index in store operation (2).");
-                
+
                 // check for struct
                 if (VALUE_ISA_INSTANCE(value) && (gravity_instance_isstruct(VALUE_AS_INSTANCE(value)))) {
                     gravity_instance_t *instance_copy = gravity_instance_clone(vm, VALUE_AS_INSTANCE(value));
                     value = VALUE_FROM_OBJECT(instance_copy);
                 }
-                
+
                 if (instance) instance->ivars[nindex] = value;
                 else c->ivars[nindex] = value;
 
@@ -879,7 +881,7 @@ static bool object_bind (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
     if (!gravity_class_is_anon(c)) {
         // no super anonymous class found so create a new one, set its super as c, and add it to the hierarchy
         char *name = gravity_vm_anonymous(vm);
-        
+
         // cg needs to be disabled here because it could run inside class allocation triggering a free for the meta class
         gravity_gc_setenabled(vm, false);
         gravity_class_t *anon = gravity_class_new_pair(vm, name, c, 0, 0);
@@ -890,7 +892,7 @@ static bool object_bind (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
         // store anonymous class (and its meta) into VM context
         gravity_vm_setvalue(vm, name, VALUE_FROM_OBJECT(anon));
     }
-    
+
     // set closure context (only if class or instance)
     // VALUE_AS_CLOSURE(GET_VALUE(2))->context = object;
 
@@ -909,10 +911,10 @@ static bool object_unbind (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
     // remove key/value from hash table
     gravity_class_t *c = gravity_value_getclass(GET_VALUE(0));
     gravity_object_t *obj = (gravity_object_t *)gravity_class_lookup(c, GET_VALUE(1));
-    
+
     // clear closure context
     if (obj && OBJECT_ISA_CLOSURE(obj)) ((gravity_closure_t *)obj)->context = NULL;
-    
+
     // remove key from class hash table
     gravity_hash_remove(c->htable, GET_VALUE(1));
 
@@ -926,13 +928,13 @@ static bool object_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 
 static bool object_clone (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(nargs)
-    
+
     if (VALUE_ISA_INSTANCE(GET_VALUE(0))) {
         gravity_instance_t *instance = (gravity_instance_t *)(GET_VALUE(0).p);
         gravity_instance_t *clone = gravity_instance_clone(vm, instance);
         RETURN_VALUE(VALUE_FROM_OBJECT(clone), rindex);
     }
-    
+
     // more cases to add in the future
     RETURN_ERROR("Unable to clone non instance object.");
 }
@@ -941,8 +943,8 @@ static bool object_clone (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 //static bool object_methods (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
 //    #pragma unused(vm, nargs)
 //    gravity_class_t *c = gravity_value_getclass(GET_VALUE(0));
-//    
-//    
+//
+//
 //}
 
 // MARK: - List Class -
@@ -991,6 +993,163 @@ static bool list_indexOf (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
     }
 
     RETURN_VALUE(result, rindex);
+}
+
+static bool lifetime_error(gravity_vm *vm,uint32_t rindex,const char *operation) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    const char *scope=owner->scope==GL_FRAME?"@frame":owner->scope==GL_SCENE?"@scene":"regional";
+    switch (owner->error) {
+        case GL_UNAVAILABLE:
+            RETURN_ERROR("lifetime.unavailable: %s needs an active %s owner. Enter through a live world phase.",operation,scope);
+        case GL_EXPIRED:
+            RETURN_ERROR("lifetime.expired: %s cannot use a retired %s handle. Read the current slot.",operation,scope);
+        case GL_BUDGET: case GL_OVERFLOW:
+            RETURN_ERROR("lifetime.budget: %s in %s requested %zu bytes, %zu remaining. Reduce the workload.",
+                         operation,scope,owner->requested,owner->remaining);
+        case GL_BOUNDS:
+            RETURN_ERROR("lifetime.bounds: %s outside %s data. Check the index or count.",operation,scope);
+        default:
+            RETURN_ERROR("lifetime.storage: %s has incompatible %s storage. Copy a scalar.",operation,scope);
+    }
+}
+
+static gravity_value_t lifetime_token(uint64_t identity) {
+    gravity_value_t value=VALUE_FROM_INT((int64_t)identity);
+    value.isa=gravity_class_lifetime;
+    return value;
+}
+static bool lifetime_pack(gravity_lifetime *owner,gravity_value_t value,gl_value *out) {
+    out->padding=0;
+    if (VALUE_ISA_INT(value)) { out->kind=GL_INT; out->integer=value.n; }
+    else if (VALUE_ISA_FLOAT(value)) { out->kind=GL_FLOAT; out->floating=value.f; }
+    else if (VALUE_ISA_BOOL(value)) { out->kind=GL_BOOL; out->integer=value.n; }
+    else if (VALUE_ISA_NULL(value)) { out->kind=GL_NULL; out->integer=0; }
+    else if (VALUE_ISA_LIFETIME(value)) { out->kind=GL_REFERENCE; out->handle=(uint64_t)value.n; }
+    else return gl_fail(owner,GL_INCOMPATIBLE,0);
+    return true;
+}
+static gravity_value_t lifetime_unpack(gl_value value) {
+    switch (value.kind) {
+        case GL_INT: return VALUE_FROM_INT(value.integer);
+        case GL_BOOL: return VALUE_FROM_BOOL(value.integer);
+        case GL_FLOAT: return VALUE_FROM_FLOAT(value.floating);
+        case GL_REFERENCE: return lifetime_token(value.handle);
+        default: return VALUE_FROM_NULL;
+    }
+}
+
+static bool lifetime_construct(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex,bool record) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    uint16_t start=record ? 3 : 2;
+    if (nargs<start || nargs-start>255 || !VALUE_ISA_INT(args[1]) || (record && !VALUE_ISA_STRING(args[2])))
+        return lifetime_error(vm,rindex,"construct");
+    uint32_t scope=(uint32_t)args[1].n;
+    const char *layout=record ? VALUE_AS_CSTRING(args[2]) : NULL;
+    gl_value values[255];
+    for (uint16_t i=start;i<nargs;++i)
+        if (!lifetime_pack(owner,args[i],&values[i-start])) return lifetime_error(vm,rindex,"initialize");
+    gl_node *node=gl_new(owner,scope,layout,layout ? strlen(layout) : 0,values,nargs-start);
+    if (!node) return lifetime_error(vm,rindex,record ? "create object" : "create list");
+    RETURN_VALUE(lifetime_token(node->identity),rindex);
+}
+static bool lifetime_scalar(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    if (nargs!=2 || (!VALUE_ISA_INT(args[1]) && !VALUE_ISA_BOOL(args[1]) && !VALUE_ISA_FLOAT(args[1]))) {
+        RETURN_ERROR("lifetime.storage: component read needs an Int, Float or Bool. Copy a scalar field instead.");
+    }
+    RETURN_VALUE(args[1],rindex);
+}
+static bool lifetime_list(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    return lifetime_construct(vm,args,nargs,rindex,false);
+}
+static bool lifetime_record(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    return lifetime_construct(vm,args,nargs,rindex,true);
+}
+
+static bool lifetime_slot(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex,int op) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    if (nargs!=(op==2?5:4) || !VALUE_ISA_INT(args[1]) || !VALUE_ISA_INT(args[2]) ||
+        (!VALUE_ISA_NULL(args[3]) && !VALUE_ISA_INSTANCE(args[3]))) return lifetime_error(vm,rindex,"slot key");
+    uint32_t scope=(uint32_t)args[1].n, key=(uint32_t)args[2].n;
+    uintptr_t instance=VALUE_ISA_INSTANCE(args[3]) ? (uintptr_t)args[3].p : 0;
+    if (op==2) {
+        if (!VALUE_ISA_LIFETIME(args[4]) || !gl_store(owner,scope,key,instance,(uint64_t)args[4].n))
+            return lifetime_error(vm,rindex,"publish slot");
+        RETURN_VALUE(args[4],rindex);
+    }
+    gl_slot *slot=op==0 ? gl_lookup_or_begin(owner,scope,key,instance) : gl_lookup(owner,scope,key,instance);
+    if (owner->error) return lifetime_error(vm,rindex,"lookup slot");
+    if (op==0) RETURN_VALUE(VALUE_FROM_BOOL(slot!=NULL),rindex);
+    if (!slot || !gl_resolve(owner,slot->token)) return lifetime_error(vm,rindex,"read slot");
+    RETURN_VALUE(lifetime_token(slot->token),rindex);
+}
+static bool lifetime_has(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    return lifetime_slot(vm,args,nargs,rindex,0);
+}
+static bool lifetime_get(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    return lifetime_slot(vm,args,nargs,rindex,1);
+}
+static bool lifetime_set(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    return lifetime_slot(vm,args,nargs,rindex,2);
+}
+static gl_node *lifetime_receiver(gravity_lifetime *owner,gravity_value_t value) {
+    if (!VALUE_ISA_LIFETIME(value)) { gl_fail(owner,GL_INCOMPATIBLE,0); return NULL; }
+    return gl_resolve(owner,(uint64_t)value.n);
+}
+static bool lifetime_load(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    gl_node *node=lifetime_receiver(owner,args[0]);
+    if (!node || nargs!=2) return lifetime_error(vm,rindex,"read");
+    gl_value value;
+    /* Lists and compiler-resolved record fields share checked integer access. */
+    if (VALUE_ISA_INT(args[1])) {
+        if (!gl_read(owner,node,args[1].n,&value)) return lifetime_error(vm,rindex,"index");
+    } else if (VALUE_ISA_STRING(args[1])) {
+        const char *name=VALUE_AS_CSTRING(args[1]);
+        if (!node->layout) {
+            if (!strcmp(name,"count")) RETURN_VALUE(VALUE_FROM_INT(node->count),rindex);
+            if (!strcmp(name,"push") || !strcmp(name,"pop") || !strcmp(name,ITERATOR_INIT_FUNCTION) ||
+                !strcmp(name,ITERATOR_NEXT_FUNCTION)) return object_load(vm,args,nargs,rindex);
+        }
+        if (!gl_read(owner,node,gl_field(node,name),&value)) return lifetime_error(vm,rindex,"read field");
+    } else return lifetime_error(vm,rindex,"index");
+    RETURN_VALUE(lifetime_unpack(value),rindex);
+}
+static bool lifetime_store(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    gl_node *node=lifetime_receiver(owner,args[0]);
+    gl_value value;
+    /* STORE and STOREAT pass two operands. The receiver precedes them in args. */
+    if (!node || nargs!=2 || !lifetime_pack(owner,args[2],&value)) return lifetime_error(vm,rindex,"store");
+    int64_t index=-1;
+    if (VALUE_ISA_INT(args[1])) index=args[1].n;
+    if (node->layout && VALUE_ISA_STRING(args[1])) index=gl_field(node,VALUE_AS_CSTRING(args[1]));
+    if (!gl_write(owner,node,index,value)) return lifetime_error(vm,rindex,"write");
+    RETURN_NOVALUE();
+}
+static bool lifetime_push(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    gl_node *node=lifetime_receiver(owner,args[0]);
+    gl_value item;
+    if (!node || nargs!=2 || !lifetime_pack(owner,args[1],&item) || !gl_push(owner,node,item))
+        return lifetime_error(vm,rindex,"push");
+    RETURN_VALUE(VALUE_FROM_INT(node->count),rindex);
+}
+static bool lifetime_pop(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    gl_node *node=lifetime_receiver(owner,args[0]);
+    gl_value item;
+    if (!node || nargs!=1 || !gl_pop(owner,node,&item)) return lifetime_error(vm,rindex,"pop");
+    RETURN_VALUE(lifetime_unpack(item),rindex);
+}
+static bool lifetime_iterator(gravity_vm *vm,gravity_value_t *args,uint16_t nargs,uint32_t rindex) {
+    gravity_lifetime *owner=gravity_vm_lifetime(vm);
+    gl_node *node=lifetime_receiver(owner,args[0]);
+    if (!node || node->layout || nargs!=2) return lifetime_error(vm,rindex,"iterate");
+    if (!node->count) RETURN_VALUE(VALUE_FROM_FALSE,rindex);
+    if (VALUE_ISA_NULL(args[1])) RETURN_VALUE(VALUE_FROM_INT(0),rindex);
+    if (!VALUE_ISA_INT(args[1]) || args[1].n<0) return lifetime_error(vm,rindex,"iterate");
+    if ((uint64_t)args[1].n+1u>=node->count) RETURN_VALUE(VALUE_FROM_FALSE,rindex);
+    RETURN_VALUE(VALUE_FROM_INT(args[1].n+1),rindex);
 }
 
 static bool list_loadat (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
@@ -1153,7 +1312,7 @@ static bool list_reverse (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 
 static bool list_reversed (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs > 1) RETURN_ERROR("Incorrect number of arguments.");
-    
+
     // self parameter
     gravity_list_t *list = VALUE_AS_LIST(GET_VALUE(0));
     gravity_list_t *newlist = gravity_list_new(vm, (uint32_t)list->array.n);
@@ -1186,7 +1345,7 @@ static bool compare_values (gravity_vm *vm, gravity_value_t selfvalue, gravity_v
     gravity_value_t params[2] = {val1, val2};
     if (!gravity_vm_runclosure(vm, predicate, selfvalue, params, 2)) return false;
     gravity_value_t result = gravity_vm_result(vm);
-    
+
     //the conversion will make sure that the comparison function only returns a
     //truthy value that can be interpreted as the result of a comparison
     //(i.e. only integer, bool, float, null, undefined, or string)
@@ -1197,7 +1356,7 @@ static bool compare_values (gravity_vm *vm, gravity_value_t selfvalue, gravity_v
 static uint32_t partition (gravity_vm *vm, gravity_value_t *array, int32_t low, int32_t high, gravity_value_t selfvalue, gravity_closure_t *predicate, list_comparison_callback *callback) {
     gravity_value_t pivot = array[high];
     int32_t i = low - 1;
-    
+
     for (int32_t j = low; j <= high - 1; j++) {
         if ((predicate && !compare_values(vm, selfvalue, array[j], pivot, predicate)) || (callback && !callback(vm, array[j], pivot))) {
             ++i;
@@ -1206,17 +1365,17 @@ static uint32_t partition (gravity_vm *vm, gravity_value_t *array, int32_t low, 
             array[j] = temp;
         }
     }
-    
+
     gravity_value_t temp = array[i + 1];
     array[i + 1] = array[high];
     array[high] = temp;
-    
+
     return i + 1;
 }
 
 static void quicksort (gravity_vm *vm, gravity_value_t *array, int32_t low, int32_t high, gravity_value_t selfvalue, gravity_closure_t *predicate, list_comparison_callback *callback) {
     if (gravity_vm_isaborted(vm)) return;
-    
+
     if (low < high) {
         int32_t pi = partition(vm, array, low, high, selfvalue, predicate, callback);
         quicksort(vm, array, low, pi - 1, selfvalue, predicate, callback);
@@ -1229,10 +1388,10 @@ static bool list_sort (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, ui
     gravity_closure_t *predicate = NULL;
     list_comparison_callback *callback = NULL;
     if (nargs >=2 && VALUE_ISA_CLOSURE(GET_VALUE(1))) predicate = VALUE_AS_CLOSURE(GET_VALUE(1));
-    
+
     gravity_value_t selfvalue = GET_VALUE(0); // self parameter
     gravity_list_t *list = VALUE_AS_LIST(selfvalue);
-    
+
     int32_t count = (int32_t)marray_size(list->array);
     if (count > 1) {
         if (predicate == NULL) {
@@ -1242,7 +1401,7 @@ static bool list_sort (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, ui
         }
         quicksort(vm, list->array.p, 0, count-1, selfvalue, predicate, callback);
     }
-    
+
     RETURN_VALUE(VALUE_FROM_OBJECT((gravity_object_t *)list), rindex);
 }
 
@@ -1251,12 +1410,12 @@ static bool list_sorted (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
     gravity_closure_t *predicate = NULL;
     list_comparison_callback *callback = NULL;
     if (nargs >=2 && VALUE_ISA_CLOSURE(GET_VALUE(1))) predicate = VALUE_AS_CLOSURE(GET_VALUE(1));
-    
+
     gravity_value_t selfvalue = GET_VALUE(0); // self parameter
     gravity_list_t *list = VALUE_AS_LIST(selfvalue);
-    
+
     int32_t count = (int32_t)marray_size(list->array);
-    
+
     // do not transfer newlist to GC because it could be freed during predicate closure execution
     // (because newlist is not yet in any stack)
     gravity_list_t *newlist = gravity_list_new(NULL, (uint32_t)count);
@@ -1281,12 +1440,12 @@ static bool list_sorted (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 static bool list_map (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs != 2) RETURN_ERROR("One argument is needed by the map function.");
     if (!VALUE_ISA_CLOSURE(GET_VALUE(1))) RETURN_ERROR("Argument must be a Closure.");
-    
+
     gravity_value_t selfvalue = GET_VALUE(0);    // self parameter
     gravity_closure_t *predicate = VALUE_AS_CLOSURE(GET_VALUE(1));
     gravity_list_t *list = VALUE_AS_LIST(selfvalue);
     size_t count = marray_size(list->array);
-    
+
     // do not transfer newlist to GC because it could be freed during predicate closure execution
     gravity_list_t *newlist = gravity_list_new(NULL, (uint32_t)count);
     newlist->array.m = list->array.m;
@@ -1297,7 +1456,7 @@ static bool list_map (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
         gravity_value_t result = gravity_vm_result(vm);
         marray_set(newlist->array, i, result);
     }
-    
+
     gravity_vm_transfer(vm, (gravity_object_t*) newlist);
     RETURN_VALUE(VALUE_FROM_OBJECT(newlist), rindex);
 }
@@ -1305,12 +1464,12 @@ static bool list_map (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
 static bool list_filter (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs != 2) RETURN_ERROR("One argument is needed by the filter function.");
     if (!VALUE_ISA_CLOSURE(GET_VALUE(1))) RETURN_ERROR("Argument must be a Closure.");
-    
+
     gravity_value_t selfvalue = GET_VALUE(0);    // self parameter
     gravity_closure_t *predicate = VALUE_AS_CLOSURE(GET_VALUE(1));
     gravity_list_t *list = VALUE_AS_LIST(selfvalue);
     size_t count = marray_size(list->array);
-    
+
     // do not transfer newlist to GC because it could be freed during predicate closure execution
     gravity_list_t *newlist = gravity_list_new(NULL, (uint32_t)count);
     for (uint32_t i = 0; i < count; i++) {
@@ -1322,7 +1481,7 @@ static bool list_filter (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
             marray_push(gravity_value_t, newlist->array, *value);
         }
     }
-    
+
     gravity_vm_transfer(vm, (gravity_object_t*) newlist);
     RETURN_VALUE(VALUE_FROM_OBJECT(newlist), rindex);
 }
@@ -1330,11 +1489,11 @@ static bool list_filter (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 static bool list_reduce (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs != 3) RETURN_ERROR("Two arguments are needed by the reduce function.");
     if (!VALUE_ISA_CLOSURE(GET_VALUE(2))) RETURN_ERROR("Argument 2 must be a Closure.");
-    
+
     gravity_value_t selfvalue = GET_VALUE(0); // self parameter
     gravity_value_t start = GET_VALUE(1);     // start parameter
     gravity_closure_t *predicate = VALUE_AS_CLOSURE(GET_VALUE(2));
-    
+
     gravity_list_t *list = VALUE_AS_LIST(selfvalue);
     size_t count = marray_size(list->array);
     for (uint32_t i = 0; i < count; i++) {
@@ -1342,7 +1501,7 @@ static bool list_reduce (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
         if (!gravity_vm_runclosure(vm, predicate, selfvalue, params, 2)) return false;
         start = gravity_vm_result(vm);
     }
-    
+
     RETURN_VALUE(start, rindex);
 }
 
@@ -1392,7 +1551,7 @@ static bool list_join (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, ui
 
         // NULL terminate the C string
         _buffer[len] = 0;
-        
+
         // check for separator string
         if (i+1 < n && seplen) {
             memcpy(_buffer+len, sep, seplen);
@@ -1442,14 +1601,14 @@ static bool map_keys (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
 #if GRAVITY_MAP_DOTSUGAR
 static bool map_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     // called when a map is accessed with dot notation
     // for example:
     // var map = ["key1": 10];
     // return map.key1;
     // in this case (since we override object_load super) try to access
     // class first and if nothing is found access its internal hash table
-    
+
     gravity_map_t *map = VALUE_AS_MAP(GET_VALUE(0));
     gravity_value_t key = GET_VALUE(1);
     if (VALUE_ISA_NOTVALID(key)) RETURN_ERROR("Invalid map key.");
@@ -1471,7 +1630,7 @@ static bool map_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
         }
         RETURN_VALUE(VALUE_FROM_OBJECT(obj), rindex);
     }
-    
+
     // then check its internal hash
     gravity_value_t *value = gravity_hash_lookup(map->hash, key);
     RETURN_VALUE((value) ? *value : VALUE_FROM_NULL, rindex);
@@ -1480,17 +1639,17 @@ static bool map_load (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
 
 static bool map_loadat (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     // called when a map is accessed with [] notation
     // for example:
     // var map = ["key1": 10];
     // return map["key1"];
     // in this case ALWAYS access its internal hash table
-    
+
     gravity_map_t *map = VALUE_AS_MAP(GET_VALUE(0));
     gravity_value_t key = GET_VALUE(1);
     if (VALUE_ISA_NOTVALID(key)) RETURN_ERROR("Invalid map key.");
-    
+
     gravity_value_t *value = gravity_hash_lookup(map->hash, key);
     RETURN_VALUE((value) ? *value : VALUE_FROM_NULL, rindex);
 }
@@ -1544,7 +1703,7 @@ static bool map_loop (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uin
         ++i;
     }
     nanotime_t t2 = nanotime();
-    
+
     gravity_vm_transfer(vm, (gravity_object_t*) list);
     RETURN_VALUE(VALUE_FROM_INT(t2-t1), rindex);
 }
@@ -1564,7 +1723,7 @@ static bool map_iterator (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 
 static bool range_count (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     gravity_range_t *range = VALUE_AS_RANGE(GET_VALUE(0));
     gravity_int_t count = (range->to > range->from) ? (range->to - range->from) : (range->from - range->to);
     RETURN_VALUE(VALUE_FROM_INT(count+1), rindex);
@@ -1572,14 +1731,14 @@ static bool range_count (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 
 static bool range_from (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     gravity_range_t *range = VALUE_AS_RANGE(GET_VALUE(0));
     RETURN_VALUE(VALUE_FROM_INT(range->from), rindex);
 }
 
 static bool range_to (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     gravity_range_t *range = VALUE_AS_RANGE(GET_VALUE(0));
     RETURN_VALUE(VALUE_FROM_INT(range->to), rindex);
 }
@@ -1697,18 +1856,18 @@ static bool class_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
     // retrieve class (with sanity check)
     if (!VALUE_ISA_CLASS(GET_VALUE(0))) RETURN_ERROR("Unable to execute non class object.");
     gravity_class_t *c = (gravity_class_t *)GET_VALUE(0).p;
-    
+
     // lazy loading extern superclass
     if (c->superlook) {
         gravity_class_t *super = NULL;
         gravity_value_t supervalue = gravity_vm_getvalue(vm, c->superlook, (int32_t)strlen(c->superlook));
         if (VALUE_ISA_CLASS(supervalue)) super = VALUE_AS_CLASS(supervalue);
         else RETURN_ERROR("Unable to find superclass %s for class %s.", c->superlook, c->identifier);
-        
+
         mem_free(c->superlook);
         c->superlook = NULL;
         c->superclass = super;
-        
+
         // force superclass initialization
         STATICVALUE_FROM_STRING(key, GRAVITY_INTERNAL_EXEC_NAME, strlen(GRAVITY_INTERNAL_EXEC_NAME));
         gravity_closure_t *super_closure = gravity_class_lookup_closure(gravity_class_get_meta(c->superclass), key);
@@ -1718,7 +1877,7 @@ static bool class_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
     // perform alloc (then check for init)
     gravity_gc_setenabled(vm, false);
     gravity_instance_t *instance = gravity_instance_new(vm, c);
-    
+
     // special case: check if superclass is an xdata class
     gravity_delegate_t *delegate = gravity_vm_delegate(vm);
     if (c->superclass->xdata && delegate->bridge_initinstance) {
@@ -1744,7 +1903,7 @@ static bool class_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
                 ++rargs;
             }
         }
-        
+
         gravity_gc_setenabled(vm, true);
         RETURN_CLOSURE(VALUE_FROM_OBJECT(closure), rindex);
     }
@@ -1755,7 +1914,7 @@ static bool class_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
         if (nargs != 1) RETURN_ERROR("No init with %d parameters found in class %s", nargs-1, c->identifier);
         delegate->bridge_initinstance(vm, c->xdata, args[0], instance, args, nargs);
     }
-    
+
     gravity_gc_setenabled(vm, true);
     // in any case set destination register to newly allocated instance
     RETURN_VALUE(VALUE_FROM_OBJECT(instance), rindex);
@@ -1791,19 +1950,19 @@ static bool closure_apply (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
 
 static bool closure_bind (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs != 2) RETURN_ERROR("An argument is required by the bind function.");
-    
+
     if (!VALUE_ISA_CLOSURE(GET_VALUE(0))) {
         // Houston, we have a problem
         RETURN_NOVALUE();
     }
-    
+
     gravity_closure_t *closure = VALUE_AS_CLOSURE(GET_VALUE(0));
     if (VALUE_ISA_NULL(GET_VALUE(1))) {
         closure->context = NULL;
     } else if (gravity_value_isobject(GET_VALUE(1))) {
         closure->context = VALUE_AS_OBJECT(GET_VALUE(1));
     }
-    
+
     RETURN_NOVALUE();
 }
 
@@ -1811,7 +1970,7 @@ static bool closure_bind (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 
 static bool function_closure (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(nargs)
-    
+
     gravity_function_t *func = VALUE_AS_FUNCTION(GET_VALUE(0));
     gravity_closure_t *closure = gravity_closure_new(vm, func);
     RETURN_VALUE(VALUE_FROM_OBJECT(closure), rindex);
@@ -1819,10 +1978,10 @@ static bool function_closure (gravity_vm *vm, gravity_value_t *args, uint16_t na
 
 static bool function_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (!VALUE_ISA_FUNCTION(GET_VALUE(0))) RETURN_ERROR("Unable to convert Object to closure");
-    
+
     gravity_function_t *func = VALUE_AS_FUNCTION(GET_VALUE(0));
     gravity_closure_t *closure = gravity_closure_new(vm, func);
-    
+
     // fix the default arg values case
     // to be really correct and safe, stack size should be checked here but I know in advance that a minimum DEFAULT_MINSTACK_SIZE
     // is guaratee before calling a function, so just make sure that you do not use more than DEFAULT_MINSTACK_SIZE arguments
@@ -1832,7 +1991,7 @@ static bool function_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
         args[nargs] = VALUE_FROM_UNDEFINED;
         ++nargs;
     }
-    
+
     RETURN_CLOSURE(VALUE_FROM_OBJECT(closure), rindex);
 }
 
@@ -1924,13 +2083,13 @@ static bool operator_float_cmp (gravity_vm *vm, gravity_value_t *args, uint16_t 
 
     DECLARE_2VARIABLES(v1, v2, 0, 1);
     INTERNAL_CONVERT_FLOAT(v2, true);
-    
+
     // simpler equality test
     if (VALUE_ISA_VALID(v2)) {
         if (v1.f == v2.f) RETURN_VALUE(VALUE_FROM_INT(0), rindex);
         if (v1.f > v2.f) RETURN_VALUE(VALUE_FROM_INT(1), rindex);
     }
-    
+
     RETURN_VALUE(VALUE_FROM_INT(-1), rindex);
 }
 
@@ -1986,16 +2145,16 @@ static bool float_radians (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
 
 static bool float_isclose (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     if (nargs < 2) RETURN_VALUE(VALUE_FROM_BOOL(true), rindex);
-    
+
     DECLARE_2VARIABLES(v1, v2, 0, 1);
     INTERNAL_CONVERT_FLOAT(v2, true);
     gravity_float_t rel_tol = 1e-09;
     gravity_float_t abs_tol=0.0;
     if (nargs > 2 && VALUE_ISA_FLOAT(GET_VALUE(2))) rel_tol = VALUE_AS_FLOAT(GET_VALUE(2));
     if (nargs > 3 && VALUE_ISA_FLOAT(GET_VALUE(3))) abs_tol = VALUE_AS_FLOAT(GET_VALUE(3));
-    
+
     // abs(a-b) <= max(rel_tol * max(abs(a), abs(b)), abs_tol)
-    
+
     #if GRAVITY_ENABLE_DOUBLE
     gravity_float_t abs_diff = fabs(v1.f - v2.f);
     gravity_float_t abs_a = fabs(v1.f);
@@ -2009,7 +2168,7 @@ static bool float_isclose (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
     gravity_float_t abs_max = fmaxf(abs_a, abs_b);
     gravity_float_t result = fmaxf(rel_tol * abs_max, abs_tol);
     #endif
-    
+
     RETURN_VALUE(VALUE_FROM_BOOL(abs_diff <= result), rindex);
 }
 
@@ -2102,12 +2261,12 @@ static bool operator_int_cmp (gravity_vm *vm, gravity_value_t *args, uint16_t na
 
     DECLARE_2VARIABLES(v1, v2, 0, 1);
     INTERNAL_CONVERT_INT(v2, true);
-    
+
     if (VALUE_ISA_VALID(v2)) {
         if (v1.n == v2.n) RETURN_VALUE(VALUE_FROM_INT(0), rindex);
         if (v1.n > v2.n) RETURN_VALUE(VALUE_FROM_INT(1), rindex);
     }
-    
+
     RETURN_VALUE(VALUE_FROM_INT(-1), rindex);
 }
 
@@ -2314,12 +2473,12 @@ static bool operator_string_sub (gravity_vm *vm, gravity_value_t *args, uint16_t
 
     gravity_string_t *s1 = VALUE_AS_STRING(v1);
     gravity_string_t *s2 = VALUE_AS_STRING(v2);
-    
+
     // special case
     if (s2->len == 0) {
         RETURN_VALUE(VALUE_FROM_CSTRING(vm, s1->s), rindex);
     }
-    
+
     // subtract s2 from s1
     char *found = string_strnstr(s1->s, s2->s, (size_t)s1->len);
     if (!found) RETURN_VALUE(VALUE_FROM_STRING(vm, s1->s, s1->len), rindex);
@@ -2390,16 +2549,16 @@ static bool operator_string_cmp (gravity_vm *vm, gravity_value_t *args, uint16_t
         gravity_string_t *s2 = VALUE_AS_STRING(v2);
         RETURN_VALUE(VALUE_FROM_INT(strcmp(s1->s, s2->s)), rindex);
     }
-    
+
     RETURN_VALUE(VALUE_FROM_INT(-1), rindex);
 }
 
 static bool string_bytes (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
-    
+
     DECLARE_1VARIABLE(v1, 0);
     gravity_string_t *s1 = VALUE_AS_STRING(v1);
-    
+
     RETURN_VALUE(VALUE_FROM_INT(s1->len), rindex);
 }
 
@@ -2409,7 +2568,7 @@ static bool string_length (gravity_vm *vm, gravity_value_t *args, uint16_t nargs
     DECLARE_1VARIABLE(v1, 0);
     gravity_string_t *s1 = VALUE_AS_STRING(v1);
     uint32_t length = (s1->len) ? utf8_len(s1->s, s1->len) : 0;
-    
+
     RETURN_VALUE(VALUE_FROM_INT(length), rindex);
 }
 
@@ -2438,18 +2597,18 @@ static bool string_index (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 
 static bool string_contains (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm)
-    
+
     // sanity check
     if ((nargs != 2) || (!VALUE_ISA_STRING(GET_VALUE(1)))) {
         RETURN_ERROR("String.index() expects a string as an argument");
     }
-    
+
     gravity_string_t *main_str = VALUE_AS_STRING(GET_VALUE(0));
     gravity_string_t *str_to_index = VALUE_AS_STRING(GET_VALUE(1));
-    
+
     // search for the string
     char *ptr = string_strnstr(main_str->s, str_to_index->s, (size_t)main_str->len);
-    
+
     // return a Bool value
     RETURN_VALUE(VALUE_FROM_BOOL(ptr != NULL), rindex);
 }
@@ -2729,7 +2888,7 @@ static bool string_split (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
     gravity_string_t *substr = VALUE_AS_STRING(GET_VALUE(1));
     const char *sep = substr->s;
     uint32_t seplen = substr->len;
-    
+
     // this is a quite complex situation
     // list should not be trasferred to GC bacause it could be freed by VALUE_FROM_STRING
     // and the same applied to each VALUE_FROM_STRING
@@ -2737,7 +2896,7 @@ static bool string_split (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
     // and then transfer all of them to the VM at the end of the loop (in order to be able to have them
     // freed by the GC)
     // I think it is too much work, the easier solution is just to disable GC during execution loop
-    
+
     gravity_gc_setenabled(vm, false);
 
     // initialize the list to have a size of 0
@@ -2772,7 +2931,7 @@ static bool string_split (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
         original = p + seplen;
         slen -= vlen + seplen;
     }
-    
+
     gravity_gc_setenabled(vm, true);
     RETURN_VALUE(VALUE_FROM_OBJECT(list), rindex);
 }
@@ -2780,16 +2939,16 @@ static bool string_split (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 static bool string_find_replace (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     // sanity check
     if ((nargs != 3) || (!VALUE_ISA_STRING(GET_VALUE(1))) || (!VALUE_ISA_STRING(GET_VALUE(2)))) RETURN_ERROR("String.replace() expects 2 string arguments.");
-    
+
     // setup arguments
     gravity_string_t *string = VALUE_AS_STRING(GET_VALUE(0));
     gravity_string_t *from = VALUE_AS_STRING(GET_VALUE(1));
     gravity_string_t *to = VALUE_AS_STRING(GET_VALUE(2));
     size_t len = 0;
-    
+
     // perform search and replace
     char *s = string_replace(string->s, from->s, to->s, &len);
-    
+
     // return result
     if (s && len) RETURN_VALUE(VALUE_FROM_STRING(vm, s, (uint32_t)len), rindex);
     RETURN_VALUE(VALUE_FROM_NULL, rindex);
@@ -2869,19 +3028,19 @@ static bool string_exec (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 
 static bool string_trim (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     int32_t direction = 0; // means trim both left and right
-    
+
     // optional second parameters to specify trim-left (1) or trim-right(2)
     // default is trim-both(0)
     if ((nargs == 2) && (VALUE_ISA_INT(GET_VALUE(1)))) {
         int32_t v = (int32_t)VALUE_AS_INT(GET_VALUE(1));
         if (v >= 0 && v <= 2) direction = v;
     }
-    
+
     gravity_string_t *src = VALUE_AS_STRING(GET_VALUE(0));
     const char *s = src->s;
     int32_t index_left = 0;
     int32_t index_right = src->len;
-    
+
     // process left
     if (direction == 0 || direction == 1) {
         for (int32_t i=0; i<index_right; ++i) {
@@ -2889,7 +3048,7 @@ static bool string_trim (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
             else break;
         }
     }
-    
+
     // process right
     if (direction == 0 || direction == 2) {
         for (int32_t i=index_right-1; i>=index_left; --i) {
@@ -2897,7 +3056,7 @@ static bool string_trim (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
             else break;
         }
     }
-    
+
     // index_left and index_right now points to the right indexes
     uint32_t trim_len = (index_left - 0) + (src->len - index_right);
     gravity_value_t value = VALUE_FROM_STRING(vm, (const char *)&s[index_left], src->len - trim_len);
@@ -2907,21 +3066,21 @@ static bool string_trim (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 static bool string_raw (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
     gravity_string_t *string = VALUE_AS_STRING(GET_VALUE(0));
-    
+
     uint32_t ascii = 0;
     uint32_t n = utf8_charbytes(string->s, 0);
     for (uint32_t i=0; i<n; ++i) {
         // if (n > 1) {printf("%u (%d)\n", (uint8_t)string->s[i], (uint32_t)pow(10, n-(i+1)));}
 		ascii += (uint32_t)((uint8_t)string->s[i] * pow(10, n - (i + 1)));
     }
-    
+
     RETURN_VALUE(VALUE_FROM_INT(ascii), rindex);
 }
 
 static bool string_toclass (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(vm, nargs)
     gravity_value_t result = gravity_vm_lookup(vm, GET_VALUE(0));
-    
+
     if (VALUE_ISA_CLASS(result)) RETURN_VALUE(result, rindex);
     RETURN_VALUE(VALUE_FROM_NULL, rindex);
 }
@@ -2942,18 +3101,18 @@ static bool fiber_run (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, ui
 
     // set rindex slot to NULL in order to falsify the if closure check performed by the VM
     gravity_vm_setslot(vm, VALUE_FROM_NULL, rindex);
-    
+
     gravity_fiber_t *fiber = VALUE_AS_FIBER(GET_VALUE(0));
     if (fiber->caller != NULL) RETURN_ERROR("Fiber has already been called.");
 
     // always update elapsed time
     fiber->elapsedtime = (nanotime() - fiber->lasttime) / 1000000000.0f;
-    
+
         // check if minimum timewait is passed
     if (fiber->timewait > 0.0f) {
         if (fiber->elapsedtime < fiber->timewait) RETURN_NOVALUE();
     }
-    
+
     // remember who ran the fiber
     fiber->caller = gravity_vm_fiber(vm);
 
@@ -2987,15 +3146,15 @@ static bool fiber_yield (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
     // reset wait time and update last time
     fiber->timewait = 0.0f;
     fiber->lasttime = nanotime();
-    
+
     // in no caller then this is just a NOP
     if (fiber->caller) {
         gravity_vm_setfiber(vm, fiber->caller);
-    
+
         // unhook this fiber from the one that called it
         fiber->caller = NULL;
         fiber->trying = false;
-    
+
         RETURN_FIBER();
     } else {
         RETURN_NOVALUE();
@@ -3004,23 +3163,23 @@ static bool fiber_yield (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, 
 
 static bool fiber_yield_time (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(args, nargs, rindex)
-    
+
     // set rindex slot to NULL in order to falsify the if closure check performed by the VM
     gravity_vm_setslot(vm, VALUE_FROM_NULL, rindex);
-    
+
     // get currently executed fiber
     gravity_fiber_t *fiber = gravity_vm_fiber(vm);
-    
+
     // if parameter is a float/int set its wait time (otherwise ignore it)
     if (VALUE_ISA_FLOAT(GET_VALUE(1))) {
         fiber->timewait = VALUE_AS_FLOAT(GET_VALUE(1));
     } else if (VALUE_ISA_INT(GET_VALUE(1))) {
         fiber->timewait = (gravity_float_t)GET_VALUE(1).n;
     }
-    
+
     // update last time
     fiber->lasttime = nanotime();
-    
+
     // in no caller then this is just a NOP
     if (fiber->caller) {
         gravity_vm_setfiber(vm, fiber->caller);
@@ -3045,14 +3204,14 @@ static bool fiber_done (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, u
 
 static bool fiber_status (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(nargs)
-    
+
     // status codes:
     // 0    never executed
     // 1    aborted with error
     // 2    terminated
     // 3    running
     // 4    trying
-    
+
     gravity_fiber_t *fiber = VALUE_AS_FIBER(GET_VALUE(0));
     if (fiber->error) RETURN_VALUE(VALUE_FROM_INT(FIBER_ABORTED_WITH_ERROR), rindex);
     if (fiber->nframes == 0) RETURN_VALUE(VALUE_FROM_INT(FIBER_TERMINATED), rindex);
@@ -3061,7 +3220,7 @@ static bool fiber_status (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
 
 static bool fiber_elapsed_time (gravity_vm *vm, gravity_value_t *args, uint16_t nargs, uint32_t rindex) {
     #pragma unused(nargs)
-    
+
     gravity_fiber_t *fiber = VALUE_AS_FIBER(GET_VALUE(0));
     RETURN_VALUE(VALUE_FROM_FLOAT(fiber->elapsedtime), rindex);
 }
@@ -3139,12 +3298,12 @@ static bool operator_null_silent (gravity_vm *vm, gravity_value_t *args, uint16_
         gravity_object_t *obj = (gravity_object_t *)gravity_class_lookup(gravity_class_null, key);
         if (obj) RETURN_VALUE(VALUE_FROM_OBJECT(obj), rindex);
     }
-    
+
     gravity_delegate_t *delegate = gravity_vm_delegate(vm);
     if (delegate->report_null_errors) {
         RETURN_ERROR("Unable to find %s into null object", VALUE_ISA_STRING(key) ? VALUE_AS_CSTRING(key) : "N/A");
     }
-    
+
     // every operation on NULL returns NULL
     RETURN_VALUE(VALUE_FROM_NULL, rindex);
 }
@@ -3156,7 +3315,7 @@ static bool operator_store_null_silent (gravity_vm *vm, gravity_value_t *args, u
         gravity_value_t key = GET_VALUE(1);
         RETURN_ERROR("Unable to find %s into null object", VALUE_ISA_STRING(key) ? VALUE_AS_CSTRING(key) : "N/A");
     }
-        
+
     // do not touch any register, a store op on NULL is a NOP operation
     return true;
 }
@@ -3236,7 +3395,7 @@ static bool system_input (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
     // optional argument is a boolean flag
     bool remove_trailing = true;
     if (nargs >= 2 && VALUE_ISA_BOOL(GET_VALUE(1))) remove_trailing = VALUE_AS_BOOL(GET_VALUE(1));
-    
+
     char buffer[1024];
     if (fgets(buffer, sizeof(buffer), stdin) != NULL) {
         // remove trailing newline captured by fgets (default true)
@@ -3246,7 +3405,7 @@ static bool system_input (gravity_vm *vm, gravity_value_t *args, uint16_t nargs,
         }
         RETURN_VALUE(VALUE_FROM_CSTRING(vm, buffer), rindex);
     }
-    
+
     RETURN_VALUE(VALUE_FROM_NULL, rindex);
 }
 
@@ -3384,7 +3543,8 @@ void gravity_core_init (void) {
     gravity_class_list = gravity_class_new_pair(NULL, GRAVITY_CLASS_LIST_NAME, NULL, 0, 0);
     gravity_class_map = gravity_class_new_pair(NULL, GRAVITY_CLASS_MAP_NAME, NULL, 0, 0);
     gravity_class_range = gravity_class_new_pair(NULL, GRAVITY_CLASS_RANGE_NAME, NULL, 0, 0);
-    
+    gravity_class_lifetime = gravity_class_new_pair(NULL, LIFETIME_RUNTIME_NAME, NULL, 0, 0);
+
     // OBJECT CLASS
     gravity_class_bind(gravity_class_object, GRAVITY_CLASS_CLASS_NAME, NEW_CLOSURE_VALUE(object_class));
     gravity_class_bind(gravity_class_object, GRAVITY_OPERATOR_IS_NAME, NEW_CLOSURE_VALUE(object_is));
@@ -3417,7 +3577,7 @@ void gravity_core_init (void) {
     gravity_class_bind(gravity_class_object, "methods", NEW_CLOSURE_VALUE(object_methods));
     gravity_class_bind(gravity_class_object, "properties", NEW_CLOSURE_VALUE(object_properties));
     gravity_class_bind(gravity_class_object, "introspection", NEW_CLOSURE_VALUE(object_introspection));
-    
+
     // NULL CLASS
     // Meta
     gravity_class_t *null_meta = gravity_class_get_meta(gravity_class_null);
@@ -3435,7 +3595,7 @@ void gravity_core_init (void) {
     // FUNCTION CLASS
     gravity_class_bind(gravity_class_function, GRAVITY_INTERNAL_EXEC_NAME, NEW_CLOSURE_VALUE(function_exec));
     gravity_class_bind(gravity_class_function, "closure", NEW_CLOSURE_VALUE(function_closure));
-    
+
     // LIST CLASS
     gravity_closure_t *closure = computed_property_create(NULL, NEW_FUNCTION(list_count), NULL);
     gravity_class_bind(gravity_class_list, "count", VALUE_FROM_OBJECT(closure));
@@ -3520,7 +3680,7 @@ void gravity_core_init (void) {
     gravity_class_bind(int_meta, "min", VALUE_FROM_OBJECT(int_min_closure));
     gravity_closure_t *int_max_closure = computed_property_create(NULL, NEW_FUNCTION(int_max), NULL);
     gravity_class_bind(int_meta, "max", VALUE_FROM_OBJECT(int_max_closure));
-    
+
     // FLOAT CLASS
     gravity_class_bind(gravity_class_float, GRAVITY_OPERATOR_ADD_NAME, NEW_CLOSURE_VALUE(operator_float_add));
     gravity_class_bind(gravity_class_float, GRAVITY_OPERATOR_SUB_NAME, NEW_CLOSURE_VALUE(operator_float_sub));
@@ -3594,7 +3754,7 @@ void gravity_core_init (void) {
     gravity_class_bind(gravity_class_string, "trim", NEW_CLOSURE_VALUE(string_trim));
     gravity_class_bind(gravity_class_string, "raw", NEW_CLOSURE_VALUE(string_raw));
     gravity_class_bind(gravity_class_string, GRAVITY_TOCLASS_NAME, NEW_CLOSURE_VALUE(string_toclass));
-    
+
     // Meta
     gravity_class_t *string_meta = gravity_class_get_meta(gravity_class_string);
     gravity_class_bind(string_meta, GRAVITY_INTERNAL_EXEC_NAME, NEW_CLOSURE_VALUE(string_exec));
@@ -3635,6 +3795,22 @@ void gravity_core_init (void) {
     gravity_class_system = gravity_class_new_pair(NULL, GRAVITY_CLASS_SYSTEM_NAME, NULL, 0, 0);
     gravity_class_t *system_meta = gravity_class_get_meta(gravity_class_system);
     gravity_class_bind(system_meta, GRAVITY_SYSTEM_NANOTIME_NAME, NEW_CLOSURE_VALUE(system_nanotime));
+    // Lifetime operations must remain available when a host removes System.
+    gravity_class_t *lifetime_meta = gravity_class_get_meta(gravity_class_lifetime);
+    gravity_class_bind(lifetime_meta, "__adaLifetimeScalar", NEW_CLOSURE_VALUE(lifetime_scalar));
+    gravity_class_bind(lifetime_meta, "__adaLifetimeList", NEW_CLOSURE_VALUE(lifetime_list));
+    gravity_class_bind(lifetime_meta, "__adaLifetimeRecord", NEW_CLOSURE_VALUE(lifetime_record));
+    gravity_class_bind(lifetime_meta, "__adaLifetimeHas", NEW_CLOSURE_VALUE(lifetime_has));
+    gravity_class_bind(lifetime_meta, "__adaLifetimeGet", NEW_CLOSURE_VALUE(lifetime_get));
+    gravity_class_bind(lifetime_meta, "__adaLifetimeSet", NEW_CLOSURE_VALUE(lifetime_set));
+    gravity_class_bind(gravity_class_lifetime, GRAVITY_INTERNAL_LOAD_NAME, NEW_CLOSURE_VALUE(lifetime_load));
+    gravity_class_bind(gravity_class_lifetime, GRAVITY_INTERNAL_STORE_NAME, NEW_CLOSURE_VALUE(lifetime_store));
+    gravity_class_bind(gravity_class_lifetime, GRAVITY_INTERNAL_LOADAT_NAME, NEW_CLOSURE_VALUE(lifetime_load));
+    gravity_class_bind(gravity_class_lifetime, GRAVITY_INTERNAL_STOREAT_NAME, NEW_CLOSURE_VALUE(lifetime_store));
+    gravity_class_bind(gravity_class_lifetime, "push", NEW_CLOSURE_VALUE(lifetime_push));
+    gravity_class_bind(gravity_class_lifetime, "pop", NEW_CLOSURE_VALUE(lifetime_pop));
+    gravity_class_bind(gravity_class_lifetime, ITERATOR_INIT_FUNCTION, NEW_CLOSURE_VALUE(lifetime_iterator));
+    gravity_class_bind(gravity_class_lifetime, ITERATOR_NEXT_FUNCTION, NEW_CLOSURE_VALUE(lifetime_load));
     gravity_class_bind(system_meta, GRAVITY_SYSTEM_PRINT_NAME, NEW_CLOSURE_VALUE(system_print));
     gravity_class_bind(system_meta, GRAVITY_SYSTEM_PUT_NAME, NEW_CLOSURE_VALUE(system_put));
     gravity_class_bind(system_meta, GRAVITY_SYSTEM_INPUT_NAME, NEW_CLOSURE_VALUE(system_input));
@@ -3649,7 +3825,7 @@ void gravity_core_init (void) {
     gravity_class_bind(system_meta, GRAVITY_VM_MAXCALLS, value);
     gravity_class_bind(system_meta, GRAVITY_VM_MAXBLOCK, value);
     gravity_class_bind(system_meta, GRAVITY_VM_MAXRECURSION, value);
-    
+
     // INIT META
     SETMETA_INITED(gravity_class_int);
     SETMETA_INITED(gravity_class_float);
@@ -3665,6 +3841,7 @@ void gravity_core_init (void) {
     SETMETA_INITED(gravity_class_list);
     SETMETA_INITED(gravity_class_map);
     SETMETA_INITED(gravity_class_range);
+    SETMETA_INITED(gravity_class_lifetime);
     SETMETA_INITED(gravity_class_upvalue);
     SETMETA_INITED(gravity_class_system);
     //SETMETA_INITED(gravity_class_module);
@@ -3743,6 +3920,8 @@ void gravity_core_free (void) {
     gravity_class_free_core(NULL, gravity_class_map);
     gravity_class_free_core(NULL, gravity_class_get_meta(gravity_class_range));
     gravity_class_free_core(NULL, gravity_class_range);
+    gravity_class_free_core(NULL, gravity_class_get_meta(gravity_class_lifetime));
+    gravity_class_free_core(NULL, gravity_class_lifetime);
     gravity_class_free_core(NULL, gravity_class_get_meta(gravity_class_upvalue));
     gravity_class_free_core(NULL, gravity_class_upvalue);
 
@@ -3775,6 +3954,7 @@ void gravity_core_free (void) {
     gravity_class_list = NULL;
     gravity_class_map = NULL;
     gravity_class_range = NULL;
+    gravity_class_lifetime = NULL;
     gravity_class_upvalue = NULL;
     gravity_class_system = NULL;
     gravity_class_module = NULL;
@@ -3786,7 +3966,7 @@ const char **gravity_core_identifiers (void) {
     static const char *list[] = {GRAVITY_CLASS_OBJECT_NAME, GRAVITY_CLASS_CLASS_NAME, GRAVITY_CLASS_BOOL_NAME, GRAVITY_CLASS_NULL_NAME,
         GRAVITY_CLASS_INT_NAME, GRAVITY_CLASS_FLOAT_NAME, GRAVITY_CLASS_FUNCTION_NAME, GRAVITY_CLASS_FIBER_NAME, GRAVITY_CLASS_STRING_NAME,
         GRAVITY_CLASS_INSTANCE_NAME, GRAVITY_CLASS_LIST_NAME, GRAVITY_CLASS_MAP_NAME, GRAVITY_CLASS_RANGE_NAME, GRAVITY_CLASS_SYSTEM_NAME,
-        GRAVITY_CLASS_CLOSURE_NAME, GRAVITY_CLASS_UPVALUE_NAME, NULL};
+        GRAVITY_CLASS_CLOSURE_NAME, GRAVITY_CLASS_UPVALUE_NAME, LIFETIME_RUNTIME_NAME, NULL};
     return list;
 }
 
@@ -3815,6 +3995,7 @@ void gravity_core_register (gravity_vm *vm) {
     gravity_vm_setvalue(vm, GRAVITY_CLASS_RANGE_NAME, VALUE_FROM_OBJECT(gravity_class_range));
     gravity_vm_setvalue(vm, GRAVITY_CLASS_UPVALUE_NAME, VALUE_FROM_OBJECT(gravity_class_upvalue));
     gravity_vm_setvalue(vm, GRAVITY_CLASS_SYSTEM_NAME, VALUE_FROM_OBJECT(gravity_class_system));
+    gravity_vm_setvalue(vm, LIFETIME_RUNTIME_NAME, VALUE_FROM_OBJECT(gravity_class_lifetime));
 }
 
 gravity_class_t *gravity_core_class_from_name (const char *name) {
@@ -3835,6 +4016,7 @@ gravity_class_t *gravity_core_class_from_name (const char *name) {
         if (string_cmp(name, GRAVITY_CLASS_RANGE_NAME) == 0) return gravity_class_range;
         if (string_cmp(name, GRAVITY_CLASS_UPVALUE_NAME) == 0) return gravity_class_upvalue;
         if (string_cmp(name, GRAVITY_CLASS_SYSTEM_NAME) == 0) return gravity_class_system;
+        if (string_cmp(name, LIFETIME_RUNTIME_NAME) == 0) return gravity_class_lifetime;
     }
     return NULL;
 }
@@ -3845,7 +4027,7 @@ bool gravity_iscore_class (gravity_class_t *c) {
         (c == gravity_class_null) || (c == gravity_class_int) || (c == gravity_class_float) ||
         (c == gravity_class_function) || (c == gravity_class_fiber) || (c == gravity_class_string) ||
         (c == gravity_class_instance) || (c == gravity_class_list) || (c == gravity_class_map) ||
-        (c == gravity_class_range) || (c == gravity_class_system) || (c == gravity_class_closure) ||
+        (c == gravity_class_range) || (c == gravity_class_lifetime) || (c == gravity_class_system) || (c == gravity_class_closure) ||
         (c == gravity_class_upvalue)) return true;
 
     // if class check is false then check for meta
@@ -3856,5 +4038,6 @@ bool gravity_iscore_class (gravity_class_t *c) {
             (c == gravity_class_get_meta(gravity_class_string)) || (c == gravity_class_get_meta(gravity_class_instance)) ||
             (c == gravity_class_get_meta(gravity_class_list)) || (c == gravity_class_get_meta(gravity_class_map)) ||
             (c == gravity_class_get_meta(gravity_class_range)) || (c == gravity_class_get_meta(gravity_class_system)) ||
+            (c == gravity_class_get_meta(gravity_class_lifetime)) ||
             (c == gravity_class_get_meta(gravity_class_closure)) || (c == gravity_class_get_meta(gravity_class_upvalue)));
 }

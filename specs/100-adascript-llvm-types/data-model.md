@@ -1,0 +1,2 @@
+# Scalar definitions
+Each instruction defines one value with an ordinal and result kind. Arguments refer to parameter positions. A local binding points to the latest earlier definition of the resolved declaration. A fresh binding represents an assignment after reading its RHS. A signed promotion is explicit. The final value must agree with the function result. Unproved bodies have no executable instructions.

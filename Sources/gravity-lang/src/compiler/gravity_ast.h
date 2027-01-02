@@ -292,6 +292,7 @@ typedef struct {
         gnode_r         *args;              // used in case of NODE_CALLFUNC_EXPR
     };
     cstring_r           *argnames;          // named call labels aligned with args; NULL for positional calls
+    char                *site;              // optional diagnostic for a checked postfix operator
 } gnode_postfix_subexpr_t;
 
 typedef struct {

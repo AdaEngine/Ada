@@ -202,11 +202,8 @@ final class AdaScriptTestWorld: @unchecked Sendable, AdaScriptNonSendableBridge 
         }
         // Return to the test fiber after each update, including batched TestWorld calls.
         pending = request.ticks == 1 ? nil : (request.ticks - 1, request.deltaTime)
-        if !didStart, !installedSystems.isDisjoint(with: startupSystems) {
-            didStart = true
-            await world.runScheduler(.startup, deltaTime: request.deltaTime)
-        }
-        await world.runScheduler(.update, deltaTime: request.deltaTime)
+        let startup = needsStartup()
+        await Self.runStep(world: world, startup: startup, deltaTime: request.deltaTime)
         try await Task.sleep(for: .milliseconds(1))
         return 1
     }
@@ -226,29 +223,35 @@ final class AdaScriptTestWorld: @unchecked Sendable, AdaScriptNonSendableBridge 
     }
 
     @GSExportableIgnore
-    private func step(_ deltaTime: Float) {
-        // The startup scheduler exists only once a startup system is installed, and runs on the first step only.
-        if !didStart, !installedSystems.isDisjoint(with: startupSystems) {
-            didStart = true
-            runScheduler(.startup, deltaTime: deltaTime)
+    private func needsStartup() -> Bool {
+        guard !didStart, !installedSystems.isDisjoint(with: startupSystems) else { return false }
+        didStart = true
+        return true
+    }
+
+    @GSExportableIgnore
+    private static func runStep(world: World, startup: Bool, deltaTime: Float) async {
+        await world.withSimulationFrame {
+            if startup { await world.runScheduler(.startup, deltaTime: deltaTime) }
+            await world.runScheduler(.update, deltaTime: deltaTime)
         }
-        runScheduler(.update, deltaTime: deltaTime)
     }
 
     /// Blocks the test until the scheduler finishes. A test is a synchronous script call, and the scheduler is
     /// async, so the wait is the bridge between them. The VM lock is released meanwhile because the scheduler's
     /// worker threads take it to run script systems, and the test thread does nothing until they are done.
     @GSExportableIgnore
-    private func runScheduler(_ name: SchedulerName, deltaTime: Float) {
+    private func step(_ deltaTime: Float) {
         #if os(WASI)
         // A synchronous script call cannot block the browser's single event-loop thread.
         reportDiagnostic("TestWorld scheduler execution requires the native AdaScript test runner; use game preview in the browser.")
         #else
         let finished = DispatchSemaphore(value: 0)
         let world = self.world
+        let startup = needsStartup()
         AdaScriptRuntimeCoordinator.lock.unlock()
         Task {
-            await world.runScheduler(name, deltaTime: deltaTime)
+            await Self.runStep(world: world, startup: startup, deltaTime: deltaTime)
             finished.signal()
         }
         finished.wait()

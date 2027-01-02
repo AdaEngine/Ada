@@ -45,15 +45,20 @@ public enum AdaScriptNativeSourceBuilder {
         var calls = constructors.mapValues { ("__adaComponentFactory", $0) }
         for schema in schemas where schema.kind == .component { calls[schema.name] = ("__adaComponentFactory", schema.fields.map(\.name)) }
         for command in commands { calls[command.name] = ("__adaNetworkFactory", command.fields.map(\.name)) }
+        let scoped = try AdaScriptLifetimeLowerer.storage(in: sources, emitSourceNotes: true)
+        let checkedByPath = try Dictionary(uniqueKeysWithValues: scoped.map { (try AdaScriptModulePaths.canonicalSourcePath($0.path), $0) })
         let prepared = try paths.compactMap { path -> AdaScriptCompilerSource? in
             guard let source = sourceByPath[path], let tree = graph.modules[path]?.tree else {
                 return nil
             }
-            let importFreeSource = AdaScriptImportLowering.lower(source: source.source, tree: tree, stripTests: true)
+            let rewritten = checkedByPath[path]?.source ?? source.source
+            let syntax = rewritten == source.source ? tree : AdaScriptSyntax.parse(source: rewritten, path: path)
+            let importFreeSource = AdaScriptImportLowering.lower(source: rewritten, tree: syntax, stripTests: true)
             let checked = try AdaScriptAvailability.lower(source: importFreeSource, path: path, execution: .native)
             let layoutSource = AdaScriptSpriteLayoutLibrary.lowerForNative(checked)
             let assetSource = AdaScriptAssetsLowerer.lower(source: layoutSource)
-            let typedSource = AdaScriptTypeAnnotationLowerer.lower(source: assetSource)
+            let qualified = AdaScriptLifetimeLowerer.parameters(in: assetSource, native: true)
+            let typedSource = AdaScriptTypeAnnotationLowerer.lower(source: qualified)
             return AdaScriptCompilerSource(
                 path: source.path,
                 source: try lowerConstructors(

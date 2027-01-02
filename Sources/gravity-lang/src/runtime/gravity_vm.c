@@ -51,6 +51,7 @@ static gravity_delegate_t empty_delegate;
 
 // Opaque VM struct
 struct gravity_vm {
+    gravity_lifetime    lifetime;
     gravity_hash_t      *context;                       // context hash table
     gravity_delegate_t  *delegate;                      // registered runtime delegate
     vm_query_cb         query_callback;                 // optional host lowering for annotated iterators
@@ -162,6 +163,23 @@ static uint32_t gravity_vm_lineno (gravity_vm *vm) {
 
 // MARK: -
 
+// Look through synthesized slot accessors to the actual use. No work is
+// performed when executing a successful access or an ordinary Gravity error.
+static const char *gravity_vm_lifetime_site (gravity_vm *vm) {
+    gravity_fiber_t *fiber = vm->fiber;
+    if (!fiber || !vm->lifetime.error) return NULL;
+    for (uint32_t i = fiber->nframes; i > 0; --i) {
+        gravity_callframe_t *frame = &fiber->frames[i-1];
+        gravity_function_t *f = frame->closure ? frame->closure->f : NULL;
+        if (!f || f->tag != EXEC_TYPE_NATIVE || !f->sites || !frame->ip || !f->bytecode) continue;
+        if (frame->ip <= f->bytecode || frame->ip > f->bytecode + f->ninsts) continue;
+        uint32_t pc = (uint32_t)(frame->ip - f->bytecode) - 1;
+        for (gravity_lifetime_site_t *site = f->sites; site; site = site->next)
+            if (site->instruction == pc && site->text) return site->text;
+    }
+    return NULL;
+}
+
 static void report_runtime_error (gravity_vm *vm, error_type_t error_type, const char *format, ...) {
     char        buffer[1024];
     va_list        arg;
@@ -173,6 +191,11 @@ static void report_runtime_error (gravity_vm *vm, error_type_t error_type, const
         va_start (arg, format);
         vsnprintf(buffer, sizeof(buffer), format, arg);
         va_end (arg);
+        const char *site = gravity_vm_lifetime_site(vm);
+        if (site) {
+            size_t length = strlen(buffer);
+            snprintf(buffer + length, sizeof(buffer) - length, " %s", site);
+        }
     }
 
     gravity_error_callback error_cb = ((gravity_delegate_t *)vm->delegate)->error_callback;
@@ -1662,6 +1685,23 @@ static bool gravity_vm_exec (gravity_vm *vm) {
     return true;
 }
 
+static void *lifetime_allocate(void *user,size_t size) {
+    (void)user;
+    return mem_alloc(NULL,size);
+}
+static void lifetime_release(void *user,void *pointer,size_t size) {
+    (void)user; (void)size;
+    mem_free(pointer);
+}
+gravity_lifetime *gravity_vm_lifetime(gravity_vm *vm) { return vm ? &vm->lifetime : NULL; }
+bool gravity_vm_lifetime_begin_frame(gravity_vm *vm) { return vm && gl_begin(&vm->lifetime,GL_FRAME); }
+bool gravity_vm_lifetime_begin_scene(gravity_vm *vm) { return vm && gl_begin(&vm->lifetime,GL_SCENE); }
+void gravity_vm_lifetime_end_frame(gravity_vm *vm) { if (vm) gl_end(&vm->lifetime,GL_FRAME); }
+void gravity_vm_lifetime_end_scene(gravity_vm *vm) { if (vm) gl_end(&vm->lifetime,GL_SCENE); }
+size_t gravity_vm_lifetime_used(gravity_vm *vm) { return vm ? gl_live(&vm->lifetime) : 0; }
+size_t gravity_vm_lifetime_peak(gravity_vm *vm) { return vm ? vm->lifetime.peak : 0; }
+size_t gravity_vm_lifetime_reserved(gravity_vm *vm) { return vm ? vm->lifetime.reserved : 0; }
+
 gravity_vm *gravity_vm_new (gravity_delegate_t *delegate) {
     gravity_core_init();
 
@@ -1669,6 +1709,8 @@ gravity_vm *gravity_vm_new (gravity_delegate_t *delegate) {
     if (!vm) return NULL;
 
     // setup default callbacks
+    vm->lifetime.allocate=lifetime_allocate;
+    vm->lifetime.release=lifetime_release;
     vm->transfer = gravity_gc_transfer;
     vm->cleanup = gravity_gc_cleanup;
 
@@ -1711,6 +1753,7 @@ void gravity_vm_free (gravity_vm *vm) {
     if (!vm) return;
 
     gravity_vm_cleanup(vm);
+    gl_destroy(&vm->lifetime);
     if (vm->context) gravity_hash_free(vm->context);
     if (vm->context) gravity_cache_free();
     marray_destroy(vm->gctemp);
@@ -1778,6 +1821,16 @@ void gravity_vm_seterror_string (gravity_vm* vm, const char *s) {
     fiber->error = (char *)string_dup(s);
 }
 
+// A budget checkpoint may unwind the current synchronous entry. Mark only
+// an active scoped call. Unrelated or nested VM faults stay terminal.
+void gravity_vm_interrupt_call(gravity_vm *vm, const char *reason) {
+    if (!vm || !vm->fiber) return;
+    gravity_lifetime *owner = &vm->lifetime;
+    if (owner->frame.generation || owner->scene.generation)
+        gl_fail(owner, GL_INTERRUPTED, owner->frame.generation ? GL_FRAME : GL_SCENE);
+    gravity_vm_seterror_string(vm, reason);
+}
+
 #if GRAVITY_VM_STATS
 static void gravity_vm_stats (gravity_vm *vm) {
     printf("\n=======================================================\n");
@@ -1820,8 +1873,25 @@ void gravity_vm_loadclosure (gravity_vm *vm, gravity_closure_t *closure) {
     gravity_vm_exec(vm);
 }
 
+// A synchronous lifetime fault ends one host call. Do not revive a nested
+// invocation, a suspended fiber or an unrelated VM failure. The host still
+// receives false and the original diagnostic, and quarantines the receiver.
+static void unwind_lifetime_call(gravity_vm *vm, gravity_fiber_t *fiber) {
+    if (!vm->aborted || !vm->lifetime.error || vm->nccalls || !fiber || fiber != vm->fiber || fiber->caller) return;
+    gravity_close_upvalues(fiber, fiber->stack);
+    if (fiber->error) {
+        mem_free(fiber->error);
+        fiber->error = NULL;
+    }
+    gravity_fiber_reset(fiber);
+    vm->recursioncount = 0;
+    vm->aborted = false;
+}
+
 bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_value_t sender, gravity_value_t params[], uint16_t nparams) {
     if (!vm || !closure || vm->aborted) return false;
+    const bool outermost = !vm->nccalls && !vm->fiber->nframes;
+    if (outermost && vm->lifetime.error) gl_clear_error(&vm->lifetime);
 
     // do not waste cycles on empty functions
     gravity_function_t *f = closure->f;
@@ -1934,7 +2004,9 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
             break;
     }
 
-    if (fiber == vm->fiber) {
+    if (!result && outermost && vm->lifetime.error) {
+        unwind_lifetime_call(vm, fiber);
+    } else if (fiber == vm->fiber) {
         // fix pointers ONLY if fiber remains the same
         if (f->tag != EXEC_TYPE_NATIVE) --fiber->nframes;
         fiber->stacktop -= stacktopdelta;
@@ -1945,6 +2017,7 @@ bool gravity_vm_runclosure (gravity_vm *vm, gravity_closure_t *closure, gravity_
 }
 
 bool gravity_vm_runmain (gravity_vm *vm, gravity_closure_t *closure) {
+    if (vm->lifetime.error && !vm->aborted) gl_clear_error(&vm->lifetime);
     // first load closure into vm
     if (closure) gravity_vm_loadclosure(vm, closure);
 
@@ -1961,9 +2034,11 @@ bool gravity_vm_runmain (gravity_vm *vm, gravity_closure_t *closure) {
 
     // execute main function
     RESET_STATS(vm);
+    gravity_fiber_t *entry = vm->fiber;
     nanotime_t tstart = nanotime();
     bool result = gravity_vm_exec(vm);
     nanotime_t tend = nanotime();
+    if (!result) unwind_lifetime_call(vm, entry);
     vm->time = millitime(tstart, tend);
 
     PRINT_STATS(vm);

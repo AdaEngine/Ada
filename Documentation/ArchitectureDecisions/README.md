@@ -42,6 +42,7 @@ describes the intended design even when its implementation is still planned.
 | [ADR-0023](0023-studio-tools-ui-panels.md) | Accepted | Partial (local foundation; not released) | Project-local Studio tools with .ui panels, detached bindings/actions and document history |
 | [ADR-0024](0024-ada-script-testing.md) | Proposed | Partial (all but timeout and Editor integration; not released) | `@test` functions inline or under `Tests/`, an isolated `TestWorld` per test, and a runner bridged into `swift test` |
 | [ADR-0043](0043-adascript-conditional-compilation.md) | Accepted | Local implementation, validation pending | Shared source selection, runtime OS and product checks, availability and deprecation |
+| [ADR-0045](0045-adascript-lifetime-contracts.md) | Accepted | Partial (local foundation, validation pending) | AdaScript read-only loans, synchronous callbacks and bounded world-frame and scene storage in VM and AOT |
 
 ## Multiplayer decisions
 

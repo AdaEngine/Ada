@@ -46,6 +46,10 @@ enum GravityBuiltins {
     static let members = GravityAPICatalog.members.mapValues { $0.map(\.completionCandidate) }
 
     static let annotationCandidates: [GravityCompletionCandidate] = [
+        .init(detail: "Read a value during this call without retaining it", insertText: "borrow ", kind: .keyword, label: "borrow", sortText: "06"),
+        .init(detail: "Call a synchronous callback without storing it", insertText: "noescape ", kind: .keyword, label: "noescape", sortText: "06"),
+        .init(detail: "Allocate data for the current simulation frame", insertText: "frame ", kind: .keyword, label: "frame", sortText: "06"),
+        .init(detail: "Allocate data for the current scene installation", insertText: "scene ", kind: .keyword, label: "scene", sortText: "06"),
         .init(detail: "Typed child views", insertText: "ViewBuilder", kind: .keyword, label: "ViewBuilder", sortText: "06"),
         .init(detail: "View-owned state", insertText: "State", kind: .keyword, label: "State", sortText: "06"),
         .init(detail: "Writable parent input", insertText: "Binding", kind: .keyword, label: "Binding", sortText: "06"),

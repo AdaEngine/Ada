@@ -6,7 +6,9 @@ public final class ScriptableObjectAccess: SystemParameter, @unchecked Sendable 
     public var wrappedValue: ScriptableObjectAccess { self }
 
     public var access: SystemAccessSet {
-        ScriptableObjectRegistry.combinedDeclaredAccess()
+        var access = ScriptableObjectRegistry.combinedDeclaredAccess()
+        access.addResourceRead(SceneNavigator.self)
+        return access
     }
 
     public init() {}

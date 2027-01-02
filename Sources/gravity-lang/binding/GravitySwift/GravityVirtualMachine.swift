@@ -72,6 +72,19 @@ public final class GravityVirtualMachine {
         delegatePointer.pointee.xdata = Unmanaged<AnyObject>.passUnretained(self).toOpaque()
     }
 
+    /// False after the VM has safely unwound an interrupted synchronous call.
+    @_spi(Scripting)
+    public var isAborted: Bool { gravity_vm_isaborted(vmPtr) }
+
+    /// The embedding runtime must hold its VM lock for the entire synchronous body.
+    @_spi(Scripting)
+    public func withLifetimeState<Result>(
+        _ body: (UnsafeMutablePointer<gravity_lifetime>) throws -> Result
+    ) rethrows -> Result {
+        guard let state = gravity_vm_lifetime(vmPtr) else { preconditionFailure("Missing live VM") }
+        return try body(state)
+    }
+
     deinit {
         Self.unregister(self)
         gravity_vm_free(self.vmPtr)

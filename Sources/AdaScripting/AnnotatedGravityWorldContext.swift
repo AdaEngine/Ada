@@ -211,6 +211,35 @@ final class AnnotatedGravityWorldContext: @unchecked Sendable, AdaScriptNonSenda
     }
 }
 
+/// A callback can reserve entity IDs immediately. Structural changes and
+/// scene ownership are published together, only after it returns successfully.
+struct AdaScriptCommandBatch {
+    var isolated = false
+    private var pending: Commands?
+    private var spawned: [Entity.ID] = []
+
+    mutating func destination(_ target: Commands) -> Commands {
+        guard isolated else { return target }
+        if let pending { return pending }
+        let queue = Commands(entities: target.entities, commandsQueue: WorldCommandQueue())
+        pending = queue
+        return queue
+    }
+
+    mutating func track(_ entity: Entity.ID, in navigator: SceneNavigator?) {
+        if isolated { spawned.append(entity) }
+        else { navigator?.trackSceneEntity(entity) }
+    }
+
+    mutating func commit(to target: Commands, in navigator: SceneNavigator?) {
+        guard let pending else { return }
+        target.append(pending)
+        for id in spawned { navigator?.trackSceneEntity(id) }
+        self.pending = nil
+        spawned.removeAll(keepingCapacity: true)
+    }
+}
+
 @GSExportable("AdaCommands")
 final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSendableBridge {
     func setTileOrientation(_ entity: Int, _ layer: Int, _ coordinates: GSValue, _ orientation: Int) -> Bool {
@@ -235,7 +264,21 @@ final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSen
     func restrictCommunitySpawns(_ permit: @escaping @Sendable () -> Bool) {
         permitCommunitySpawn = permit
     }
-    private var commands: Commands?
+    private var destination: Commands?
+    private var batch = AdaScriptCommandBatch()
+    private var commands: Commands? {
+        guard let destination else { return nil }
+        return batch.destination(destination)
+    }
+
+    @GSExportableIgnore
+    func isolate() { batch.isolated = true }
+
+    @GSExportableIgnore
+    func commit() {
+        if let destination { batch.commit(to: destination, in: navigator) }
+    }
+
     private let navigator: SceneNavigator?
     private let reportDiagnostic: @Sendable (String) -> Void
     private let payloads: AnnotatedGravityComponentPayloads
@@ -263,7 +306,7 @@ final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSen
         runtimeComponents: [RuntimeComponentDescriptor],
         reportDiagnostic: @escaping @Sendable (String) -> Void
     ) {
-        self.commands = commands
+        self.destination = commands
         self.navigator = navigator
         self.runtimeComponents = runtimeComponents.reduce(into: [:]) { result, descriptor in
             result[descriptor.name] = descriptor
@@ -289,7 +332,7 @@ final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSen
             return -1
         }
         let entityID = commands.spawn(detachedComponents: components).entityId
-        navigator?.trackSceneEntity(entityID)
+        batch.track(entityID, in: navigator)
         return entityID
     }
 
@@ -329,7 +372,8 @@ final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSen
 
     func invalidate() {
         isActive = false
-        commands = nil
+        destination = nil
+        batch = AdaScriptCommandBatch()
     }
 
     private func validateAccess() -> Bool {
@@ -337,7 +381,7 @@ final class AnnotatedGravityCommandsBridge: @unchecked Sendable, AdaScriptNonSen
             reportDiagnostic("World commands capability is no longer valid")
             return false
         }
-        guard commands != nil else {
+        guard destination != nil else {
             reportDiagnostic("System did not declare deferred world command access")
             return false
         }

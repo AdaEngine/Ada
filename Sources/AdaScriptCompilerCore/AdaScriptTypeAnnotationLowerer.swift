@@ -3,7 +3,8 @@
 /// the VM and remain intact.
 public enum AdaScriptTypeAnnotationLowerer {
     public static func lower(source: String) -> String {
-        let source = AdaScriptContractReport.erase(source)
+        let scoped = AdaScriptLifetimeLowerer.standalone(AdaScriptContractReport.erase(source))
+        let source = AdaScriptLifetimeLowerer.parameters(in: scoped, native: false)
         var lexer = Lexer(source: source)
         let tokens = lexer.lex()
         var replacements: [Range<Int>] = []

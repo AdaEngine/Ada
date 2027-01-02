@@ -118,6 +118,7 @@ void ga_metadata(emitter *e) {
     size_t declarations=gnode_array_size(e->declarations), classes=gnode_array_size(e->classes), exports=0;
     for (size_t i=0; i<declarations; ++i) declaration_attributes(e,gnode_array_get(e->declarations,i),i);
     ga_put(e,"static const gravity_aot_declaration ga_%s_declarations[] = {\n",e->prefix);
+    if (!declarations) ga_put(e,"{0}\n");
     for (size_t i=0; i<declarations; ++i) {
         gnode_t *n=gnode_array_get(e->declarations,i);
         gnode_class_decl_t *parent=n->tag==NODE_VARIABLE?field_owner(e,n):n->tag==NODE_FUNCTION_DECL?ga_function_owner(e,(gnode_function_decl_t *)n):NULL;
@@ -140,7 +141,7 @@ void ga_metadata(emitter *e) {
         for (size_t j=0; j<gnode_array_size(c->decls); ++j) {
             gnode_t *n=gnode_array_get(c->decls,j);
             if (n->tag==NODE_VARIABLE_DECL) fields+=gnode_array_size(((gnode_variable_decl_t *)n)->decls);
-            if (n->tag==NODE_FUNCTION_DECL) ++methods;
+            if (n->tag==NODE_FUNCTION_DECL && !ga_slot_accessor(n)) ++methods;
         }
         if (fields) {
             ga_put(e,"static const gravity_aot_field ga_fields_%zu[] = {\n",i);
@@ -162,7 +163,7 @@ void ga_metadata(emitter *e) {
         if (methods) {
             ga_put(e,"static const gravity_aot_method_export ga_methods_%zu[] = {\n",i);
             for (size_t j=0; j<gnode_array_size(c->decls); ++j) {
-                gnode_t *n=gnode_array_get(c->decls,j); if (n->tag!=NODE_FUNCTION_DECL) continue;
+                gnode_t *n=gnode_array_get(c->decls,j); if (n->tag!=NODE_FUNCTION_DECL || ga_slot_accessor(n)) continue;
                 gnode_function_decl_t *f=(gnode_function_decl_t *)n;
                 ga_put(e,"{"); text(e,f->identifier); ga_put(e,",%zu,",gnode_array_size(f->params)-1); ga_function_name(e,f);
                 ga_put(e,",&ga_%s_declarations[%d]},\n",e->prefix,ga_declaration_index(e,n));
@@ -178,7 +179,7 @@ void ga_metadata(emitter *e) {
             for (size_t j=0; j<gnode_array_size(c->decls); ++j) {
                 gnode_t *n=gnode_array_get(c->decls,j);
                 if (n->tag==NODE_VARIABLE_DECL) fields+=gnode_array_size(((gnode_variable_decl_t *)n)->decls);
-                if (n->tag==NODE_FUNCTION_DECL) ++methods;
+                if (n->tag==NODE_FUNCTION_DECL && !ga_slot_accessor(n)) ++methods;
             }
             ga_put(e,"{&ga_%s_declarations[%d],%u,%zu,%zu,",e->prefix,ga_declaration_index(e,(gnode_t *)c),c->is_struct,fields,methods);
             if (fields) ga_put(e,"ga_fields_%zu",i); else ga_put(e,"NULL"); ga_put(e,",");
@@ -187,11 +188,12 @@ void ga_metadata(emitter *e) {
         ga_put(e,"};\n");
     }
     for (size_t i=0; i<gnode_array_size(e->functions); ++i)
-        if (!ga_function_owner(e,(gnode_function_decl_t *)gnode_array_get(e->functions,i))) ++exports;
+        if (!ga_slot_accessor(gnode_array_get(e->functions,i)) &&
+            !ga_function_owner(e,(gnode_function_decl_t *)gnode_array_get(e->functions,i))) ++exports;
     if (exports) {
         ga_put(e,"static const gravity_aot_export ga_%s_exports[] = {\n",e->prefix);
         for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
-            gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i); if (ga_function_owner(e,f)) continue;
+            gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i); if (ga_function_owner(e,f) || ga_slot_accessor((gnode_t *)f)) continue;
             ga_put(e,"{"); text(e,f->identifier); ga_put(e,",%zu,",gnode_array_size(f->params)-1); ga_function_name(e,f);
             ga_put(e,",&ga_%s_declarations[%d]},\n",e->prefix,ga_declaration_index(e,(gnode_t *)f));
         }
@@ -201,5 +203,13 @@ void ga_metadata(emitter *e) {
     if (exports) ga_put(e,"ga_%s_exports",e->prefix); else ga_put(e,"NULL");
     ga_put(e,",%zu,%zu,",classes,declarations);
     if (classes) ga_put(e,"ga_%s_types",e->prefix); else ga_put(e,"NULL");
-    ga_put(e,",ga_%s_declarations};\nreturn &m;\n}\n",e->prefix);
+    ga_put(e,",ga_%s_declarations,%uu,%uu};\n",e->prefix,GRAVITY_AOT_CONTRACT_VERSION,e->uses_regions?1u:0u);
+    /* A read-only slot may have no callers for the synthesized writer. */
+    for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
+        gnode_t *n=gnode_array_get(e->functions,i);
+        if (ga_slot_accessor(n)) {
+            ga_put(e,"(void)"); ga_function_name(e,(gnode_function_decl_t *)n); ga_put(e,";\n");
+        }
+    }
+    ga_put(e,"return &m;\n}\n");
 }

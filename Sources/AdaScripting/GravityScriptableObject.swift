@@ -3,7 +3,7 @@ import AdaInput
 @_spi(Scripting) import AdaScene
 import AdaScriptCompilerCore
 import Foundation
-import Gravity
+@_spi(Scripting) import Gravity
 import Logging
 
 public struct AdaScriptObjectSchema: Codable, Equatable, Sendable {
@@ -667,9 +667,27 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
     // swiftlint:disable:next weak_delegate
     private let delegate: AnnotatedGravityRuntimeDelegate
     private let virtualMachine: GravityVirtualMachine
+    private let lifetimes: AdaScriptLifetimeHost?
     private var classNamesByInstance: [Foundation.UUID: String] = [:]
     private var instances: [Foundation.UUID: GSValue] = [:]
     private var hasFailed = false
+    private var quarantined: Set<Foundation.UUID> = []
+
+    private func quarantine(_ id: Foundation.UUID) {
+        if lifetimes != nil, !virtualMachine.isAborted {
+            quarantined.insert(id)
+        } else {
+            hasFailed = true
+        }
+    }
+
+    private func canRun(_ id: Foundation.UUID) -> Bool {
+        !hasFailed && !quarantined.contains(id) && !blockedByCommunityError
+    }
+
+    private var blockedByCommunityError: Bool {
+        lifetimes == nil && communityBudget != nil && !delegate.errors.isEmpty
+    }
 
     private let communityBudget: AdaScriptCommunityBudget?
     var diagnostics: [String] { delegate.errors }
@@ -752,6 +770,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             ? try AdaScriptNativeExtensionBridge.bind(to: virtualMachine, session: nativeExtensions, report: delegate.append)
             : ""
         self.virtualMachine = virtualMachine
+        lifetimes = AdaScriptLifetimeHost.make(vm: virtualMachine, module: module, delegate: delegate)
         self.communityBudget = try communityPolicy.map { try AdaScriptCommunityBudget.install(in: virtualMachine, policy: $0) }
 
         try virtualMachine.bindClass(with: GravityScriptableLifecycleContext.self)
@@ -823,7 +842,7 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
 
     func instantiate(className: String, payload: [String: ReflectedFieldValue]) throws -> Foundation.UUID {
         try AdaScriptRuntimeCoordinator.lock.withLock {
-            if communityBudget != nil, !delegate.errors.isEmpty { throw AdaScriptError.compilation(delegate.errors) }
+            if blockedByCommunityError { throw AdaScriptError.compilation(delegate.errors) }
             guard !hasFailed else { throw AdaScriptError.invalidManifest("The scriptable module is quarantined until reload.") }
             communityBudget?.reset()
             guard let factoryName = factoryNamesByClass[className] else {
@@ -871,11 +890,9 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         bindings: [ResolvedGravityScriptableBinding]
     ) {
         AdaScriptRuntimeCoordinator.lock.withLock {
-            if communityBudget != nil, !delegate.errors.isEmpty {
-                return
-            }
             communityBudget?.reset()
-            guard !hasFailed, let instance = instances[instanceID], instance.hasMethod(named: method) else {
+            guard canRun(instanceID), lifetimes == nil || context.isCurrentInstallation,
+                let instance = instances[instanceID], instance.hasMethod(named: method) else {
                 return
             }
             let graphLease = AnnotatedGravityQueryLease()
@@ -889,9 +906,17 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             if let communityBudget { lifecycleContext.world.commands.restrictCommunitySpawns { communityBudget.permitSpawn() } }
             defer { lifecycleContext.world.invalidate() }
             let diagnosticStart = delegate.errors.count
-            _ = instance.callMethod(named: method, with: [lifecycleContext])
+            do {
+                try lifetimes.withLifetime(in: context.scriptingWorld, phase: method) {
+                    if lifetimes != nil { lifecycleContext.world.commands.isolate() }
+                    _ = instance.callMethod(named: method, with: [lifecycleContext])
+                    if delegate.errors.count == diagnosticStart { lifecycleContext.world.commands.commit() }
+                }
+            } catch {
+                delegate.append(String(describing: error))
+            }
             if delegate.errors.count > diagnosticStart {
-                hasFailed = true
+                quarantine(instanceID)
             }
         }
     }
@@ -904,7 +929,8 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         bindings: [ResolvedGravityScriptableBinding]
     ) throws {
         try AdaScriptRuntimeCoordinator.lock.withLock {
-            guard !hasFailed, let instance = instances[instanceID], instance.hasMethod(named: method) else {
+            guard canRun(instanceID), lifetimes == nil || context.isCurrentInstallation,
+                let instance = instances[instanceID], instance.hasMethod(named: method) else {
                 throw ScriptableObjectUIActionError.unavailable(method)
             }
             communityBudget?.reset()
@@ -914,9 +940,11 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             defer { for input in inputBindings { input.invalidate() } }
             let start = delegate.errors.count
             let values: [Any] = arguments.isEmpty ? [] : [AdaScriptNetworkValueBridge(values: arguments, virtualMachine: virtualMachine)]
-            _ = instance.callMethod(named: method, with: values)
+            try lifetimes.withLifetime(in: context.scriptingWorld, phase: method) {
+                _ = instance.callMethod(named: method, with: values)
+            }
             if delegate.errors.count > start {
-                hasFailed = true
+                quarantine(instanceID)
                 throw AdaScriptError.compilation(Array(delegate.errors.dropFirst(start)))
             }
         }
@@ -929,11 +957,9 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         bindings: [ResolvedGravityScriptableBinding]
     ) {
         AdaScriptRuntimeCoordinator.lock.withLock {
-            if communityBudget != nil, !delegate.errors.isEmpty {
-                return
-            }
             communityBudget?.reset()
-            guard !hasFailed, let instance = instances[instanceID], instance.hasMethod(named: "event") else {
+            guard canRun(instanceID), lifetimes == nil || context.isCurrentInstallation,
+                let instance = instances[instanceID], instance.hasMethod(named: "event") else {
                 return
             }
             let graphLease = AnnotatedGravityQueryLease()
@@ -947,9 +973,17 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
             if let communityBudget { lifecycleContext.world.commands.restrictCommunitySpawns { communityBudget.permitSpawn() } }
             defer { lifecycleContext.world.invalidate() }
             let diagnosticStart = delegate.errors.count
-            _ = instance.callMethod(named: "event", with: [events, lifecycleContext])
+            do {
+                try lifetimes.withLifetime(in: context.scriptingWorld, phase: "event") {
+                    if lifetimes != nil { lifecycleContext.world.commands.isolate() }
+                    _ = instance.callMethod(named: "event", with: [events, lifecycleContext])
+                    if delegate.errors.count == diagnosticStart { lifecycleContext.world.commands.commit() }
+                }
+            } catch {
+                delegate.append(String(describing: error))
+            }
             if delegate.errors.count > diagnosticStart {
-                hasFailed = true
+                quarantine(instanceID)
             }
         }
     }
@@ -959,11 +993,8 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
         fields: [String: ReflectedFieldValue].Keys
     ) -> [String: ReflectedFieldValue] {
         AdaScriptRuntimeCoordinator.lock.withLock {
-            if communityBudget != nil, !delegate.errors.isEmpty {
-                return [:]
-            }
             communityBudget?.reset()
-            guard !hasFailed, let instance = instances[instanceID] else {
+            guard canRun(instanceID), let instance = instances[instanceID] else {
                 return [:]
             }
             guard
@@ -996,15 +1027,19 @@ private final class GravityScriptableModuleRuntime: @unchecked Sendable {
 
     func remove(instanceID: Foundation.UUID) {
         AdaScriptRuntimeCoordinator.lock.withLock {
+            if let instance = instances[instanceID] {
+                unsafe lifetimes?.drop(instance: UInt(bitPattern: instance.value.p))
+            }
             virtualMachine.setValue(GSValue(nullIn: virtualMachine), forKey: "__ada_live_script_" + instanceID.uuidString)
             instances[instanceID] = nil
             classNamesByInstance[instanceID] = nil
+            quarantined.remove(instanceID)
         }
     }
 
     func write(instanceID: Foundation.UUID, field: String, value: ReflectedFieldValue) -> Bool {
         AdaScriptRuntimeCoordinator.lock.withLock {
-            guard !hasFailed else {
+            guard canRun(instanceID) else {
                 let firstDiagnostic = delegate.errors.first.map { String($0.prefix(500)) } ?? "No VM diagnostic"
                 let message = "Exported field write refused [quarantined]: \(field); \(firstDiagnostic)"
                 // Retain the first failure rather than implying the UI value has the wrong type.

@@ -34,6 +34,7 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     private struct Iteration {
         let token: Int
         let cursor: DynamicQueryCursor
+        let lease: AnnotatedGravityQueryLease
         let row: GSValue
     }
 
@@ -119,13 +120,15 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
             guard independent.advance() else {
                 return nil
             }
+            let rowLease = AnnotatedGravityQueryLease()
             let iteration = Iteration(
                 token: iteratorID,
                 cursor: independent,
+                lease: rowLease,
                 row: GSValue(object: AnnotatedGravityQueryRow.make(
                     cursor: independent,
                     componentAccesses: componentAccesses,
-                    lease: lease,
+                    lease: rowLease,
                     reportDiagnostic: reportDiagnostic,
                     virtualMachine: virtualMachine
                 ), in: virtualMachine)
@@ -141,15 +144,26 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
         // The common traversal needs no hash table access. Nested traversals
         // continue to own independent rows and cursors until the lease ends.
         if let primary, primary.token == iteratorID {
+            for id in iterations.keys where id > iteratorID {
+                iterations.removeValue(forKey: id)?.lease.isActive = false
+            }
             guard primary.cursor.advance() else {
+                primary.lease.isActive = false
                 self.primary = nil
                 isIterating = !iterations.isEmpty
                 return nil
             }
             return iteratorID
         }
+        // A nested loop may have stopped on break without another iterate.
+        // Resuming its parent retires the dependent views before advancing.
+        if iterations.count > 1 {
+            for id in iterations.keys where id > iteratorID {
+                iterations.removeValue(forKey: id)?.lease.isActive = false
+            }
+        }
         guard let iteration = iterations[iteratorID], iteration.cursor.advance() else {
-            iterations.removeValue(forKey: iteratorID)
+            iterations.removeValue(forKey: iteratorID)?.lease.isActive = false
             isIterating = primary != nil || !iterations.isEmpty
             return nil
         }
@@ -168,10 +182,12 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
         if let fallbackRow {
             return fallbackRow
         }
+        let expired = AnnotatedGravityQueryLease()
+        expired.isActive = false
         let row = GSValue(object: AnnotatedGravityQueryRow.make(
             cursor: cursor,
             componentAccesses: componentAccesses,
-            lease: lease,
+            lease: expired,
             reportDiagnostic: reportDiagnostic,
             virtualMachine: virtualMachine
         ), in: virtualMachine)
@@ -187,11 +203,18 @@ final class AnnotatedGravityQueryBridge: @unchecked Sendable, AdaScriptNonSendab
     }
 
     @GSExportableIgnore
-    func invalidate() {
-        lease.isActive = false
+    func endEntry() {
+        primary?.lease.isActive = false
         primary = nil
+        for iteration in iterations.values { iteration.lease.isActive = false }
         iterations.removeAll(keepingCapacity: true)
         isIterating = false
+    }
+
+    @GSExportableIgnore
+    func invalidate() {
+        lease.isActive = false
+        endEntry()
     }
 }
 

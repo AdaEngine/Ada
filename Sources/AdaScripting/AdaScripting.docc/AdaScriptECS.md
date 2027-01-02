@@ -104,8 +104,11 @@ binds component columns when entering a chunk, and advances their pointers by
 row stride. The bridge does not create an entity proxy for every result and
 does not perform a world component lookup for every field access.
 
-A query row and its component views are borrowed. Do not retain them after the
-loop or system update returns. Structural changes must use deferred commands.
+A query row and its component views expire on the next advance or exit from that
+iteration. Copy scalar fields before queuing work. A helper can take a component
+as a read-only `@borrow` parameter. A frame ends after the outer simulation run,
+including all fixed steps. Its longer lifetime cannot extend a row. See
+<doc:AdaScriptLifetimeContracts>. Structural changes must use deferred commands.
 
 Inactive entities are skipped. Empty queries execute zero loop iterations.
 

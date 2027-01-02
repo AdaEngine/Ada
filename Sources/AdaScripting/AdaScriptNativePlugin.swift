@@ -8,7 +8,7 @@ import AdaScriptCompilerCore
 import AdaTilemap
 import AdaUtils
 import Foundation
-import GravityAOT
+@_spi(Scripting) import GravityAOT
 
 /// Installs statically linked AOT module metadata and native callbacks into the
 /// existing ECS scheduler. Compilation and foreign-runtime ownership stay in Gravity.
@@ -16,13 +16,19 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
     public let name: String
     public var pluginIdentifier: String { "AdaScripting.Native.\(name)" }
     public var diagnostics: [String] { recorder.messages }
+    @_spi(Scripting) public var lifetimeStatistics: [String: Int] { recorder.lifetimes?.statistics ?? [:] }
+    /// Explicit development retry after correcting a failed lifetime precondition.
+    @_spi(Scripting)
+    public func retryLifetimeSystem(_ identifier: String, in world: World) {
+        recorder.lifetimes?.retrySystem(identifier, in: world)
+    }
     public var componentDescriptors: [RuntimeComponentDescriptor] { metadata.components }
     public var preloadedTileMaps: [String: TileMap] { assets.tileMaps }
     private let module: NativeModule
     private let metadata: NativeMetadata
     private let interfaceSources: [AdaScriptSource]
     @MainActor private var interfaceRegistry: AdaScriptInterfaceRegistry?
-    private let recorder = NativeDiagnostics()
+    private let recorder: NativeDiagnostics
     private let assets = NativeAssetStore()
     private let asyncRegistry = NativeAsyncRegistry()
     private let preloadedAssets: [String]
@@ -30,6 +36,7 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
 
     public init(module: NativeModule, name: String, sources: [AdaScriptSource] = [], startupSystemIdentifier: String? = nil, preloadedAssets: [String] = []) throws {
         self.module = module
+        recorder = NativeDiagnostics(module: module)
         self.preloadedAssets = preloadedAssets
         self.interfaceSources = sources
         self.name = name
@@ -77,6 +84,8 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
                 resources.values[schema.identifier] = schema.defaults
             }
             app.main.insertResource(resources)
+            let asyncRegistry = NativeAsyncRegistry(parent: self.asyncRegistry)
+            try asyncRegistry.bind(to: app.main.simulationLifetime)
             app.main.getResource(SceneNavigator.self)?.onSceneWillReplace { [weak asyncRegistry] in
                 asyncRegistry?.cancelAll(stopOwners: false)
             }
@@ -111,6 +120,7 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
         loadingTask?.cancel()
         loadingTask = nil
         recorder.disable()
+        recorder.lifetimes?.stop()
         interfaceRegistry = nil
     }
 
@@ -253,12 +263,27 @@ public final class AdaScriptNativePlugin: Plugin, @unchecked Sendable {
 
 /// Scheduler workers and lifecycle callbacks append diagnostics through one lock.
 final class NativeDiagnostics: @unchecked Sendable {
+    let lifetimes: AdaScriptLifetimeHost?
+
+    init(module: NativeModule? = nil) {
+        lifetimes = module.flatMap { $0.usesLifetimeRegions ? AdaScriptLifetimeHost(module: $0) : nil }
+    }
+
     private let lock = NSLock()
     private var storage: [String] = []
     private var active = true
     var messages: [String] { lock.withLock { storage } }
     var isActive: Bool { lock.withLock { active } }
     func disable() { lock.withLock { active = false } }
+    // Swift's default enum reflection quotes and escapes the Optional payload.
+    // Keep source paths and original declaration names verbatim for the editor.
+    func message(for error: Error) -> String {
+        if case let NativeRuntimeError.runtime(_, detail?) = error, detail.hasPrefix("lifetime.") {
+            return detail
+        }
+        return String(describing: error)
+    }
+
     func append(_ message: String) {
         lock.withLock { if storage.count < 100 { storage.append(message) } }
         RuntimeLogStore.shared.append(level: "error", label: "AdaScript", message: message)
@@ -266,6 +291,7 @@ final class NativeDiagnostics: @unchecked Sendable {
 }
 
 private struct NativeECSSystem: System {
+    private let regionAccess = ResMut<AdaScriptVMExecution?>()
     private let deltaTime = Res<DeltaTime?>()
     private let module: NativeModule?
     private let instance: NativeInstance?
@@ -297,6 +323,7 @@ private struct NativeECSSystem: System {
         SystemQueries(
             queries: nativeQueries.map { $0.query as any SystemParameter } + nativeResources.map(\.parameter) + [deltaTime, commands, navigator, _decalCommands]
                 + (network.map { [$0 as any SystemParameter] } ?? [])
+                + (recorder?.lifetimes == nil ? [] : [regionAccess as any SystemParameter])
         )
     }
     init(world: World) {
@@ -345,7 +372,7 @@ private struct NativeECSSystem: System {
     static func identifier(plugin: String, system: String) -> String {
         "AdaScripting.NativeSystem.\(plugin.utf8.count):\(plugin)\(system.utf8.count):\(system)"
     }
-    func update(context _: UpdateContext) async {
+    func update(context: UpdateContext) async {
         guard let module, let instance, let plan, let recorder, recorder.isActive else {
             return
         }
@@ -375,29 +402,37 @@ private struct NativeECSSystem: System {
                 "__adaComponentFactory": .host(NativeComponentFactory(scope: scope, components: components)),
                 "__adaNetworkFactory": .host(NativeNetworkFactory(schemas: networkSchemas, scope: scope)),
             ]) { _, host in host }
-            asyncRuntime?.advance(deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0))
-            asyncRuntime?.resume(receiver: instance, bindings: bindings, globals: globals, recorder: recorder)
-            for rpc in plan.rpcMethods {
-                for payload in network?.wrappedValue.commands(named: rpc.commandName) ?? [] {
-                    let values = rpc.fieldNames.map { payload.values[$0]?.nativeValue ?? .null }
-                    let method = module.types.first(where: { $0.name == plan.className })?.methods.first(where: { $0.name == rpc.commandName })
-                    let args = method?.parameters.first?.name == "source" ? [NativeValue.string(payload.source)] + values : values
-                    let value = try module.invoke(instance, method: rpc.commandName, arguments: args, bindings: bindings, globals: globals)
-                    try asyncRuntime?.adopt(value)
+            try recorder.lifetimes.withLifetimeSystem(in: context.world, phase: plan.identifier) {
+                try asyncRuntime?.bind(to: context.world.simulationLifetime)
+                asyncRuntime?.advance(deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0))
+                asyncRuntime?.resume(receiver: instance, bindings: bindings, globals: globals, recorder: recorder)
+                for rpc in plan.rpcMethods {
+                    for payload in network?.wrappedValue.commands(named: rpc.commandName) ?? [] {
+                        let values = rpc.fieldNames.map { payload.values[$0]?.nativeValue ?? .null }
+                        let method = module.types.first(where: { $0.name == plan.className })?.methods.first(where: { $0.name == rpc.commandName })
+                        let args = method?.parameters.first?.name == "source" ? [NativeValue.string(payload.source)] + values : values
+                        let value = try module.invoke(instance, method: rpc.commandName, arguments: args, bindings: bindings, globals: globals)
+                        try asyncRuntime?.adopt(value)
+                        scope.endEntry()
+                        world.commit()
+                    }
                 }
+                let value = try module.invoke(
+                    instance,
+                    method: "update",
+                    arguments: [
+                        .host(NativeSystemContext(scope: scope, deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0), world: world, assets: assetHost))
+                    ],
+                    bindings: bindings,
+                    globals: globals
+                )
+                try asyncRuntime?.adopt(value)
+                world.commit()
+                return true
             }
-            let value = try module.invoke(
-                instance,
-                method: "update",
-                arguments: [
-                    .host(NativeSystemContext(scope: scope, deltaTime: Double(deltaTime.wrappedValue?.deltaTime ?? 0), world: world, assets: assetHost))
-                ],
-                bindings: bindings,
-                globals: globals
-            )
-            try asyncRuntime?.adopt(value)
         } catch {
-            recorder.append("Native AdaScript system '\(plan.identifier)' failed: \(error)")
+            let detail = recorder.message(for: error)
+            recorder.append("Native AdaScript system '\(plan.identifier)' in \(context.world.name ?? "world") failed: \(detail)")
         }
     }
 }
