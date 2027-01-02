@@ -1,0 +1,2 @@
+# Constraints
+The prepared source omits result annotations. Native arguments are checked by gravity_aot_matches. In contrast the Swift analysis model accepts Int where Float is expected. Infer from Gravity operations and retain entry checks. Binary64 must preserve signed zero and ordered comparisons except unordered inequality. Existing Boolean storage is 64-bit. The 098 comparison supports retaining both controls.

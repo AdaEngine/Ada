@@ -23,11 +23,11 @@
 typedef struct {
     bool                processed;
     bool                is_fuzzy;
-    
+
     uint32_t            ncount;
     uint32_t            nsuccess;
     uint32_t            nfailure;
-    
+
     error_type_t        expected_error;
     gravity_value_t     expected_value;
     int32_t             expected_row;
@@ -50,20 +50,22 @@ static const char *test_folder_path = NULL;
 static bool quiet_flag = false;
 
 static void report_error (gravity_vm *vm, error_type_t error_type, const char *message, error_desc_t error_desc, void *xdata) {
-  (void) vm, (void) xdata;
-	const char *type = "N/A";
-	switch (error_type) {
-		case GRAVITY_ERROR_NONE: type = "NONE"; break;
-		case GRAVITY_ERROR_SYNTAX: type = "SYNTAX"; break;
-		case GRAVITY_ERROR_SEMANTIC: type = "SEMANTIC"; break;
-		case GRAVITY_ERROR_RUNTIME: type = "RUNTIME"; break;
-		case GRAVITY_WARNING: type = "WARNING"; break;
-		case GRAVITY_ERROR_IO: type = "I/O"; break;
-	}
+    (void) vm;
+    /* Only the typed archive protocol reserves stdout for module bytes. */
+    FILE *diagnostics = xdata ? (FILE *)xdata : stdout;
+    const char *type = "N/A";
+    switch (error_type) {
+        case GRAVITY_ERROR_NONE: type = "NONE"; break;
+        case GRAVITY_ERROR_SYNTAX: type = "SYNTAX"; break;
+        case GRAVITY_ERROR_SEMANTIC: type = "SEMANTIC"; break;
+        case GRAVITY_ERROR_RUNTIME: type = "RUNTIME"; break;
+        case GRAVITY_WARNING: type = "WARNING"; break;
+        case GRAVITY_ERROR_IO: type = "I/O"; break;
+    }
 
-	if (error_type == GRAVITY_ERROR_RUNTIME) printf("RUNTIME ERROR: ");
-	else printf("%s ERROR on %d (%d,%d): ", type, error_desc.fileid, error_desc.lineno, error_desc.colno);
-	printf("%s\n", message);
+    if (error_type == GRAVITY_ERROR_RUNTIME) fprintf(diagnostics, "RUNTIME ERROR: %s\n", message);
+    else fprintf(diagnostics, "%s ERROR on %d (%d,%d): %s\n", type, error_desc.fileid,
+                 error_desc.lineno, error_desc.colno, message);
 }
 
 static const char *load_file (const char *file, size_t *size, uint32_t *fileid, void *xdata, bool *is_static) {
@@ -116,38 +118,38 @@ static void unittest_callback (gravity_vm *vm, error_type_t error_type, const ch
     data->expected_value = value;
     data->expected_row = row;
     data->expected_col = col;
-    
+
     if (notes) printf("\tNOTE: %s\n", notes);
     printf("\t%s\n", description);
 }
 
 static void unittest_error (gravity_vm *vm, error_type_t error_type, const char *message, error_desc_t error_desc, void *xdata) {
     (void) vm;
-    
+
     unittest_data *data = (unittest_data *)xdata;
     if (data->processed == true) return; // ignore 2nd error
     data->processed = true;
-    
+
     const char *type = "NONE";
     if (error_type == GRAVITY_ERROR_SYNTAX) type = "SYNTAX";
     else if (error_type == GRAVITY_ERROR_SEMANTIC) type = "SEMANTIC";
     else if (error_type == GRAVITY_ERROR_RUNTIME) type = "RUNTIME";
     else if (error_type == GRAVITY_WARNING) type = "WARNING";
-    
+
     if (error_type == GRAVITY_ERROR_RUNTIME) printf("\tRUNTIME ERROR: ");
     else printf("\t%s ERROR on %d (%d,%d): ", type, error_desc.fileid, error_desc.lineno, error_desc.colno);
     printf("%s\n", message);
-    
+
     bool same_error = (data->expected_error == error_type);
     bool same_row = (data->expected_row != -1) ? (data->expected_row == error_desc.lineno) : true;
     bool same_col = (data->expected_col != -1) ? (data->expected_col == error_desc.colno) : true;
-    
+
     if (data->is_fuzzy) {
         ++data->nsuccess;
         printf("\tSUCCESS\n");
         return;
     }
-    
+
     if (same_error && same_row && same_col) {
         ++data->nsuccess;
         printf("\tSUCCESS\n");
@@ -160,16 +162,16 @@ static void unittest_error (gravity_vm *vm, error_type_t error_type, const char 
 static const char *unittest_read (const char *path, size_t *size, uint32_t *fileid, void *xdata, bool *is_static) {
     (void) fileid, (void) xdata;
     if (is_static) *is_static = false;
-    
+
     if (file_exists(path)) return file_read(path, size);
-    
+
     // this unittest is able to resolve path only next to main test folder (not in nested folders)
     const char *newpath = file_buildpath(path, test_folder_path);
     if (!newpath) return NULL;
-    
+
     const char *buffer = file_read(newpath, size);
     mem_free(newpath);
-    
+
     return buffer;
 }
 
@@ -183,7 +185,7 @@ static void unittest_scan (const char *folder_path, unittest_data *data) {
     #endif
     const char *target_file;
     while ((target_file = directory_read(dir, outbuffer))) {
-        
+
         // if file is a folder then start recursion
         const char *full_path = file_buildpath(target_file, folder_path);
         if (is_directory(full_path)) {
@@ -197,20 +199,20 @@ static void unittest_scan (const char *folder_path, unittest_data *data) {
         // test only files with a .gravity extension
         if (strstr(full_path, ".gravity") == NULL) {mem_free(full_path); continue;}
         data->is_fuzzy = (strstr(full_path, "/fuzzy/") != NULL);
-        
+
         // load source code
         size_t size = 0;
         const char *source_code = file_read(full_path, &size);
         assert(source_code);
-        
+
         // start unit test
         unittest_init(target_file, data);
-        
+
         // compile and run source code
         printf("\n%d\tTest file: %s\n", data->ncount, target_file);
         printf("\tTest path: %s\n", full_path);
         mem_free(full_path);
-        
+
         // initialize compiler and delegates
         gravity_delegate_t delegate = {
             .xdata = (void *)data,
@@ -218,13 +220,13 @@ static void unittest_scan (const char *folder_path, unittest_data *data) {
             .unittest_callback = unittest_callback,
             .loadfile_callback = unittest_read
         };
-        
+
         gravity_compiler_t *compiler = gravity_compiler_create(&delegate);
         gravity_closure_t *closure = gravity_compiler_run(compiler, source_code, size, 0, false, false);
         gravity_vm *vm = gravity_vm_new(&delegate);
         gravity_compiler_transfer(compiler, vm);
         gravity_compiler_free(compiler);
-        
+
         if (closure) {
             if (gravity_vm_runmain(vm, closure)) {
                 data->processed = true;
@@ -246,7 +248,7 @@ static void unittest_scan (const char *folder_path, unittest_data *data) {
             ++data->nsuccess;
             printf("\tSUCCESS\n");
         }
-        
+
         // cleanup unitest
         unittest_cleanup(target_file, data);
     }
@@ -272,6 +274,7 @@ static void print_help (void) {
     printf("  --help             show command line usage and exit\n");
     printf("  -c input_file      compile input_file\n");
     printf("  --emit-c input     emit experimental AOT C (--module prefix -o output.c)\n");
+    printf("  --emit-typed input print scalar JSON lines, a NUL and checked C for the archive builder\n");
     printf("  -o output_file     specify output file name (default to %s)\n", DEFAULT_OUTPUT);
     printf("  -x input_file      execute input_file (JSON format expected)\n");
     printf("  -i source_code     compile and execute source_code string\n");
@@ -361,25 +364,25 @@ static void gravity_unittest (void) {
         .nsuccess = 0,
         .nfailure = 0
     };
-    
+
     if (unittest_folder == NULL) {
         printf("Usage: gravity -t /path/to/unitest/\n");
         exit(-1);
     }
-    
+
     // print console header
     printf("==============================================\n");
     printf("Gravity Unit Test Mode\n");
     printf("Gravity version %s\n", GRAVITY_VERSION);
     printf("Build date: %s\n", GRAVITY_BUILD_DATE);
     printf("==============================================\n");
-    
+
     mem_init();
     nanotime_t tstart = nanotime();
     test_folder_path = unittest_folder;
     unittest_scan(unittest_folder, &data);
     nanotime_t tend = nanotime();
-    
+
     double result = ((double)((data.nsuccess * 100)) / (double)data.ncount);
     printf("\n\n");
     printf("==============================================\n");
@@ -390,57 +393,78 @@ static void gravity_unittest (void) {
     printf("Time: %.4f ms\n", millitime(tstart, tend));
     printf("==============================================\n");
     printf("\n");
-    
+
     // If we have 1 or more failures, return an error.
     if (data.nfailure != 0) {
         exit(1);
     }
-    
+
     exit(0);
 }
 
 // MARK: -
 
+static bool gravity_write_staged(FILE *staged, FILE *file) {
+    if (fflush(staged) || fseek(staged, 0, SEEK_SET)) return false;
+    char buffer[4096];
+    size_t count;
+    while ((count = fread(buffer, 1, sizeof(buffer), staged))) {
+        if (fwrite(buffer, 1, count, file) != count) return false;
+    }
+    return !ferror(staged);
+}
+
 static int gravity_emit_c(int argc, const char *argv[]) {
     const char *input = NULL, *output = NULL, *prefix = "gravity_aot";
+    bool typed = false;
     for (int i = 1; i < argc; ++i) {
         const char *option = argv[i];
-        if (strcmp(option, "--emit-c") && strcmp(option, "--module") && strcmp(option, "-o")) {
+        bool emit_typed = !strcmp(option, "--emit-typed");
+        if (!emit_typed && strcmp(option, "--emit-c") && strcmp(option, "--module") && strcmp(option, "-o")) {
             fprintf(stderr, "Unknown AOT option: %s\n", option); return 1;
         }
         if (++i >= argc) { fprintf(stderr, "Missing value for %s\n", option); return 1; }
-        if (!strcmp(option, "--emit-c")) {
+        if (emit_typed || !strcmp(option, "--emit-c")) {
             if (input) { fprintf(stderr, "Duplicate AOT input\n"); return 1; }
             input = argv[i];
+            typed = emit_typed;
         } else if (!strcmp(option, "--module")) prefix = argv[i];
         else output = argv[i];
     }
-    if (!input || !output || !strcmp(input, output)) {
+    if (typed && output) {
+        fprintf(stderr, "Typed output uses stdout only. Omit -o.\n"); return 1;
+    }
+    if (!input || (!typed && (!output || !strcmp(input, output)))) {
         fprintf(stderr, "Usage: gravity --emit-c input.gravity --module prefix -o output.c\n"); return 1;
     }
     mem_init();
     size_t size = 0;
     const char *source = file_read(input, &size);
     if (!source || !size) { fprintf(stderr, "Cannot read AOT input: %s\n", input); if (source) mem_free(source); return 1; }
-    gravity_delegate_t delegate = {.error_callback = report_error, .loadfile_callback = load_file};
+    gravity_delegate_t delegate = {
+        .error_callback = report_error, .loadfile_callback = load_file,
+        .xdata = typed ? stderr : stdout
+    };
     gravity_compiler_t *compiler = gravity_compiler_create(&delegate);
     FILE *staged = tmpfile();
-    bool ok = compiler && staged;
+    FILE *ir = typed ? tmpfile() : NULL;
+    bool ok = compiler && staged && (!typed || ir);
     if (!ok) fprintf(stderr, "Cannot initialize AOT compiler or staging stream\n");
     if (ok) ok = gravity_compiler_prepare_native(compiler, source, size, 0);
-    if (ok) ok = gravity_compiler_emit_c(compiler, staged, prefix, &delegate);
-    if (ok) {
-        if (fflush(staged) || fseek(staged, 0, SEEK_SET)) ok = false;
-        FILE *file = ok ? fopen(output, "wb") : NULL;
-        if (!file) { fprintf(stderr, "Cannot write AOT output: %s\n", output); ok = false; }
-        else {
-            char buffer[4096]; size_t count;
-            while ((count = fread(buffer, 1, sizeof(buffer), staged)))
-                if (fwrite(buffer, 1, count, file) != count) { ok = false; break; }
-            if (ferror(staged)) ok = false;
-            if (fclose(file)) ok = false;
-        }
+    if (ok) ok = gravity_compiler_emit_typed(compiler, staged, prefix, &delegate, ir);
+    if (ok && typed) {
+        /* The archive builder owns all output paths. Neither JSON lines nor
+         * the generated ASCII C contain raw NUL bytes. */
+        ok = gravity_write_staged(ir, stdout) && fputc(0, stdout) != EOF &&
+             gravity_write_staged(staged, stdout) && !fflush(stdout);
+        if (!ok) fprintf(stderr, "Cannot write typed module\n");
+    } else if (ok) {
+        FILE *file = fopen(output, "wb");
+        ok = file && gravity_write_staged(staged, file);
+        if (file && fclose(file)) ok = false;
+        if (!ok) fprintf(stderr, "Cannot write AOT output: %s\n", output);
     }
+    if (ir) fclose(ir);
     if (staged) fclose(staged);
     if (compiler) gravity_compiler_free(compiler);
     mem_free(source);
@@ -449,13 +473,13 @@ static int gravity_emit_c(int argc, const char *argv[]) {
 
 int main (int argc, const char* argv[]) {
     for (int i = 1; i < argc; ++i)
-        if (!strcmp(argv[i], "--emit-c")) return gravity_emit_c(argc, argv);
+        if (!strcmp(argv[i], "--emit-c") || !strcmp(argv[i], "--emit-typed")) return gravity_emit_c(argc, argv);
     // parse arguments and return operation type
     op_type type = parse_args(argc, argv);
 
     // special repl case
     if (type == OP_REPL) gravity_repl();
-    
+
     // special unit test mode
     if (type == OP_UNITTEST) gravity_unittest();
 

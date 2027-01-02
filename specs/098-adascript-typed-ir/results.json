@@ -1,0 +1,2456 @@
+{
+  "blocks": [
+    {
+      "case": "calls",
+      "index": 0,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 1.1528,
+          "p95": 1.2795,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.6608,
+          "p95": 1.0791,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.58135,
+          "p95": 1.0741,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 0,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 0.35335,
+          "p95": 0.4886,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.2181,
+          "p95": 0.4244,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.23865,
+          "p95": 0.4193,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 0,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 1.3470499999999999,
+          "p95": 2.456,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 1.28515,
+          "p95": 1.6928,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.8377,
+          "p95": 1.5486,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 1,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 1.15265,
+          "p95": 1.2749,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.9102,
+          "p95": 1.0917,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.6420999999999999,
+          "p95": 1.0906,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 1,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 0.28769999999999996,
+          "p95": 0.4606,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.26165,
+          "p95": 0.4251,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.38075000000000003,
+          "p95": 0.4935,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 1,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 1.30205,
+          "p95": 1.7997,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 1.278,
+          "p95": 1.7156,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 1.3643,
+          "p95": 1.7027,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 2,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 1.16555,
+          "p95": 1.2392,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.9611000000000001,
+          "p95": 1.0539,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 1.0408,
+          "p95": 1.1093,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 2,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 0.33214999999999995,
+          "p95": 0.5735,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.27890000000000004,
+          "p95": 0.4468,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.36995,
+          "p95": 0.4836,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 2,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 1.25335,
+          "p95": 1.7219,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 1.20685,
+          "p95": 1.7003,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 1.1782499999999998,
+          "p95": 1.6991,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 3,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 1.23225,
+          "p95": 1.3106,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.6411,
+          "p95": 1.045,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.82965,
+          "p95": 1.0758,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 3,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 0.28405,
+          "p95": 0.4426,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.35975,
+          "p95": 0.4778,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.23565,
+          "p95": 0.4677,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 3,
+      "order": "ACB",
+      "series": {
+        "A": {
+          "median": 1.1303,
+          "p95": 1.6181,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 1.1388500000000001,
+          "p95": 1.6147,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 1.3873,
+          "p95": 1.7911,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 4,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 1.13385,
+          "p95": 1.3153,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 1.07275,
+          "p95": 1.137,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.63045,
+          "p95": 1.017,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 4,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 0.35935,
+          "p95": 0.4688,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.3462,
+          "p95": 0.4683,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.36425,
+          "p95": 0.4787,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 4,
+      "order": "BAC",
+      "series": {
+        "A": {
+          "median": 1.1132,
+          "p95": 1.6594,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 1.28715,
+          "p95": 1.6445,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.89485,
+          "p95": 1.3626,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 5,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 1.0643,
+          "p95": 1.2658,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.5751999999999999,
+          "p95": 0.7843,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.56955,
+          "p95": 0.8424,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 5,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 0.24955,
+          "p95": 0.3417,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.2492,
+          "p95": 0.3617,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.2665,
+          "p95": 0.4453,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 5,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 0.8427,
+          "p95": 1.0821,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.89665,
+          "p95": 1.1651,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.8543499999999999,
+          "p95": 1.0889,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 6,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 1.0718,
+          "p95": 1.3135,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.6314500000000001,
+          "p95": 1.1022,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.5609500000000001,
+          "p95": 0.6177,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 6,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 0.25145,
+          "p95": 0.3361,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.26034999999999997,
+          "p95": 0.4567,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.26535,
+          "p95": 0.446,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 6,
+      "order": "CAB",
+      "series": {
+        "A": {
+          "median": 0.87375,
+          "p95": 1.2008,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.89005,
+          "p95": 1.296,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.87225,
+          "p95": 1.1253,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 7,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 1.0549,
+          "p95": 1.1886,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.60105,
+          "p95": 1.127,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.55285,
+          "p95": 0.8019,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 7,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 0.2405,
+          "p95": 0.3644,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.25685,
+          "p95": 0.3503,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.2548,
+          "p95": 0.3464,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 7,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 0.91275,
+          "p95": 1.3775,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.9187,
+          "p95": 1.3709,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.9632499999999999,
+          "p95": 1.4964,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 8,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 1.06825,
+          "p95": 1.3102,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.57935,
+          "p95": 1.1134,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.58005,
+          "p95": 1.1462,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 8,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 0.2568,
+          "p95": 0.4197,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.24635,
+          "p95": 0.451,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.26339999999999997,
+          "p95": 0.352,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 8,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 0.92825,
+          "p95": 1.336,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.90805,
+          "p95": 1.444,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.8762,
+          "p95": 1.2133,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 9,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 1.04915,
+          "p95": 1.0984,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.5573,
+          "p95": 0.6077,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.5651,
+          "p95": 0.6402,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 9,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 0.25025,
+          "p95": 0.3656,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.2693,
+          "p95": 0.3584,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.25455,
+          "p95": 0.3476,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 9,
+      "order": "ABC",
+      "series": {
+        "A": {
+          "median": 0.86505,
+          "p95": 1.1284,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.8574999999999999,
+          "p95": 1.0877,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.8856,
+          "p95": 1.1495,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 10,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 1.07695,
+          "p95": 1.2658,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 0.55845,
+          "p95": 0.7115,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 0.56325,
+          "p95": 0.9583,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 10,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 0.26095,
+          "p95": 0.3757,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.2891,
+          "p95": 0.4247,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.28225,
+          "p95": 0.3886,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 10,
+      "order": "BCA",
+      "series": {
+        "A": {
+          "median": 1.1259000000000001,
+          "p95": 1.6559,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.88465,
+          "p95": 1.4658,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.8904,
+          "p95": 1.1683,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "calls",
+      "index": 11,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 1.32455,
+          "p95": 1.3606,
+          "result": 15050311,
+          "samples": 100
+        },
+        "B": {
+          "median": 1.0483500000000001,
+          "p95": 1.0617,
+          "result": 15050311,
+          "samples": 100
+        },
+        "C": {
+          "median": 1.0504,
+          "p95": 1.0885,
+          "result": 15050311,
+          "samples": 100
+        }
+      }
+    },
+    {
+      "case": "frame",
+      "index": 11,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 0.3415,
+          "p95": 0.4949,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.3647,
+          "p95": 0.4774,
+          "result": 8635200,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.34305,
+          "p95": 0.4837,
+          "result": 8635200,
+          "samples": 1000
+        }
+      }
+    },
+    {
+      "case": "chunks",
+      "index": 11,
+      "order": "CBA",
+      "series": {
+        "A": {
+          "median": 1.0009,
+          "p95": 1.6054,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "B": {
+          "median": 0.8972,
+          "p95": 1.5817,
+          "result": 149237760,
+          "samples": 1000
+        },
+        "C": {
+          "median": 0.9387,
+          "p95": 1.6096,
+          "result": 149237760,
+          "samples": 1000
+        }
+      }
+    }
+  ],
+  "build": {
+    "A": {
+      "code_bytes": {
+        "chunks": 22983,
+        "frame": 22983
+      },
+      "seconds": [
+        0.9801121999917086,
+        0.7991321999870706,
+        0.8179625000047963
+      ]
+    },
+    "B": {
+      "code_bytes": {
+        "chunks": 23159,
+        "frame": 23159
+      },
+      "seconds": [
+        0.8755396000051405,
+        0.7715741999854799,
+        0.823013399989577
+      ]
+    },
+    "C": {
+      "code_bytes": {
+        "chunks": 23159,
+        "frame": 23159
+      },
+      "seconds": [
+        0.8883335000136867,
+        0.7279840999981388,
+        0.723174899991136
+      ]
+    },
+    "control": {
+      "code_bytes": {
+        "chunks": 22983,
+        "frame": 22983
+      },
+      "seconds": [
+        0.6578913999837823,
+        0.6583046999876387,
+        0.6797161000140477
+      ]
+    }
+  },
+  "combined": {
+    "calls": {
+      "A": {
+        "fastest": 1.0378,
+        "median": 1.152725,
+        "p95": 1.3058,
+        "slowest": 1.32455
+      },
+      "AB_median": {
+        "difference_ms": -0.3566499999999999,
+        "interval": [
+          -43.24347978295114,
+          -20.85236495413535
+        ],
+        "percent": -29.76947704751408
+      },
+      "AB_p95": {
+        "difference_ms": -0.18930000000000002,
+        "interval": [
+          -17.49705188679246,
+          -13.555842773511738
+        ],
+        "percent": -14.862918019020988
+      },
+      "AC_median": {
+        "difference_ms": -0.491475,
+        "interval": [
+          -47.66281022578839,
+          -20.697595409761803
+        ],
+        "percent": -45.88475968782547
+      },
+      "AC_p95": {
+        "difference_ms": -0.25344999999999995,
+        "interval": [
+          -30.5108070913948,
+          -14.456035767511166
+        ],
+        "percent": -18.95699431443103
+      },
+      "B": {
+        "fastest": 0.5521,
+        "median": 0.823,
+        "p95": 1.10735,
+        "slowest": 1.1445
+      },
+      "BC_median": {
+        "difference_ms": -0.003949999999999898,
+        "interval": [
+          -11.164779475809649,
+          0.12082506257011794
+        ],
+        "percent": -0.6360348047749875
+      },
+      "BC_p95": {
+        "difference_ms": -0.0020499999999998852,
+        "interval": [
+          -3.496629213483138,
+          2.5242535556183388
+        ],
+        "percent": -0.1848851625851855
+      },
+      "C": {
+        "fastest": 0.5505,
+        "median": 0.5807,
+        "p95": 1.07495,
+        "slowest": 1.157
+      }
+    },
+    "chunks": {
+      "A": {
+        "fastest": 0.82645,
+        "median": 1.015425,
+        "p95": 1.6363500000000002,
+        "slowest": 1.4429
+      },
+      "AB_median": {
+        "difference_ms": -0.003124999999999989,
+        "interval": [
+          -6.029506329991203,
+          2.096410440301477
+        ],
+        "percent": -0.3677567802385595
+      },
+      "AB_p95": {
+        "difference_ms": -0.016149999999999998,
+        "interval": [
+          -3.2413793103448274,
+          0.2977379432293481
+        ],
+        "percent": -0.9577591388106488
+      },
+      "AC_median": {
+        "difference_ms": 0.016100000000000003,
+        "interval": [
+          -5.607325612712099,
+          4.780922391613229
+        ],
+        "percent": 1.4639798926885605
+      },
+      "AC_p95": {
+        "difference_ms": 0.005249999999999977,
+        "interval": [
+          -3.158358246382642,
+          1.7477766798418948
+        ],
+        "percent": 0.31529956024748396
+      },
+      "B": {
+        "fastest": 0.8422499999999999,
+        "median": 0.940625,
+        "p95": 1.6252499999999999,
+        "slowest": 1.3003
+      },
+      "BC_median": {
+        "difference_ms": 0.04302499999999998,
+        "interval": [
+          -2.3044978651225345,
+          19.01597170114695
+        ],
+        "percent": 4.737372528327432
+      },
+      "BC_p95": {
+        "difference_ms": 0.013900000000000023,
+        "interval": [
+          -5.351627464956055,
+          4.444701660975747
+        ],
+        "percent": 0.8322689020415774
+      },
+      "C": {
+        "fastest": 0.8351500000000001,
+        "median": 1.014375,
+        "p95": 1.65045,
+        "slowest": 1.59815
+      }
+    },
+    "frame": {
+      "A": {
+        "fastest": 0.21165,
+        "median": 0.271825,
+        "p95": 0.44925000000000004,
+        "slowest": 0.4061
+      },
+      "AB_median": {
+        "difference_ms": 0.008074999999999985,
+        "interval": [
+          -3.7918215613383044,
+          7.612387612387628
+        ],
+        "percent": 3.40372246200793
+      },
+      "AB_p95": {
+        "difference_ms": 4.999999999999449e-05,
+        "interval": [
+          -3.869374313940721,
+          7.457707886585663
+        ],
+        "percent": 0.01347262214987932
+      },
+      "AC_median": {
+        "difference_ms": 0.007749999999999993,
+        "interval": [
+          0.45387994143484267,
+          8.66317318372114
+        ],
+        "percent": 3.3875744870631497
+      },
+      "AC_p95": {
+        "difference_ms": -0.0009000000000000119,
+        "interval": [
+          -4.923413566739598,
+          7.14285714285714
+        ],
+        "percent": -0.20075032842483131
+      },
+      "B": {
+        "fastest": 0.21675,
+        "median": 0.2661,
+        "p95": 0.45385,
+        "slowest": 0.4267
+      },
+      "BC_median": {
+        "difference_ms": -0.006825000000000012,
+        "interval": [
+          -5.936386070743072,
+          6.9210472904404075
+        ],
+        "percent": -2.680202705483464
+      },
+      "BC_p95": {
+        "difference_ms": -0.006399999999999989,
+        "interval": [
+          -3.0526125901572443,
+          1.0236724248240625
+        ],
+        "percent": -1.3953179220655976
+      },
+      "C": {
+        "fastest": 0.21765,
+        "median": 0.26437499999999997,
+        "p95": 0.4504,
+        "slowest": 0.4104
+      }
+    }
+  },
+  "environment": {
+    "clang": "clang version 21.1.6\nTarget: x86_64-unknown-windows-msvc\nThread model: posix\nInstalledDir: C:\\Users\\Vladislav\\AppData\\Local\\Programs\\Swift\\Toolchains\\6.3.1+Asserts\\usr\\bin\nBuild config: +assertions",
+    "clock": "QueryPerformanceCounter / Swift ContinuousClock",
+    "cpu": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "gc_allocations": 4096,
+    "gravity": "Sources/gravity-lang",
+    "source_revision": "See baseline.md for the full commit and input manifest",
+    "machine": "AMD64",
+    "native_limit_bytes": 67108864,
+    "os": "Windows-11-10.0.26300-SP0",
+    "power": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "seed": "ascending actor keys 1...N, deterministic tick cycle 0,1,2,8",
+    "swift": "Swift version 6.3.1 (swift-6.3.1-RELEASE)\nTarget: x86_64-unknown-windows-msvc\nBuild config: +assertions"
+  },
+  "evidence": {
+    "archive": ".build-tools/typed-ir098-samples.zip",
+    "hashes": "See total.json in the archive and comparison.md for integrity checks.",
+    "units": "ms for times except build seconds. Code sizes are bytes."
+  },
+  "measured": {
+    "calls": {
+      "A": {
+        "median": 1.1054,
+        "p95": 1.2772000000000001
+      },
+      "AB_median": {
+        "difference_ms": -0.47137499999999993,
+        "interval": [
+          -46.41794806226697,
+          -20.94325183897285
+        ],
+        "percent": -42.85086535462642
+      },
+      "AB_p95": {
+        "difference_ms": -0.20584999999999998,
+        "interval": [
+          -30.00371700355166,
+          -14.661475050309647
+        ],
+        "percent": -15.87457956445622
+      },
+      "AC_median": {
+        "difference_ms": -0.4984,
+        "interval": [
+          -47.62749952942657,
+          -38.48276295970341
+        ],
+        "percent": -45.9191309952261
+      },
+      "AC_p95": {
+        "difference_ms": -0.2852,
+        "interval": [
+          -32.991637892894495,
+          -15.254590763786847
+        ],
+        "percent": -21.338883368155507
+      },
+      "B": {
+        "median": 0.636275,
+        "p95": 1.0704
+      },
+      "BC_median": {
+        "difference_ms": -0.002475000000000005,
+        "interval": [
+          -11.594042280277705,
+          1.129563565247993
+        ],
+        "percent": -0.4307209874910123
+      },
+      "BC_p95": {
+        "difference_ms": 0.028800000000000048,
+        "interval": [
+          -5.508719398482414,
+          5.30234964350268
+        ],
+        "percent": 2.7350924684863775
+      },
+      "C": {
+        "median": 0.5807,
+        "p95": 1.04555
+      }
+    },
+    "chunks": {
+      "A": {
+        "median": 1.0570499999999998,
+        "p95": 1.61175
+      },
+      "AB_median": {
+        "difference_ms": -0.013875000000000026,
+        "interval": [
+          -4.152641826700771,
+          1.3109792594342085
+        ],
+        "percent": -1.3599346027773684
+      },
+      "AB_p95": {
+        "difference_ms": -0.01824999999999999,
+        "interval": [
+          -4.1399390248526515,
+          3.730073893026548
+        ],
+        "percent": -1.0761715784344927
+      },
+      "AC_median": {
+        "difference_ms": -0.02677500000000005,
+        "interval": [
+          -12.914515769799266,
+          3.5782538089503713
+        ],
+        "percent": -2.889499716227295
+      },
+      "AC_p95": {
+        "difference_ms": -0.04915000000000003,
+        "interval": [
+          -13.535057310953603,
+          1.2491560074888164
+        ],
+        "percent": -3.3569529464169188
+      },
+      "B": {
+        "median": 0.913375,
+        "p95": 1.5237500000000002
+      },
+      "BC_median": {
+        "difference_ms": -0.006025000000000058,
+        "interval": [
+          -4.11253795594283,
+          4.737372528327432
+        ],
+        "percent": -0.6749565402744073
+      },
+      "BC_p95": {
+        "difference_ms": -0.04454999999999998,
+        "interval": [
+          -14.573875294962551,
+          3.7228192993819853
+        ],
+        "percent": -3.646067332985947
+      },
+      "C": {
+        "median": 0.892625,
+        "p95": 1.4295
+      }
+    },
+    "frame": {
+      "A": {
+        "median": 0.2725,
+        "p95": 0.43115000000000003
+      },
+      "AB_median": {
+        "difference_ms": 0.004274999999999987,
+        "interval": [
+          -6.561942687573685,
+          7.205362205362221
+        ],
+        "percent": 1.6996093066943774
+      },
+      "AB_p95": {
+        "difference_ms": -0.0038499999999999923,
+        "interval": [
+          -5.788356284195722,
+          7.7053564286068905
+        ],
+        "percent": -1.0380103583991107
+      },
+      "AC_median": {
+        "difference_ms": 0.010249999999999981,
+        "interval": [
+          0.9087265297823999,
+          7.477354620574173
+        ],
+        "percent": 4.049015708888437
+      },
+      "AC_p95": {
+        "difference_ms": -0.0006499999999999839,
+        "interval": [
+          -9.561503936289668,
+          6.4069459686269425
+        ],
+        "percent": -0.07565435358747874
+      },
+      "B": {
+        "median": 0.265475,
+        "p95": 0.43594999999999995
+      },
+      "BC_median": {
+        "difference_ms": 0.01102499999999998,
+        "interval": [
+          -3.9232926802169663,
+          8.182249222270555
+        ],
+        "percent": 3.567120461867701
+      },
+      "BC_p95": {
+        "difference_ms": -0.004500000000000004,
+        "interval": [
+          -2.6781437681816733,
+          5.228572996176007
+        ],
+        "percent": -1.1575139714632698
+      },
+      "C": {
+        "median": 0.26592499999999997,
+        "p95": 0.44565
+      }
+    }
+  },
+  "replication": {
+    "blocks": [
+      {
+        "case": "calls",
+        "index": 0,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 1.26295,
+            "p95": 1.2979,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.1062,
+            "p95": 1.1288,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.00285,
+            "p95": 1.1301,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 0,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 0.30105,
+            "p95": 0.4607,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.4267,
+            "p95": 0.5165,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.4104,
+            "p95": 0.495,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 0,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 1.399,
+            "p95": 1.7074,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 1.19665,
+            "p95": 1.7846,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.4303,
+            "p95": 1.7137,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 1,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 1.2697,
+            "p95": 1.3106,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.0008,
+            "p95": 1.1572,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.5689500000000001,
+            "p95": 1.0818,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 1,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 0.27465,
+            "p95": 0.4638,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.4012,
+            "p95": 0.5033,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.3436,
+            "p95": 0.5151,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 1,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 1.4429,
+            "p95": 1.7781,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 1.3003,
+            "p95": 1.7279,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.4652,
+            "p95": 1.8047,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 2,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 1.1737000000000002,
+            "p95": 1.3568,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.0194,
+            "p95": 1.1194,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.1517499999999998,
+            "p95": 1.1661,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 2,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 0.3889,
+            "p95": 0.4959,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.37975000000000003,
+            "p95": 0.4752,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.25244999999999995,
+            "p95": 0.4493,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 2,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 0.8319,
+            "p95": 1.4526,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.8422499999999999,
+            "p95": 1.482,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.0011,
+            "p95": 1.6534,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 3,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 1.1425999999999998,
+            "p95": 1.2692,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.6485000000000001,
+            "p95": 1.0919,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.558,
+            "p95": 0.971,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 3,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 0.22185,
+            "p95": 0.4272,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.2291,
+            "p95": 0.4173,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.21765,
+            "p95": 0.4125,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 3,
+        "order": "ABC",
+        "series": {
+          "A": {
+            "median": 0.9897499999999999,
+            "p95": 1.6037,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 1.0343499999999999,
+            "p95": 1.6036,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.59815,
+            "p95": 2.566,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 4,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 1.2706,
+            "p95": 1.3031,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.0946500000000001,
+            "p95": 1.1187,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.0952,
+            "p95": 1.1221,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 4,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 0.269,
+            "p95": 0.5257,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.2588,
+            "p95": 0.4846,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.3314,
+            "p95": 0.4769,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 4,
+        "order": "CBA",
+        "series": {
+          "A": {
+            "median": 0.8725,
+            "p95": 1.6192,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.9329000000000001,
+            "p95": 1.6366,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.1103,
+            "p95": 1.6475,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 5,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 1.29915,
+            "p95": 1.3107,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.9257500000000001,
+            "p95": 1.1611,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.157,
+            "p95": 1.1669,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 5,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 0.23665,
+            "p95": 0.4494,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.2629,
+            "p95": 0.4716,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.2372,
+            "p95": 0.4515,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 5,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 0.94705,
+            "p95": 1.74,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.94835,
+            "p95": 1.6836,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.87435,
+            "p95": 1.5935,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 6,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 1.2893,
+            "p95": 1.3124,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.1445,
+            "p95": 1.1685,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.1437499999999998,
+            "p95": 1.159,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 6,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 0.24659999999999999,
+            "p95": 0.4491,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.21685,
+            "p95": 0.4497,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.25260000000000005,
+            "p95": 0.4373,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 6,
+        "order": "ACB",
+        "series": {
+          "A": {
+            "median": 1.1061,
+            "p95": 1.6202,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.9653499999999999,
+            "p95": 1.4916,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.3853,
+            "p95": 1.6926,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 7,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 1.06325,
+            "p95": 1.2353,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.7358,
+            "p95": 1.1983,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.5542,
+            "p95": 0.8584,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 7,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 0.21165,
+            "p95": 0.3619,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.22735,
+            "p95": 0.4079,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.22055,
+            "p95": 0.4056,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 7,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 0.82645,
+            "p95": 1.461,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.85485,
+            "p95": 1.6763,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.8351500000000001,
+            "p95": 1.4381,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 8,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 1.29425,
+            "p95": 1.3085,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 1.1003,
+            "p95": 1.1152,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 1.0980500000000002,
+            "p95": 1.1122,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 8,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 0.4061,
+            "p95": 0.601,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.32565,
+            "p95": 0.4873,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.28045,
+            "p95": 0.455,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 8,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 0.9641500000000001,
+            "p95": 1.7207,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 1.0832,
+            "p95": 1.6358,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.3016,
+            "p95": 1.7016,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 9,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 1.0378,
+            "p95": 1.1058,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.5680499999999999,
+            "p95": 0.9657,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.5597,
+            "p95": 0.6039,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 9,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 0.3084,
+            "p95": 0.4614,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.21675,
+            "p95": 0.412,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.37539999999999996,
+            "p95": 0.5161,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 9,
+        "order": "BCA",
+        "series": {
+          "A": {
+            "median": 1.35005,
+            "p95": 1.7099,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.8890499999999999,
+            "p95": 1.6925,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.29905,
+            "p95": 1.7094,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 10,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 1.2729,
+            "p95": 1.5588,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.933,
+            "p95": 1.1125,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.55935,
+            "p95": 1.0736,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 10,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 0.31120000000000003,
+            "p95": 0.4489,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.34204999999999997,
+            "p95": 0.4635,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.24004999999999999,
+            "p95": 0.445,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 10,
+        "order": "CAB",
+        "series": {
+          "A": {
+            "median": 1.02995,
+            "p95": 1.6525,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.8484,
+            "p95": 1.5846,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.07865,
+            "p95": 1.6864,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "calls",
+        "index": 11,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 1.07375,
+            "p95": 1.3142,
+            "result": 15050311,
+            "samples": 100
+          },
+          "B": {
+            "median": 0.5521,
+            "p95": 0.6207,
+            "result": 15050311,
+            "samples": 100
+          },
+          "C": {
+            "median": 0.5505,
+            "p95": 0.6102,
+            "result": 15050311,
+            "samples": 100
+          }
+        }
+      },
+      {
+        "case": "frame",
+        "index": 11,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 0.22905,
+            "p95": 0.4296,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "B": {
+            "median": 0.35550000000000004,
+            "p95": 0.4689,
+            "result": 8635200,
+            "samples": 1000
+          },
+          "C": {
+            "median": 0.25995,
+            "p95": 0.4737,
+            "result": 8635200,
+            "samples": 1000
+          }
+        }
+      },
+      {
+        "case": "chunks",
+        "index": 11,
+        "order": "BAC",
+        "series": {
+          "A": {
+            "median": 1.11505,
+            "p95": 1.7158,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "B": {
+            "median": 1.17705,
+            "p95": 1.7021,
+            "result": 149237760,
+            "samples": 1000
+          },
+          "C": {
+            "median": 1.02765,
+            "p95": 1.739,
+            "result": 149237760,
+            "samples": 1000
+          }
+        }
+      }
+    ],
+    "measured": {
+      "calls": {
+        "A": {
+          "median": 1.2663250000000001,
+          "p95": 1.30955
+        },
+        "AB_median": {
+          "difference_ms": -0.2981750000000001,
+          "interval": [
+            -37.02028209697757,
+            -13.497124179749303
+          ],
+          "percent": -23.94051784879027
+        },
+        "AB_p95": {
+          "difference_ms": -0.17320000000000002,
+          "interval": [
+            -16.13484615738171,
+            -11.559155587197512
+          ],
+          "percent": -13.499084146863144
+        },
+        "AC_median": {
+          "difference_ms": -0.36910000000000004,
+          "interval": [
+            -49.94754727846361,
+            -12.54678669970145
+          ],
+          "percent": -33.33162310118741
+        },
+        "AC_p95": {
+          "difference_ms": -0.2125499999999999,
+          "interval": [
+            -30.818657330660187,
+            -13.409265827659507
+          ],
+          "percent": -16.22978178400264
+        },
+        "B": {
+          "median": 0.9669,
+          "p95": 1.11905
+        },
+        "BC_median": {
+          "difference_ms": -0.005299999999999916,
+          "interval": [
+            -19.31795057614086,
+            -0.007643214564556633
+          ],
+          "percent": -0.8798717991579663
+        },
+        "BC_p95": {
+          "difference_ms": -0.010000000000000064,
+          "interval": [
+            -8.794085074878282,
+            0.2095453731383201
+          ],
+          "percent": -1.2523233013867208
+        },
+        "C": {
+          "median": 0.7859,
+          "p95": 1.097
+        }
+      },
+      "chunks": {
+        "A": {
+          "median": 1.00985,
+          "p95": 1.67995
+        },
+        "AB_median": {
+          "difference_ms": 0.005825000000000025,
+          "interval": [
+            -13.594396019112681,
+            5.033238603855061
+          ],
+          "percent": 0.6907041401533309
+        },
+        "AB_p95": {
+          "difference_ms": -0.015550000000000064,
+          "interval": [
+            -3.675152590119468,
+            1.5492808928137092
+          ],
+          "percent": -0.9080323638754106
+        },
+        "AC_median": {
+          "difference_ms": 0.040000000000000036,
+          "interval": [
+            -1.3624713011964606,
+            26.2484275141058
+          ],
+          "percent": 3.482848619513901
+        },
+        "AC_p95": {
+          "difference_ms": 0.024900000000000033,
+          "interval": [
+            -0.5696274213814023,
+            3.2600106708777443
+          ],
+          "percent": 1.4240588988828073
+        },
+        "B": {
+          "median": 0.95685,
+          "p95": 1.65645
+        },
+        "BC_median": {
+          "difference_ms": 0.19790000000000008,
+          "interval": [
+            5.188595487957076,
+            35.32083886658576
+          ],
+          "percent": 19.270656639860228
+        },
+        "BC_p95": {
+          "difference_ms": 0.05135000000000012,
+          "interval": [
+            -1.6534320837930827,
+            8.994893154302474
+          ],
+          "percent": 3.0952034331359957
+        },
+        "C": {
+          "median": 1.204675,
+          "p95": 1.6971
+        }
+      },
+      "frame": {
+        "A": {
+          "median": 0.271825,
+          "p95": 0.45505
+        },
+        "AB_median": {
+          "difference_ms": 0.011474999999999999,
+          "interval": [
+            -7.9279464659895105,
+            26.414791696910665
+          ],
+          "percent": 5.342940389007012
+        },
+        "AB_p95": {
+          "difference_ms": 0.007599999999999996,
+          "interval": [
+            -5.996187953698928,
+            8.832323338175518
+          ],
+          "percent": 1.692997638553262
+        },
+        "AC_median": {
+          "difference_ms": 0.007450000000000026,
+          "interval": [
+            -12.37814080068691,
+            22.46102922386317
+          ],
+          "percent": 3.319072770256648
+        },
+        "AC_p95": {
+          "difference_ms": -0.0009000000000000119,
+          "interval": [
+            -6.361936091631709,
+            10.663082599174656
+          ],
+          "percent": -0.20075032842483131
+        },
+        "B": {
+          "median": 0.294275,
+          "p95": 0.47025
+        },
+        "BC_median": {
+          "difference_ms": -0.021000000000000033,
+          "interval": [
+            -20.6172831715823,
+            6.747533599701317
+          ],
+          "percent": -7.386698807694919
+        },
+        "BC_p95": {
+          "difference_ms": -0.010049999999999976,
+          "interval": [
+            -4.212359810724459,
+            0.22990436637133627
+          ],
+          "percent": -2.1731665747541484
+        },
+        "C": {
+          "median": 0.25627500000000003,
+          "p95": 0.45325000000000004
+        }
+      }
+    }
+  }
+}

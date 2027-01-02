@@ -2124,7 +2124,7 @@
       },
       {
         "kind": "text",
-        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• Borrow data and reuse storage across a frame or scene\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
+        "text": "• Getting Started with AdaScript\n• AdaScript Basics\n• Building native game overlays\n• AdaScript Language\n• Conditional compilation and API versions\n• AdaScript Annotation Reference\n• Borrow data and reuse storage across a frame or scene\n• Native AdaScript (experimental)\n• AdaScript Libraries\n• Implement Swift protocols in AdaScript",
         "level": 0,
         "links": [
           {
@@ -2154,6 +2154,10 @@
           {
             "title": "Borrow data and reuse storage across a frame or scene",
             "destination": "AdaScriptLifetimeContracts"
+          },
+          {
+            "title": "Native AdaScript (experimental)",
+            "destination": "NativeAOT"
           },
           {
             "title": "AdaScript Libraries",
@@ -17647,6 +17651,132 @@
       {
         "kind": "text",
         "text": "The Editor package explicitly depends on `GravityAOT` and `CGravity`. A packaged\nEditor also needs access to the engine checkout, Python, make, Clang and Swift.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Compare integer code generators on Windows",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If your gameplay rule spends time on integer arithmetic, you can measure the cost\nof the native call and the expression separately from the rest of the game.\nThis experiment requires Windows x86-64, a recent build of the Gravity CLI from\nthis checkout, Python 3, Clang targeting MSVC and `llvm-ar`. The measured setup\nuses Clang 21.1.6. Studio and ordinary exports keep using the C11 generator.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "An eligible rule can look like this.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func damage(attack: Int, armor: Int) -> Int {\n    return attack - armor;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Pass `20` and `7` to the exported function and expect `13`. Reversing the\nadvantage with `3` and `5` returns `-2`. The native source builder prepares\nthe module before Gravity reads it. For this isolated example save the\nfollowing prepared input as `damage.gravity`.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func damage(attack: Int, armor: Int) { return attack - armor; }",
+        "language": "text",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Run these PowerShell commands from the engine root with `gravity.exe` on PATH.\nKeep the three outputs in separate folders.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "$tool = \"Sources/gravity-lang/tools/aot_build.py\"\n$gravity = (Get-Command gravity.exe).Source\npython $tool damage.gravity --gravity $gravity --module damage --output ordinary/damage.c\npython $tool damage.gravity --gravity $gravity --module damage --backend typed-c --output typed/damage.a\npython $tool damage.gravity --gravity $gravity --module damage --backend typed-llvm --output llvm/damage.a\nGet-Content llvm/damage.selection.json",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Link the archive into the native host and call `damage_get_module()` using\n`damage.h`. The ordinary export is standalone C. In each experimental folder\nthe C module still checks arguments, fuel, depth and errors. Its archive also\ncontains the scalar body when a function qualifies. Link the entire archive\nso that the scalar symbol resolves.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "Check `requested`, `effective` and each function's `selected` and `reason` in\nthe report. Look for an integer subtraction in `damage.scalar.c` or\n`sub i64` in `damage.scalar.ll`. Both use the same expression and preserve\n64-bit wrapping. An empty selection reports `generic`. The experimental\nchoices require a native archive. A rejected target or failed compilation\nreports an error before publishing the new archive.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "heading",
+        "text": "Compile movement and hit decisions with LLVM",
+        "level": 2,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The optional LLVM backend can also compile a sequence of local calculations.\nHere the movement rule converts a signed tick count to the same precision as\nthe speed. The hit rule returns a Boolean to its caller.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "func advance(position: Float, speed: Float, ticks: Int) -> Float {\n    var distance = speed * ticks;\n    var next: Float = position + distance;\n    return next;\n}\n\nfunc canHit(ready: Bool, attack: Int, armor: Int) -> Bool {\n    var damage = attack - armor;\n    var enough = damage > 0;\n    return ready && enough;\n}",
+        "language": "ada",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "With a starting position of `10.0` and speed `1.5`, four ticks produce `16.0`.\nNegative two ticks produce `7.0`. A ready attacker with attack 20 can hit\narmor 7. A disabled attacker or an exact tie returns false.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "For the isolated CLI example, save both functions in `movement.gravity` with\nthe two return arrows and their result types removed. This is the same\npreparation AdaEngine performs for the return annotations in this example.\nKeep the parameter and local annotations. Use the same tool paths as above.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "code",
+        "text": "python $tool movement.gravity --gravity $gravity --module movement --backend typed-llvm --output llvm/movement.a\npython $tool movement.gravity --gravity $gravity --module movement --backend typed-c --output typed/movement.a\npython $tool movement.gravity --gravity $gravity --module movement --output ordinary/movement.c\nGet-Content llvm/movement.selection.json\nGet-Content llvm/movement.scalar.ll",
+        "language": "powershell",
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "In the report, `params` lists the input kinds and `result` is inferred from\nthe expression. Each entry in `ops` gives the operation, type and operands.\nA `bind` records a local value. Look for `sitofp`, `fmul` and `fadd` for movement\nand a signed comparison for the hit decision. The two backends share these\ntype decisions and preserve the original native entry checks.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "• Use plain `Int`, `Float` and `Bool` parameters on synchronous top-level\n  functions. Declare one initialized local per statement. A new assignment\n  can reuse that local if it keeps the same type. End with a single return.\n• Numeric expressions support unary signs, addition, subtraction,\n  multiplication and comparisons. Integer operations wrap at 64 bits.\n  Mixed arithmetic and comparisons convert the integer operand to a\n  double-precision `Float`. A native caller must still pass an actual\n  `Float` to a `Float` parameter, even for a whole number such as `10.0`.\n• Booleans support negation, equality, inequality, `&&` and `||`. The two\n  operands of a supported binary expression are evaluated in source order.\n• A loop, branch, method, call, division, reference, lifetime qualifier or\n  change of local type keeps the entire function on the ordinary path when\n  ordinary AOT supports it. The report explains each exclusion. Keep using\n  the VM and lifetime contracts as before, including checks with contracts Off.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "If the build reports an invalid scalar selection, rebuild the Gravity CLI\nfrom the same checkout as the builder. The integer-only CLI omits type\ninformation even for functions it leaves on the ordinary path.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "On the Windows test machine the scalar LLVM build took about 46% less time\nfor 100,000 calls to `advance` than the integer-only LLVM build. In world\nupdates, the paired median improvement at 120 actors was about 3 microseconds.\nAt 512 actors the improvement did not repeat. Typed C11 and LLVM had similar\ntimings. Measure your own game before choosing a backend.",
+        "level": 0,
+        "links": []
+      },
+      {
+        "kind": "text",
+        "text": "The integer experiment in `specs/098-adascript-typed-ir` found matching\nmachine code in both typed builds and no repeatable speedup for a scheduled\ngame update. See `Benchmarks/AdaScriptTypedIR` for the scalar workload and\n`specs/100-adascript-llvm-types` for its measured coverage and timings.",
         "level": 0,
         "links": []
       },

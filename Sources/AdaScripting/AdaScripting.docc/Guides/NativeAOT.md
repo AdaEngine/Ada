@@ -17,6 +17,129 @@ export ADAENGINE_GRAVITY_PACKAGE_PATH=/path/to/gravity-lang
 The Editor package explicitly depends on `GravityAOT` and `CGravity`. A packaged
 Editor also needs access to the engine checkout, Python, make, Clang and Swift.
 
+## Compare integer code generators on Windows
+
+If your gameplay rule spends time on integer arithmetic, you can measure the cost
+of the native call and the expression separately from the rest of the game.
+This experiment requires Windows x86-64, a recent build of the Gravity CLI from
+this checkout, Python 3, Clang targeting MSVC and `llvm-ar`. The measured setup
+uses Clang 21.1.6. Studio and ordinary exports keep using the C11 generator.
+
+An eligible rule can look like this.
+
+```ada
+func damage(attack: Int, armor: Int) -> Int {
+    return attack - armor;
+}
+```
+
+Pass `20` and `7` to the exported function and expect `13`. Reversing the
+advantage with `3` and `5` returns `-2`. The native source builder prepares
+the module before Gravity reads it. For this isolated example save the
+following prepared input as `damage.gravity`.
+
+```text
+func damage(attack: Int, armor: Int) { return attack - armor; }
+```
+
+Run these PowerShell commands from the engine root with `gravity.exe` on PATH.
+Keep the three outputs in separate folders.
+
+```powershell
+$tool = "Sources/gravity-lang/tools/aot_build.py"
+$gravity = (Get-Command gravity.exe).Source
+python $tool damage.gravity --gravity $gravity --module damage --output ordinary/damage.c
+python $tool damage.gravity --gravity $gravity --module damage --backend typed-c --output typed/damage.a
+python $tool damage.gravity --gravity $gravity --module damage --backend typed-llvm --output llvm/damage.a
+Get-Content llvm/damage.selection.json
+```
+
+Link the archive into the native host and call `damage_get_module()` using
+`damage.h`. The ordinary export is standalone C. In each experimental folder
+the C module still checks arguments, fuel, depth and errors. Its archive also
+contains the scalar body when a function qualifies. Link the entire archive
+so that the scalar symbol resolves.
+
+Check `requested`, `effective` and each function's `selected` and `reason` in
+the report. Look for an integer subtraction in `damage.scalar.c` or
+`sub i64` in `damage.scalar.ll`. Both use the same expression and preserve
+64-bit wrapping. An empty selection reports `generic`. The experimental
+choices require a native archive. A rejected target or failed compilation
+reports an error before publishing the new archive.
+
+## Compile movement and hit decisions with LLVM
+
+The optional LLVM backend can also compile a sequence of local calculations.
+Here the movement rule converts a signed tick count to the same precision as
+the speed. The hit rule returns a Boolean to its caller.
+
+```ada
+func advance(position: Float, speed: Float, ticks: Int) -> Float {
+    var distance = speed * ticks;
+    var next: Float = position + distance;
+    return next;
+}
+
+func canHit(ready: Bool, attack: Int, armor: Int) -> Bool {
+    var damage = attack - armor;
+    var enough = damage > 0;
+    return ready && enough;
+}
+```
+
+With a starting position of `10.0` and speed `1.5`, four ticks produce `16.0`.
+Negative two ticks produce `7.0`. A ready attacker with attack 20 can hit
+armor 7. A disabled attacker or an exact tie returns false.
+
+For the isolated CLI example, save both functions in `movement.gravity` with
+the two return arrows and their result types removed. This is the same
+preparation AdaEngine performs for the return annotations in this example.
+Keep the parameter and local annotations. Use the same tool paths as above.
+
+```powershell
+python $tool movement.gravity --gravity $gravity --module movement --backend typed-llvm --output llvm/movement.a
+python $tool movement.gravity --gravity $gravity --module movement --backend typed-c --output typed/movement.a
+python $tool movement.gravity --gravity $gravity --module movement --output ordinary/movement.c
+Get-Content llvm/movement.selection.json
+Get-Content llvm/movement.scalar.ll
+```
+
+In the report, `params` lists the input kinds and `result` is inferred from
+the expression. Each entry in `ops` gives the operation, type and operands.
+A `bind` records a local value. Look for `sitofp`, `fmul` and `fadd` for movement
+and a signed comparison for the hit decision. The two backends share these
+type decisions and preserve the original native entry checks.
+
+- Use plain `Int`, `Float` and `Bool` parameters on synchronous top-level
+  functions. Declare one initialized local per statement. A new assignment
+  can reuse that local if it keeps the same type. End with a single return.
+- Numeric expressions support unary signs, addition, subtraction,
+  multiplication and comparisons. Integer operations wrap at 64 bits.
+  Mixed arithmetic and comparisons convert the integer operand to a
+  double-precision `Float`. A native caller must still pass an actual
+  `Float` to a `Float` parameter, even for a whole number such as `10.0`.
+- Booleans support negation, equality, inequality, `&&` and `||`. The two
+  operands of a supported binary expression are evaluated in source order.
+- A loop, branch, method, call, division, reference, lifetime qualifier or
+  change of local type keeps the entire function on the ordinary path when
+  ordinary AOT supports it. The report explains each exclusion. Keep using
+  the VM and lifetime contracts as before, including checks with contracts Off.
+
+If the build reports an invalid scalar selection, rebuild the Gravity CLI
+from the same checkout as the builder. The integer-only CLI omits type
+information even for functions it leaves on the ordinary path.
+
+On the Windows test machine the scalar LLVM build took about 46% less time
+for 100,000 calls to `advance` than the integer-only LLVM build. In world
+updates, the paired median improvement at 120 actors was about 3 microseconds.
+At 512 actors the improvement did not repeat. Typed C11 and LLVM had similar
+timings. Measure your own game before choosing a backend.
+
+The integer experiment in `specs/098-adascript-typed-ir` found matching
+machine code in both typed builds and no repeatable speedup for a scheduled
+game update. See `Benchmarks/AdaScriptTypedIR` for the scalar workload and
+`specs/100-adascript-llvm-types` for its measured coverage and timings.
+
 ## Automatic Editor export
 
 For an AdaScript project, choose **Build → Export AdaScript to macOS…** or

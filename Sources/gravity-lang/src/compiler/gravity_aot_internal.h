@@ -4,6 +4,7 @@
 #include "../shared/gravity_aot_runtime.h"
 typedef struct {
     FILE *out;
+    FILE *ir;
     gravity_delegate_t *delegate;
     const char *prefix;
     gnode_r *functions, *classes, *declarations, *callbacks;

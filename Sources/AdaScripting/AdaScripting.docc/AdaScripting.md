@@ -45,6 +45,7 @@ AdaEditor projects configure automatic script discovery by default. For an exist
 - <doc:AdaScriptConditionalCompilation>
 - <doc:AdaScriptAnnotations>
 - <doc:AdaScriptLifetimeContracts>
+- <doc:NativeAOT>
 - <doc:AdaScriptLibraries>
 - <doc:AdaScriptSwiftProtocols>
 

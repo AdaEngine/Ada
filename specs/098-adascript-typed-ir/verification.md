@@ -1,0 +1,34 @@
+# Verification of the typed native experiment
+
+The human approved the English design with SHA-256 `d9bc599dcd2a50031bc28e4a6872de334e4dd3de882c7aea8c6167bfabf93bd1`. The local approval reference is an attestation of the conversation. Work occurred in the shared checkout without changing the concurrent Spec Kit pointer. The [plan](plan.md) lists owned sources. The generated editor index `Editor/Sources/AdaEditor/Assets/Documentation/catalog.json` also belongs to this task. Its two affected articles are AdaScripting and NativeAOT.
+
+## Evidence by requirement
+
+| Scope | Observation |
+| --- | --- |
+| FR-01, FR-02 | The real native CLI and builder selected damage, adjusted, renamed, repeated, literal and identity in the differential test. Both game reports select damage and adjusted. The generated system calls the checked damage entry, which calls the scalar body on exact integer tags. The two reports agree on eligibility. |
+| FR-03, FR-04 | Methods, dynamic arguments, a loop, division and a call remain generic. An empty selection reports generic. The compiled host checked 10,064 input triples in each of the three configurations against independent wrapping arithmetic. Metadata, null context, type errors, arity, absent argument storage, depth, fuel, ABI, sticky errors and callback restoration match the ordinary path. Bad source, unsupported target and missing compiler all preserve the old archive. |
+| FR-05 | The only arithmetic in the example's direct LLVM output is `sub i64`. The second body exercises all three operators. Neither generator uses tagged helpers in the scalar body. The [comparison](comparison.md) records identical typed code sections and the unchanged ordinary path. |
+| FR-06, FR-07 | The [baseline](baseline.md) preceded compiler edits. All 391 manifest entries across four builds were checked. The comparison covers 216 timed processes across two balanced campaigns plus six default checks. No change of generator is enabled by default. |
+| User guide | Both the old and new VM CLIs printed 13 and −2 for the same gameplay rule. All three compiled examples returned 13 and −2 through the module accessor. The DocC checker verified 95 classifications, 88 topics and 32 Studio IDs. The generated offline documentation passed the 79-guide check. |
+| Compatibility | `python script/generate_adascript_aot_fixtures.py --gravity .build-tools/typed-ir098/control/gravity.exe --check` verified all seven ordinary standalone fixtures. Existing C compilation warnings and the Swift benchmark host's local import warnings were present on the reference as well. |
+
+## Development evidence
+
+The contribution runner recorded Red for a valid module whose requested experimental backends were rejected by the old tool. The ordinary native host passed first. Green and Refactor both ran the same two tests and unchanged C harness. The refactor staged both streams, kept target flags consistent and checked output collisions. The complete validation history lives in `.build-tools/contribution/tasks/098-adascript-typed-ir/`. Local measurement, integration and guide logs live in `.build-tools/typed-ir098/`. The [measurement report](comparison.md) includes archive details and limitations.
+
+The original plan check identified whitespace in the existing CLI source and a reference to a future document. Both were corrected. The repeated plan content check, Windows platform preflight, Git diff check, content check, secret scan, Ruff and Bandit passed. The full runner and independent review remain separate requirements. See `swift-isolated.log` for the separate SwiftPM integration run using the local Gravity package.
+
+## Convergence
+
+Independent review found an output alias in the first low-level CLI implementation. A second Red cycle demonstrated an input overwrite with alternate Windows spellings and an invalid paired destination. The corrected experimental CLI accepts no output path. It writes one staged stream of JSON lines, a zero byte and C source to stdout. Only the archive builder publishes the generated artifacts after successful compilation. The three-test Green and Refactor runs include source preservation, case variants, the ordinary module, both scalar archives and rejection of an output argument in stream mode. Use the current compiler for new builds. The earlier compiler in the sealed timing archive is historical evidence.
+
+The first full Review run built both packages and passed the Windows native test command and offline documentation. The root run had two failures in 3,916 tests, at `AdaScriptStandardLibraryTests.swift:78` and `SystemPluginRuntimeTests.swift:78`. Both appear in [the prior measurements](../097-adascript-lifetime-contracts/verification.md). The editor run reported nine expectations across seven tests in 2,323 tests covering the editor agent, transcript, audio preview, Studio tools, viewport and Visual C++ recovery. The contract, export and native preparation checks passed. The original Review report and logs are under `.build-tools/typed-ir098/` including `full-initial.json`. These failures keep the repository gate open.
+
+The Windows SwiftPM integration run passed 85 tests in 12 suites, including native source preparation, native systems, adapters, async calls and VM lifetime contracts. The full build initially picked MSVC 14.52 headers that require a newer Clang than the pinned Swift toolchain provides. MSVC 14.44 compiled the affected TinyXML source with the existing Clang 21 compiler. The retry uses that toolset in the validation process only.
+
+The second full Review run (`full-second.json`) built both packages. The two root failures and seven editor failures recurred. One additional editor failure at `SwiftToolingTests.swift:205` passed on focused rerun. The other seven editor tests still failed in that rerun (`editor-focused.log`). Neither full run qualifies for Done.
+
+The second independent review reproduced a compiler warning corrupting the typed output stream and a missing source location on failure. The third Red cycle covered both cases. The CLI now sends diagnostics to stderr in typed mode. Ordinary mode retains its original stream. All four Python integration tests passed at Green and Refactor, including warning and error handling for both generators. After this CLI-only fix, the three newly built variants in `.build-tools/typed-ir098/checked/` matched the measured builds in generated modules and executable code. All nine additional control runs matched the original traces. These validation runs are excluded from the timing estimates.
+
+All seven functional requirements and five outcome groups map to T001–T008. The deployment boundary stays on Windows x86-64 behind explicit native archive choices. No change to lifetime rules, VM lowering, Studio packaging or the standard generator is needed. Cross-platform support for the experimental choices remains outside this design.

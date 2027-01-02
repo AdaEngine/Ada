@@ -1,5 +1,6 @@
 #include "gravity_aot_internal.h"
 #include "gravity_query.h"
+#include "gravity_aot_typed.h"
 #include "../shared/gravity_aot_runtime.h"
 #include <inttypes.h>
 #include <stdarg.h>
@@ -718,6 +719,7 @@ static bool generate(emitter *e, gnode_t *ast) {
     for (size_t i=0; i<gnode_array_size(e->functions); ++i) {
         gnode_function_decl_t *f=(gnode_function_decl_t *)gnode_array_get(e->functions,i);
         e->function=f; e->owner=ga_function_owner(e,f); e->temporary=0; e->suspension=0;
+        ga_kind scalar = e->ir ? ga_typed_function(e, i) : GA_UNKNOWN;
         if (f->is_async) { coroutine(e,f); continue; }
         size_t arity=gnode_array_size(f->params)-1;
         ga_put(e,"static gravity_aot_value "); ga_function_name(e,f);
@@ -742,6 +744,7 @@ static bool generate(emitter *e, gnode_t *ast) {
                 ga_put(e,")) goto ga_exit;\n");
             }
         }
+        if (scalar) ga_typed_call(e, i, scalar);
         stmt(e,(gnode_t *)f->block);
         ga_put(e,"goto ga_exit;\nga_exit:\nctx->callbacks=base; --ctx->depth;\nreturn ctx->error?gravity_aot_null():result;\n}\n");
     }
@@ -750,7 +753,12 @@ static bool generate(emitter *e, gnode_t *ast) {
 }
 
 bool gravity_compiler_emit_c(gravity_compiler_t *compiler, FILE *output, const char *prefix, gravity_delegate_t *delegate) {
-    emitter e = {.delegate = delegate, .prefix = prefix};
+    return gravity_compiler_emit_typed(compiler, output, prefix, delegate, NULL);
+}
+
+bool gravity_compiler_emit_typed(gravity_compiler_t *compiler, FILE *output, const char *prefix,
+                                 gravity_delegate_t *delegate, FILE *ir) {
+    emitter e = {.delegate = delegate, .prefix = prefix, .ir = ir};
     if (!compiler || !output) return ga_fail(&e, NULL, "missing compiler or output stream");
     e.out = tmpfile();
     if (!e.out) return ga_fail(&e, NULL, "cannot create staging stream");
